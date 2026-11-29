@@ -1646,18 +1646,18 @@ export async function getChallengeById(
         internalUserId === challenge.creator_id
       );
 
-      if (internalUserId) {
-        userEntry = await db.prepare(`
-          SELECT
-             id,
-             status,
-             submitted_at
-			 achievement_proof_urls,
-             proof_description
-          FROM challenge_entries
-          WHERE challenge_id = ?
-            AND user_id = ?
-        `).bind(challengeId, internalUserId).first();
+if (internalUserId) {
+ userEntry = await db.prepare(`
+  SELECT
+    id,
+    status,
+    submitted_at,
+    achievement_proof_urls,
+    proof_description
+  FROM challenge_entries
+  WHERE challenge_id = ?
+    AND user_id = ?
+`).bind(challengeId, internalUserId).first();
       }
     }
     const isApproved =
