@@ -81,22 +81,51 @@ window.ArenaPage = {
   <div style="display:flex;align-items:center;justify-content:space-between;
   flex-wrap:wrap;gap:var(--space-3);margin-bottom:var(--space-3);">
 
+  <div style="
+  display:flex;
+  flex-direction:column;
+  gap:var(--space-3);
+  margin-bottom:var(--space-4);
+">
   <div class="arena-tabs">
     <button class="arena-tab active" data-status="active">Active</button>
     <button class="arena-tab" data-status="upcoming">Upcoming</button>
     <button class="arena-tab" data-status="completed">Completed</button>
   </div>
 
-  <select id="arena-challenge-type" class="form-input"
-    style="width:auto;min-width:170px;">
-    <option value="">All competition types</option>
-    <option value="revenue">Revenue</option>
-    <option value="deals_closed">Deals Closed</option>
-    <option value="growth">Growth</option>
-    <option value="savings">Savings</option>
-    <option value="custom">Custom</option>
-    <option value="charity_brawl">Charity Brawl</option>
-  </select>
+  <div style="
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+    gap:var(--space-2);
+  ">
+    <input
+      id="arena-skill-filter"
+      class="form-input"
+      type="search"
+      maxlength="80"
+      placeholder="Filter by skill..."
+    />
+
+    <select id="arena-challenge-type" class="form-input">
+      <option value="">All challenge types</option>
+      <option value="revenue">Revenue</option>
+      <option value="deals_closed">Deals Closed</option>
+      <option value="growth">Growth</option>
+      <option value="savings">Savings</option>
+      <option value="custom">Custom</option>
+      <option value="charity_brawl">Charity Brawl</option>
+    </select>
+
+    <select id="arena-format-filter" class="form-input">
+      <option value="">All formats</option>
+      <option value="practical_task">Practical Task</option>
+      <option value="project_submission">Project Submission</option>
+      <option value="live_demonstration">Live Demonstration</option>
+      <option value="timed_challenge">Timed Challenge</option>
+      <option value="head_to_head">Head-to-Head</option>
+      <option value="team_challenge">Team Challenge</option>
+    </select>
+  </div>
 </div>
 
 <div class="challenge-list" id="challenge-list"></div>
@@ -554,15 +583,27 @@ window.ArenaPage = {
       });
     });
 
-    /* Challenge type filter */
-    document.getElementById('arena-challenge-type')
-      ?.addEventListener('change', () => {
-        const activeTab =
-          document.querySelector('.arena-tab.active')?.dataset.status || 'active';
+    /* Challenge discovery filters */
+const reloadChallengeFilters = () => {
+  const activeTab =
+    document.querySelector('.arena-tab.active')?.dataset.status || 'active';
 
-        this.loadChallenges(activeTab);
-      });
-	  
+  this.loadChallenges(activeTab);
+};
+
+document.getElementById('arena-challenge-type')
+  ?.addEventListener('change', reloadChallengeFilters);
+
+document.getElementById('arena-format-filter')
+  ?.addEventListener('change', reloadChallengeFilters);
+
+let skillFilterTimer;
+
+document.getElementById('arena-skill-filter')
+  ?.addEventListener('input', () => {
+    clearTimeout(skillFilterTimer);
+    skillFilterTimer = setTimeout(reloadChallengeFilters, 350);
+  });
     /* Create challenge modal */
     document.getElementById('btn-create-challenge')
       ?.addEventListener('click', () => {
@@ -828,15 +869,23 @@ window.ArenaPage = {
 
     const backendStatus = statusMap[tab] || 'open';
     const challengeType =
-      document.getElementById('arena-challenge-type')?.value || undefined;
+  document.getElementById('arena-challenge-type')?.value || undefined;
+
+const skill =
+  document.getElementById('arena-skill-filter')?.value.trim() || undefined;
+
+const format =
+  document.getElementById('arena-format-filter')?.value || undefined;
 
     try {
       const data = await AURUM.ArenaAPI.getChallenges(
-        20,
-        0,
-        backendStatus,
-        challengeType
-      );
+  20,
+  0,
+  backendStatus,
+  challengeType,
+  skill,
+  format
+);
 
       const challenges = data.challenges || [];
 
