@@ -1649,9 +1649,11 @@ export async function getChallengeById(
       if (internalUserId) {
         userEntry = await db.prepare(`
           SELECT
-            id,
-            status,
-            submitted_at
+             id,
+             status,
+             submitted_at
+			 achievement_proof_urls,
+             proof_description
           FROM challenge_entries
           WHERE challenge_id = ?
             AND user_id = ?
