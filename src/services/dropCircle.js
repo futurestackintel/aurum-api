@@ -1588,7 +1588,8 @@ export async function getChallengeById(
 
     if (!challenge) return null;
 
-    let isCreator = false;
+        let isCreator = false;
+    let userEntry = null;
 
     if (viewerClerkId) {
       const internalUserId = await resolveUserId(viewerClerkId, db);
@@ -1597,8 +1598,19 @@ export async function getChallengeById(
         internalUserId &&
         internalUserId === challenge.creator_id
       );
-    }
 
+      if (internalUserId) {
+        userEntry = await db.prepare(`
+          SELECT
+            id,
+            status,
+            submitted_at
+          FROM challenge_entries
+          WHERE challenge_id = ?
+            AND user_id = ?
+        `).bind(challengeId, internalUserId).first();
+      }
+    }
     const isApproved =
       challenge.moderation_status === 'approved';
 
@@ -1625,6 +1637,8 @@ export async function getChallengeById(
       pool_amount: fromMinorUnits(poolMinor, exponent),
       is_creator: isCreator,
       is_admin: Boolean(viewerIsAdmin),
+      user_joined: Boolean(userEntry),
+      user_entry: userEntry,
       gold_buttons: goldButtons?.count ?? 0,
     };
   } catch (err) {
