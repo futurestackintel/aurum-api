@@ -156,6 +156,12 @@ const ArenaAPI = {
   submitProof:     (id, data) =>
     apiRequest('POST', `/api/challenges/${id}/proof`, data),
 
+  getChallengeSubmissions: (id) =>
+    apiRequest(
+      'GET',
+      `/api/challenges/${encodeURIComponent(id)}/submissions`
+    ),
+	
   giveGoldButton:  (id) =>
     apiRequest('POST', `/api/challenges/${id}/gold`),
 
