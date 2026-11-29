@@ -1613,6 +1613,68 @@ export async function getChallenges(
     };
   });
 }
+
+// ── CREATOR: VIEW CHALLENGE SUBMISSIONS ──────────────────────
+
+export async function getChallengeSubmissions(challengeId, clerkId, db) {
+  const userId = await resolveUserId(clerkId, db);
+
+  if (!userId) {
+    return { error: 'User not found', status: 404 };
+  }
+
+  const challenge = await db.prepare(`
+    SELECT id, creator_id
+    FROM challenges
+    WHERE id = ?
+      AND deleted_at IS NULL
+  `).bind(challengeId).first();
+
+  if (!challenge) {
+    return { error: 'Challenge not found', status: 404 };
+  }
+
+  if (challenge.creator_id !== userId) {
+    return {
+      error: 'Only the challenge creator can view submissions.',
+      status: 403,
+    };
+  }
+
+  const { results = [] } = await db.prepare(`
+    SELECT
+      ce.id AS entry_id,
+      ce.user_id,
+      u.username,
+      u.display_name,
+      u.avatar_url,
+      ce.status,
+      ce.created_at AS entered_at,
+      ce.submitted_at,
+      ce.achievement_proof_urls,
+      ce.proof_description
+    FROM challenge_entries ce
+    JOIN users u ON u.id = ce.user_id
+    WHERE ce.challenge_id = ?
+    ORDER BY
+      CASE WHEN ce.status = 'submitted' THEN 0 ELSE 1 END,
+      ce.submitted_at DESC,
+      ce.created_at DESC
+  `).bind(challengeId).all();
+
+  const submittedCount = results.filter(
+    entry => entry.status !== 'entered'
+  ).length;
+
+  return {
+    challenge_id: challengeId,
+    total: results.length,
+    submitted_count: submittedCount,
+    pending_count: results.length - submittedCount,
+    submissions: results,
+  };
+}
+
 // ── GET SINGLE CHALLENGE ─────────────────────────────────────
 
 export async function getChallengeById(
