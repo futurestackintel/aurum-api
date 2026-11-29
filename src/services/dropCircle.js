@@ -1061,46 +1061,93 @@ export async function submitProof(challengeId, clerkId, body, db) {
   const userId = await resolveUserId(clerkId, db);
   if (!userId) return { error: 'User not found' };
 
-  const { proof_url, proof_description, proof_value } = body;
+  const proofUrl = String(body?.proof_url || '').trim();
+  const proofDescription = String(body?.proof_description || '').trim();
 
-  if (!proof_url && !proof_description) {
-    return { error: 'proof_url or proof_description is required' };
+  if (!proofUrl && !proofDescription) {
+    return { error: 'Provide a description or evidence link.' };
   }
 
-  const entry = await db
-    .prepare(`
-      SELECT ce.*, c.status, c.ends_at
-      FROM challenge_entries ce
-      JOIN challenges c ON c.id = ce.challenge_id
-      WHERE ce.challenge_id = ? AND ce.user_id = ?
-    `)
-    .bind(challengeId, userId)
-    .first();
+  if (proofUrl.length > 2000) {
+    return { error: 'Evidence link is too long.' };
+  }
 
-  if (!entry)                        return { error: 'You are not entered in this challenge' };
-  if (entry.status === 'completed')  return { error: 'Challenge already resolved' };
+  if (proofDescription.length > 5000) {
+    return { error: 'Submission description must not exceed 5,000 characters.' };
+  }
 
-  await db
-    .prepare(`
-      UPDATE challenge_entries
-      SET achievement_proof_urls = ?, proof_description = ?,
-          proof_value = ?, submitted_at = ?
-      WHERE challenge_id = ? AND user_id = ?
-    `)
-    .bind(
-      proof_url ?? null,
-      proof_description ?? null,
-      proof_value ?? 0,
-      nowISO(),
-      challengeId,
-      userId,
-    )
-    .run();
+  if (proofUrl) {
+    try {
+      const parsedUrl = new URL(proofUrl);
+
+      if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+        return { error: 'Evidence link must use HTTP or HTTPS.' };
+      }
+    } catch {
+      return { error: 'Enter a valid evidence link.' };
+    }
+  }
+
+  const entry = await db.prepare(`
+    SELECT
+      ce.id,
+      ce.status AS entry_status,
+      ce.submitted_at,
+      c.status AS challenge_status,
+      c.ends_at
+    FROM challenge_entries ce
+    JOIN challenges c ON c.id = ce.challenge_id
+    WHERE ce.challenge_id = ?
+      AND ce.user_id = ?
+  `).bind(challengeId, userId).first();
+
+  if (!entry) {
+    return { error: 'You are not entered in this challenge.' };
+  }
+
+  if (entry.challenge_status !== 'open') {
+    return { error: 'This challenge is no longer accepting submissions.' };
+  }
+
+  if (
+    !entry.ends_at ||
+    new Date(entry.ends_at).getTime() <= Date.now()
+  ) {
+    return { error: 'The submission deadline has passed.' };
+  }
+
+  if (
+    ['verified', 'disqualified', 'won'].includes(entry.entry_status)
+  ) {
+    return { error: 'This entry can no longer be changed.' };
+  }
+
+  const submittedAt = nowISO();
+
+  await db.prepare(`
+    UPDATE challenge_entries
+    SET
+      achievement_proof_urls = ?,
+      proof_description = ?,
+      submitted_at = ?,
+      status = 'submitted',
+      updated_at = ?
+    WHERE challenge_id = ?
+      AND user_id = ?
+  `).bind(
+    proofUrl || null,
+    proofDescription || null,
+    submittedAt,
+    submittedAt,
+    challengeId,
+    userId
+  ).run();
 
   return {
-    submitted:    true,
+    submitted: true,
     challenge_id: challengeId,
-    proof_value:  proof_value ?? null,
+    submitted_at: submittedAt,
+    message: 'Your submission has been saved.'
   };
 }
 
