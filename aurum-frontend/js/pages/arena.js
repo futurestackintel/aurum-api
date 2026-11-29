@@ -940,7 +940,7 @@ const format =
       charity_brawl: '🏆',
     };
     const displayStatus = this.getDisplayStatus(ch);
-    const canEnter       = displayStatus === 'open';
+const canShowEntry = displayStatus === 'open';
     const canManage =
       ch.is_creator &&
       ['draft', 'open'].includes(ch.status) &&
@@ -998,17 +998,27 @@ const format =
     };
 
     const participantCount = Number(
-      ch.entries ?? ch.participant_count ?? 0
-    );
+  ch.entries ?? ch.participant_count ?? 0
+);
 
-    const participantLimit = ch.max_participants
-      ? Number(ch.max_participants)
-      : null;
+const parsedLimit = ch.max_participants == null
+  ? null
+  : Number(ch.max_participants);
 
-    const remainingPlaces = participantLimit === null
-      ? null
-      : Math.max(0, participantLimit - participantCount);
+const participantLimit =
+  parsedLimit !== null && Number.isFinite(parsedLimit) && parsedLimit > 0
+    ? parsedLimit
+    : null;
 
+const isFull =
+  participantLimit !== null &&
+  participantCount >= participantLimit;
+
+const canEnter = canShowEntry && !isFull;
+
+const remainingPlaces = participantLimit === null
+  ? null
+  : Math.max(0, participantLimit - participantCount);
     return `
       <div style="display:flex;align-items:center;gap:var(--space-3);
         margin-bottom:var(--space-5);">
@@ -1419,14 +1429,20 @@ const format =
         </button>
       </div>
 
-      ${canEnter ? `
-        <button class="btn btn-primary btn-full btn-enter-challenge-detail"
-          data-challenge-id="${ch.id}"
-          data-entry-fee="${ch.entry_fee}"
-          ${ch.user_joined ? 'disabled' : ''}>
-          ${ch.user_joined ? 'Already Entered ✦' : 'Enter — ' + this.formatChallengeMoney(ch.entry_fee, ch.currency_code)}
-        </button>
-      ` : ''}
+      ${canShowEntry ? `
+  <button
+    class="btn ${canEnter ? 'btn-primary' : 'btn-ghost'} btn-full btn-enter-challenge-detail"
+    data-challenge-id="${this.escapeHTML(ch.id)}"
+    data-entry-fee="${Number(ch.entry_fee || 0)}"
+    ${ch.user_joined || isFull ? 'disabled' : ''}
+  >
+    ${ch.user_joined
+      ? 'Already Entered ✦'
+      : isFull
+        ? 'Challenge Full'
+        : 'Enter — ' + this.formatChallengeMoney(ch.entry_fee, ch.currency_code)}
+  </button>
+` : ''}
     `;
   },
 
