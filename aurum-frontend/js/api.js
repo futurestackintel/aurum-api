@@ -121,15 +121,23 @@ const LedgerAPI = {
      getChallenges takes an optional status filter.
 */
 const ArenaAPI = {
-    getChallenges: (limit = 20, offset = 0, status, type) => {
+    getChallenges: (
+    limit = 20,
+    offset = 0,
+    status,
+    type,
+    skill,
+    format
+  ) => {
     let path = `/api/challenges?limit=${limit}&offset=${offset}`;
 
     if (status) path += `&status=${encodeURIComponent(status)}`;
     if (type) path += `&type=${encodeURIComponent(type)}`;
+    if (skill) path += `&skill=${encodeURIComponent(skill)}`;
+    if (format) path += `&format=${encodeURIComponent(format)}`;
 
     return apiRequest('GET', path, null, false);
   },
-
   getChallenge:    (id) =>
     apiRequest('GET', `/api/challenges/${id}`, null, false),
 
