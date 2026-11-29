@@ -24,6 +24,7 @@ import {
   scoreEntry,
   resolveChallenge,
   getChallenges,
+  getChallengeSubmissions,
   getChallengeById,
   giveGoldButton,
   boostChallenge,
@@ -128,7 +129,41 @@ export async function handleChallengeRoutes(path, method, request, env) {
     }
   }
 
+  // ── GET /api/challenges/:id/submissions — creator only ──
+  const submissionsMatch = path.match(
+    /^\/api\/challenges\/([^/]+)\/submissions$/
+  );
 
+  if (submissionsMatch && method === 'GET') {
+    const user = await requireAuth(request, env);
+    if (user.error) {
+      return jsonResponse({ error: user.error }, 401);
+    }
+
+    try {
+      const result = await getChallengeSubmissions(
+        submissionsMatch[1],
+        user.id,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error },
+          result.status || 400
+        );
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Get challenge submissions error:', err);
+      return jsonResponse(
+        { error: 'Unable to load challenge submissions.' },
+        500
+      );
+    }
+  }
+	
     // ── GET /api/challenges/:id ─────────────────────────────
   const singleMatch = path.match(/^\/api\/challenges\/([^/]+)$/);
   if (singleMatch && method === 'GET') {
