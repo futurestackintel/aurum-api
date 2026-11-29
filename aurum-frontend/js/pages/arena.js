@@ -1429,18 +1429,93 @@ const remainingPlaces = participantLimit === null
         </button>
       </div>
 
-      ${canShowEntry ? `
+      ${ch.user_joined ? `
+  <section style="
+    padding:var(--space-4);
+    margin-bottom:var(--space-4);
+    border:1px solid var(--color-border-gold);
+    border-radius:var(--radius-lg);
+    background:var(--color-surface-2);
+  ">
+    <div style="display:flex;justify-content:space-between;
+      align-items:center;gap:var(--space-2);margin-bottom:var(--space-3);">
+      <div>
+        <p style="font-size:var(--text-xs);color:var(--color-gold);
+          text-transform:uppercase;letter-spacing:.08em;font-weight:600;">
+          Your participation
+        </p>
+        <p style="font-size:var(--text-sm);color:var(--color-text-muted);
+          margin-top:4px;">
+          ${ch.user_entry?.status === 'submitted'
+            ? 'Your work has been submitted.'
+            : 'You are registered for this challenge.'}
+        </p>
+      </div>
+      <span class="badge badge-gold">
+        ${ch.user_entry?.status === 'submitted' ? 'Submitted' : 'Entered'}
+      </span>
+    </div>
+
+    ${ch.user_entry && ['entered', 'submitted'].includes(ch.user_entry.status)
+      && ch.status === 'open'
+      && ch.ends_at
+      && new Date(ch.ends_at).getTime() > Date.now() ? `
+      <div style="display:flex;flex-direction:column;gap:var(--space-3);">
+        <div class="input-group">
+          <label class="input-label" for="arena-submission-url">
+            Project / Evidence Link
+          </label>
+          <input
+            class="input"
+            type="url"
+            id="arena-submission-url"
+            maxlength="2000"
+            placeholder="https://..."
+            value="${this.escapeHTML(ch.user_entry.achievement_proof_urls || '')}"
+          />
+        </div>
+
+        <div class="input-group">
+          <label class="input-label" for="arena-submission-description">
+            Describe Your Work
+          </label>
+          <textarea
+            class="input"
+            id="arena-submission-description"
+            rows="5"
+            maxlength="5000"
+            placeholder="Explain what you built, accomplished, or demonstrated..."
+            style="resize:vertical;font-family:var(--font-body);"
+          >${this.escapeHTML(ch.user_entry.proof_description || '')}</textarea>
+        </div>
+
+        <button
+          type="button"
+          class="btn btn-primary btn-full"
+          id="btn-submit-arena-evidence"
+        >
+          ${ch.user_entry.status === 'submitted'
+            ? 'Update Submission'
+            : 'Submit Your Work'}
+        </button>
+
+        <p style="font-size:var(--text-xs);color:var(--color-text-muted);
+          line-height:1.6;">
+          You can update your submission before the challenge deadline.
+        </p>
+      </div>
+    ` : ''}
+  </section>
+` : canShowEntry ? `
   <button
     class="btn ${canEnter ? 'btn-primary' : 'btn-ghost'} btn-full btn-enter-challenge-detail"
     data-challenge-id="${this.escapeHTML(ch.id)}"
     data-entry-fee="${Number(ch.entry_fee || 0)}"
-    ${ch.user_joined || isFull ? 'disabled' : ''}
+    ${isFull ? 'disabled' : ''}
   >
-    ${ch.user_joined
-      ? 'Already Entered ✦'
-      : isFull
-        ? 'Challenge Full'
-        : 'Enter — ' + this.formatChallengeMoney(ch.entry_fee, ch.currency_code)}
+    ${isFull
+      ? 'Challenge Full'
+      : 'Enter — ' + this.formatChallengeMoney(ch.entry_fee, ch.currency_code)}
   </button>
 ` : ''}
     `;
@@ -1637,6 +1712,53 @@ competition_format:
           btn.disabled    = false;
         }
       });
+
+	  /* Submit or update challenge evidence */
+document.getElementById('btn-submit-arena-evidence')
+  ?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+
+    const proofUrl = document
+      .getElementById('arena-submission-url')
+      ?.value.trim() || '';
+
+    const proofDescription = document
+      .getElementById('arena-submission-description')
+      ?.value.trim() || '';
+
+    if (!proofUrl && !proofDescription) {
+      AURUM.showToast(
+        'Add a description or evidence link before submitting.',
+        'error'
+      );
+      return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = 'Submitting...';
+
+    try {
+      await AURUM.ArenaAPI.submitProof(ch.id, {
+        proof_url: proofUrl,
+        proof_description: proofDescription
+      });
+
+      AURUM.showToast('Your work has been submitted successfully.', 'gold');
+
+      await this.openChallengeDetail(ch.id);
+    } catch (err) {
+      AURUM.showToast(
+        err.message || 'Could not submit your work.',
+        'error'
+      );
+
+      btn.disabled = false;
+      btn.textContent =
+        ch.user_entry?.status === 'submitted'
+          ? 'Update Submission'
+          : 'Submit Your Work';
+    }
+  });
 
     /* Enter from detail */
     document.querySelector('.btn-enter-challenge-detail')
