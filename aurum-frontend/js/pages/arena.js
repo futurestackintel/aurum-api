@@ -957,7 +957,57 @@ const format =
       ).toISOString().slice(0, 16);
     };
 
-    const challengeType = ch.challenge_type || ch.type || 'custom';
+ const challengeType = ch.challenge_type || ch.type || 'custom';
+
+    const formatLabels = {
+      practical_task: 'Practical Task',
+      project_submission: 'Project Submission',
+      live_demonstration: 'Live Demonstration',
+      timed_challenge: 'Timed Challenge',
+      head_to_head: 'Head-to-Head',
+      team_challenge: 'Team Challenge',
+    };
+
+    const formatLabel =
+      formatLabels[ch.competition_format] || 'Practical Task';
+
+    const skillTags = (() => {
+      try {
+        const parsed = Array.isArray(ch.skill_tags)
+          ? ch.skill_tags
+          : JSON.parse(ch.skill_tags || '[]');
+
+        return Array.isArray(parsed)
+          ? parsed.filter(tag => typeof tag === 'string' && tag.trim())
+          : [];
+      } catch {
+        return [];
+      }
+    })();
+
+    const formatDate = value => {
+      if (!value) return 'Not specified';
+      const date = new Date(value);
+
+      return Number.isNaN(date.getTime())
+        ? 'Not specified'
+        : date.toLocaleString(undefined, {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+          });
+    };
+
+    const participantCount = Number(
+      ch.entries ?? ch.participant_count ?? 0
+    );
+
+    const participantLimit = ch.max_participants
+      ? Number(ch.max_participants)
+      : null;
+
+    const remainingPlaces = participantLimit === null
+      ? null
+      : Math.max(0, participantLimit - participantCount);
 
     return `
       <div style="display:flex;align-items:center;gap:var(--space-3);
@@ -965,9 +1015,9 @@ const format =
         <div style="font-size:2rem;">${typeIcons[ch.type] || '⚔️'}</div>
         <div>
           <h3 style="font-family:var(--font-display);font-size:var(--text-2xl);
-            font-weight:300;color:var(--color-text);">${ch.title}</h3>
+            font-weight:300;color:var(--color-text);">${this.escapeHTML(ch.title || 'Untitled Challenge')}</h3>
           <p style="font-size:var(--text-sm);color:var(--color-text-muted);">
-            ${ch.type || 'Challenge'} · ${ch.entries || 0} entries
+          ${this.escapeHTML(ch.type || 'Challenge')} · ${participantCount} participants
           </p>
         </div>
       </div>
@@ -998,9 +1048,128 @@ const format =
         </div>
       </div>
 
-      ${ch.description ? `
+            ${ch.description ? `
         <p style="font-size:var(--text-sm);color:var(--color-text-muted);
-          line-height:1.7;margin-bottom:var(--space-5);">${ch.description}</p>
+          line-height:1.7;margin-bottom:var(--space-4);">${this.escapeHTML(ch.description)}</p>
+      ` : ''}
+
+      <section style="
+        padding:var(--space-4);
+        margin-bottom:var(--space-4);
+        border:1px solid var(--color-border);
+        border-radius:var(--radius-lg);
+        background:var(--color-surface-2);
+      ">
+        <p style="
+          color:var(--color-gold);
+          font-size:var(--text-xs);
+          letter-spacing:0.1em;
+          text-transform:uppercase;
+          margin-bottom:var(--space-3);
+          font-weight:600;
+        ">What this challenge demonstrates</p>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-3);">
+          <div>
+            <p style="font-size:10px;color:var(--color-text-muted);
+              text-transform:uppercase;letter-spacing:0.06em;">Primary skill</p>
+            <p style="font-size:var(--text-sm);font-weight:600;
+              color:var(--color-text);margin-top:4px;">
+              ${this.escapeHTML(ch.primary_skill || 'General Challenge')}
+            </p>
+          </div>
+
+          <div>
+            <p style="font-size:10px;color:var(--color-text-muted);
+              text-transform:uppercase;letter-spacing:0.06em;">Format</p>
+            <p style="font-size:var(--text-sm);font-weight:600;
+              color:var(--color-text);margin-top:4px;">
+              ${formatLabel}
+            </p>
+          </div>
+        </div>
+
+        ${skillTags.length ? `
+          <div style="margin-top:var(--space-3);">
+            <p style="font-size:10px;color:var(--color-text-muted);
+              text-transform:uppercase;letter-spacing:0.06em;
+              margin-bottom:var(--space-2);">Skills and tools</p>
+
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              ${skillTags.map(tag => `
+                <span style="
+                  padding:5px 10px;
+                  border:1px solid var(--color-border-gold);
+                  border-radius:var(--radius-full);
+                  color:var(--color-gold);
+                  font-size:var(--text-xs);
+                  background:var(--color-gold-glow);
+                ">${this.escapeHTML(tag)}</span>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+      </section>
+
+      <section style="
+        display:grid;
+        grid-template-columns:1fr 1fr;
+        gap:var(--space-3);
+        margin-bottom:var(--space-4);
+      ">
+        <div class="card card-sm">
+          <p style="font-size:10px;color:var(--color-text-muted);
+            text-transform:uppercase;letter-spacing:0.06em;">Starts</p>
+          <p style="font-size:var(--text-sm);color:var(--color-text);
+            margin-top:5px;">${formatDate(ch.starts_at)}</p>
+        </div>
+
+        <div class="card card-sm">
+          <p style="font-size:10px;color:var(--color-text-muted);
+            text-transform:uppercase;letter-spacing:0.06em;">Ends</p>
+          <p style="font-size:var(--text-sm);color:var(--color-text);
+            margin-top:5px;">${formatDate(ch.ends_at)}</p>
+        </div>
+
+        <div class="card card-sm">
+          <p style="font-size:10px;color:var(--color-text-muted);
+            text-transform:uppercase;letter-spacing:0.06em;">Participants</p>
+          <p style="font-size:var(--text-sm);color:var(--color-text);
+            margin-top:5px;">
+            ${participantCount}${participantLimit === null
+              ? ' / Unlimited'
+              : ` / ${participantLimit}`}
+          </p>
+        </div>
+
+        <div class="card card-sm">
+          <p style="font-size:10px;color:var(--color-text-muted);
+            text-transform:uppercase;letter-spacing:0.06em;">Availability</p>
+          <p style="font-size:var(--text-sm);color:var(--color-text);
+            margin-top:5px;">
+            ${remainingPlaces === null
+              ? 'Open participation'
+              : `${remainingPlaces} places left`}
+          </p>
+        </div>
+      </section>
+
+      ${ch.rules ? `
+        <section style="
+          padding:var(--space-4);
+          margin-bottom:var(--space-5);
+          border:1px solid var(--color-border);
+          border-radius:var(--radius-lg);
+        ">
+          <p style="font-size:var(--text-xs);color:var(--color-gold);
+            text-transform:uppercase;letter-spacing:0.08em;
+            font-weight:600;margin-bottom:var(--space-2);">
+            Challenge rules and requirements
+          </p>
+
+          <p style="font-size:var(--text-sm);color:var(--color-text-muted);
+            line-height:1.75;white-space:pre-wrap;">${this.escapeHTML(ch.rules)}</p>
+        </section>
       ` : ''}
 
 	        ${canManage ? `
