@@ -45,14 +45,18 @@ export async function handleChallengeRoutes(path, method, request, env) {
       const offset = parseInt(url.searchParams.get('offset') ?? '0');
       const status = url.searchParams.get('status') ?? undefined;
       const type = url.searchParams.get('type') ?? undefined;
+	  const skill = url.searchParams.get('skill') ?? undefined;
+	  const format = url.searchParams.get('format') ?? undefined;
 
       const challenges = await getChallenges(
-        limit,
-        offset,
-        db,
-        status,
-        type
-      );
+  limit,
+  offset,
+  db,
+  status,
+  type,
+  skill,
+  format
+);
       return jsonResponse({ challenges });
     } catch (err) {
       console.error('Get challenges error:', err);
