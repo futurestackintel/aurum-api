@@ -191,6 +191,46 @@ window.ArenaPage = {
 				<option value="custom">Custom Competition</option>
               </select>
             </div>
+			<div class="input-group">
+  <label class="input-label">Primary Skill</label>
+  <input
+    class="input"
+    id="ch-primary-skill"
+    maxlength="80"
+    placeholder="e.g. Frontend Development, Graphic Design, Sales"
+  />
+  <small style="color:var(--color-text-muted);">
+    What ability will participants demonstrate?
+  </small>
+</div>
+
+<div class="input-group">
+  <label class="input-label">Skill Tags</label>
+  <input
+    class="input"
+    id="ch-skill-tags"
+    maxlength="400"
+    placeholder="e.g. React, UI Design, JavaScript"
+  />
+  <small style="color:var(--color-text-muted);">
+    Separate tags with commas. Add up to 8.
+  </small>
+</div>
+
+<div class="input-group">
+  <label class="input-label">Competition Format</label>
+  <select class="input" id="ch-competition-format">
+    <option value="practical_task">Practical Task</option>
+    <option value="project_submission">Project Submission</option>
+    <option value="live_demonstration">Live Demonstration</option>
+    <option value="timed_challenge">Timed Challenge</option>
+    <option value="head_to_head">Head-to-Head</option>
+    <option value="team_challenge">Team Challenge</option>
+  </select>
+  <small style="color:var(--color-text-muted);">
+    How participants are expected to demonstrate their ability.
+  </small>
+</div>
             <div class="input-group">
               <label class="input-label">Description</label>
               <textarea class="input" id="ch-description"
@@ -992,6 +1032,57 @@ window.ArenaPage = {
                 </select>
               </div>
 
+			  <div class="input-group">
+  <label class="input-label">Primary Skill</label>
+  <input
+    class="input"
+    id="edit-ch-primary-skill"
+    maxlength="80"
+    value="${this.escapeHTML(ch.primary_skill || '')}"
+    placeholder="e.g. Frontend Development"
+  />
+</div>
+
+<div class="input-group">
+  <label class="input-label">Skill Tags</label>
+  <input
+    class="input"
+    id="edit-ch-skill-tags"
+    maxlength="400"
+    value="${this.escapeHTML(
+      Array.isArray(ch.skill_tags)
+        ? ch.skill_tags.join(', ')
+        : (() => {
+            try {
+              return JSON.parse(ch.skill_tags || '[]').join(', ');
+            } catch {
+              return '';
+            }
+          })()
+    )}"
+    placeholder="React, UI Design, JavaScript"
+  />
+</div>
+
+<div class="input-group">
+  <label class="input-label">Competition Format</label>
+  <select class="input" id="edit-ch-competition-format">
+    ${[
+      ['practical_task', 'Practical Task'],
+      ['project_submission', 'Project Submission'],
+      ['live_demonstration', 'Live Demonstration'],
+      ['timed_challenge', 'Timed Challenge'],
+      ['head_to_head', 'Head-to-Head'],
+      ['team_challenge', 'Team Challenge'],
+    ].map(([value, label]) => `
+      <option value="${value}"
+        ${(ch.competition_format || 'practical_task') === value ? 'selected' : ''}>
+        ${label}
+      </option>
+    `).join('')}
+  </select>
+</div>
+
               <div class="input-group">
                 <label class="input-label">Description</label>
                 <textarea
@@ -1187,6 +1278,27 @@ window.ArenaPage = {
         return;
       }
 
+		const editPrimarySkill =
+  document.getElementById('edit-ch-primary-skill').value.trim();
+
+const editSkillTags = [
+  ...new Set(
+    document.getElementById('edit-ch-skill-tags').value
+      .split(',')
+      .map(tag => tag.trim().toLowerCase())
+      .filter(Boolean)
+  )
+];
+
+if (
+  editPrimarySkill.length > 80 ||
+  editSkillTags.length > 8 ||
+  editSkillTags.some(tag => tag.length > 40)
+) {
+  AURUM.showToast('Check the skill name and tags. Use up to 8 tags, maximum 40 characters each.', 'error');
+  return;
+}
+
       const payload = {
         title,
         type: document.getElementById('edit-ch-type').value,
@@ -1196,6 +1308,20 @@ window.ArenaPage = {
         starts_at: startsAt.toISOString(),
         ends_at: endsAt.toISOString(),
         max_entries: maxEntries,
+		primary_skill:
+  document.getElementById('edit-ch-primary-skill').value.trim(),
+
+skill_tags: [
+  ...new Set(
+    document.getElementById('edit-ch-skill-tags').value
+      .split(',')
+      .map(tag => tag.trim().toLowerCase())
+      .filter(Boolean)
+  )
+],
+
+competition_format:
+  document.getElementById('edit-ch-competition-format').value,
       };
 
       saveEditButton.disabled = true;
@@ -3296,6 +3422,19 @@ promoteBtn.style.display =
     if (!reason) return AURUM.showToast('A reason is required.', 'error');
     if (!crewId) return AURUM.showToast('Could not identify crew.', 'error');
 
+	  if (primarySkill.length > 80) {
+  AURUM.showToast('Primary skill cannot exceed 80 characters.', 'error');
+  return;
+}
+
+if (
+  skillTags.length > 8 ||
+  skillTags.some(tag => tag.length > 40)
+) {
+  AURUM.showToast('Use up to 8 skill tags, each no longer than 40 characters.', 'error');
+  return;
+}
+	  
     btn.textContent = 'Submitting...';
     btn.disabled    = true;
 
@@ -3361,6 +3500,20 @@ promoteBtn.style.display =
     const type = document.getElementById('ch-type')?.value;
     const description = document.getElementById('ch-description')?.value.trim();
     const rules = document.getElementById('ch-rules')?.value.trim();
+	const primarySkill =
+  document.getElementById('ch-primary-skill')?.value.trim() || '';
+
+const skillTags = [
+  ...new Set(
+    (document.getElementById('ch-skill-tags')?.value || '')
+      .split(',')
+      .map(tag => tag.trim().toLowerCase())
+      .filter(Boolean)
+  ),
+];
+
+const competitionFormat =
+  document.getElementById('ch-competition-format')?.value;
     const fee = document.getElementById('ch-fee')?.value;
     const duration = document.getElementById('ch-duration')?.value;
     const verificationMethod =
@@ -3436,17 +3589,22 @@ if (startInput && startsAtDate <= new Date()) {
         starts_at: startsAtDate.toISOString(),
         ends_at: endsAt,
         max_entries: maxEntries,
+		primary_skill: primarySkill,
+		skill_tags: skillTags,
+		competition_format: competitionFormat,
       });
 
       document.getElementById('create-modal').style.display = 'none';
 
       [
-        'ch-title',
-        'ch-description',
-        'ch-rules',
-        'ch-starts-at',
-        'ch-max-entries',
-      ].forEach(id => {
+  'ch-title',
+  'ch-description',
+  'ch-rules',
+  'ch-starts-at',
+  'ch-max-entries',
+  'ch-primary-skill',
+  'ch-skill-tags',
+].forEach(id => {
         const field = document.getElementById(id);
         if (field) field.value = '';
       });
