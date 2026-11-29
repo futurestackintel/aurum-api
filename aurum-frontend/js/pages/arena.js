@@ -910,6 +910,11 @@ const format =
       const ch   = data.challenge || data;
       content.innerHTML = this.detailHTML(ch);
       this.bindDetailEvents(ch);
+
+      if (ch.is_creator) {
+        this.loadCreatorSubmissions(ch.id);
+      }
+      this.bindDetailEvents(ch);
     } catch (err) {
       content.innerHTML = `
         <p style="color:var(--color-text-muted);text-align:center;
@@ -1518,9 +1523,247 @@ const remainingPlaces = participantLimit === null
       : 'Enter — ' + this.formatChallengeMoney(ch.entry_fee, ch.currency_code)}
   </button>
 ` : ''}
+
+      ${ch.is_creator ? `
+        <section
+          id="arena-creator-submissions"
+          class="card"
+          style="margin-top:var(--space-4);padding:var(--space-4);"
+        >
+          <div style="display:flex;justify-content:space-between;
+            align-items:center;gap:var(--space-3);flex-wrap:wrap;">
+            <div>
+              <p style="font-size:var(--text-xs);color:var(--color-gold);
+                text-transform:uppercase;letter-spacing:.08em;font-weight:600;">
+                Challenge submissions
+              </p>
+              <p style="font-size:var(--text-sm);color:var(--color-text-muted);
+                margin-top:4px;">
+                Review participant entries and submitted evidence.
+              </p>
+            </div>
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              id="btn-refresh-arena-submissions"
+            >Refresh</button>
+          </div>
+
+          <div id="arena-creator-submissions-content"
+            style="margin-top:var(--space-4);">
+            <p style="font-size:var(--text-sm);color:var(--color-text-muted);">
+              Loading submissions...
+            </p>
+          </div>
+        </section>
+      ` : ''}
     `;
   },
 
+  async loadCreatorSubmissions(challengeId) {
+    const panel = document.getElementById(
+      'arena-creator-submissions-content'
+    );
+
+    if (!panel) return;
+
+    panel.innerHTML = `
+      <p style="font-size:var(--text-sm);color:var(--color-text-muted);">
+        Loading submissions...
+      </p>
+    `;
+
+    try {
+      const data = await AURUM.ArenaAPI.getChallengeSubmissions(
+        challengeId
+      );
+
+      const submissions = data.submissions || [];
+
+      const submittedCount = Number(data.submitted_count || 0);
+      const pendingCount = Number(data.pending_count || 0);
+
+      const statusLabel = status => {
+        if (status === 'entered') return 'Not submitted';
+        if (status === 'submitted') return 'Submitted';
+        if (status === 'verified') return 'Verified';
+        if (status === 'disqualified') return 'Disqualified';
+        if (status === 'won') return 'Winner';
+        return 'Participant';
+      };
+
+      const formatDate = value => {
+        if (!value) return 'Not available';
+
+        const date = new Date(value);
+
+        return Number.isNaN(date.getTime())
+          ? 'Not available'
+          : date.toLocaleString();
+      };
+
+      const safeEvidenceLink = value => {
+        if (!value) return '';
+
+        try {
+          const url = new URL(value);
+
+          if (!['http:', 'https:'].includes(url.protocol)) {
+            return '';
+          }
+
+          return `
+            <a
+              href="${this.escapeHTML(url.href)}"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn-outline btn-sm"
+              style="display:inline-flex;margin-top:var(--space-2);"
+            >
+              Open evidence ↗
+            </a>
+          `;
+        } catch {
+          return '';
+        }
+      };
+
+      panel.innerHTML = `
+        <div style="display:grid;grid-template-columns:1fr 1fr;
+          gap:var(--space-2);margin-bottom:var(--space-4);">
+          <div style="padding:var(--space-3);
+            background:var(--color-surface-2);
+            border-radius:var(--radius-md);">
+            <p style="font-size:var(--text-xl);color:var(--color-gold);
+              font-weight:600;">${submittedCount}</p>
+            <p style="font-size:var(--text-xs);
+              color:var(--color-text-muted);">Submitted</p>
+          </div>
+
+          <div style="padding:var(--space-3);
+            background:var(--color-surface-2);
+            border-radius:var(--radius-md);">
+            <p style="font-size:var(--text-xl);color:var(--color-text);
+              font-weight:600;">${pendingCount}</p>
+            <p style="font-size:var(--text-xs);
+              color:var(--color-text-muted);">Awaiting submission</p>
+          </div>
+        </div>
+
+        ${submissions.length ? submissions.map(entry => {
+          const name = entry.display_name || entry.username || 'AURUM Member';
+          const username = entry.username
+            ? `@${entry.username}`
+            : '';
+
+          return `
+            <article style="
+              padding:var(--space-3);
+              margin-bottom:var(--space-2);
+              border:1px solid var(--color-border);
+              border-radius:var(--radius-md);
+              background:var(--color-surface-2);
+            ">
+              <div style="display:flex;align-items:center;gap:var(--space-3);">
+                ${entry.avatar_url ? `
+                  <img
+                    src="${this.escapeHTML(entry.avatar_url)}"
+                    alt=""
+                    loading="lazy"
+                    style="width:42px;height:42px;border-radius:50%;
+                      object-fit:cover;"
+                  />
+                ` : `
+                  <div style="width:42px;height:42px;border-radius:50%;
+                    display:flex;align-items:center;justify-content:center;
+                    background:var(--color-surface);
+                    color:var(--color-gold);font-weight:600;">
+                    ${this.escapeHTML(name.charAt(0).toUpperCase())}
+                  </div>
+                `}
+
+                <div style="flex:1;min-width:0;">
+                  <p style="font-size:var(--text-sm);font-weight:600;
+                    color:var(--color-text);">
+                    ${this.escapeHTML(name)}
+                  </p>
+                  <p style="font-size:var(--text-xs);
+                    color:var(--color-text-muted);">
+                    ${this.escapeHTML(username)}
+                  </p>
+                </div>
+
+                <span class="badge ${
+                  entry.status === 'submitted'
+                    ? 'badge-gold'
+                    : 'badge-muted'
+                }">
+                  ${this.escapeHTML(statusLabel(entry.status))}
+                </span>
+              </div>
+
+              <div style="margin-top:var(--space-3);
+                font-size:var(--text-xs);color:var(--color-text-muted);">
+                Entered: ${this.escapeHTML(formatDate(entry.entered_at))}
+                ${entry.submitted_at ? `
+                  <br>Submitted: ${this.escapeHTML(formatDate(entry.submitted_at))}
+                ` : ''}
+              </div>
+
+              ${entry.status !== 'entered' ? `
+                <details style="margin-top:var(--space-3);">
+                  <summary style="cursor:pointer;color:var(--color-gold);
+                    font-size:var(--text-sm);font-weight:600;">
+                    View submission
+                  </summary>
+
+                  <div style="margin-top:var(--space-3);">
+                    <p style="font-size:var(--text-xs);
+                      color:var(--color-text-muted);
+                      text-transform:uppercase;letter-spacing:.06em;">
+                      Participant's description
+                    </p>
+
+                    <p style="font-size:var(--text-sm);
+                      color:var(--color-text);line-height:1.7;
+                      white-space:pre-wrap;overflow-wrap:anywhere;
+                      margin-top:var(--space-2);">
+                      ${this.escapeHTML(
+                        entry.proof_description || 'No description provided.'
+                      )}
+                    </p>
+
+                    ${safeEvidenceLink(entry.achievement_proof_urls)}
+                  </div>
+                </details>
+              ` : ''}
+            </article>
+          `;
+        }).join('') : `
+          <p style="font-size:var(--text-sm);
+            color:var(--color-text-muted);text-align:center;
+            padding:var(--space-4);">
+            Nobody has entered this challenge yet.
+          </p>
+        `}
+      `;
+    } catch (err) {
+      panel.innerHTML = `
+        <p style="font-size:var(--text-sm);color:var(--color-danger);">
+          Could not load submissions. Please try again.
+        </p>
+      `;
+    }
+  },
+
+	    const refreshSubmissionsButton = document.getElementById(
+      'btn-refresh-arena-submissions'
+    );
+
+    refreshSubmissionsButton?.addEventListener('click', () => {
+      this.loadCreatorSubmissions(ch.id);
+    });
+	
   bindDetailEvents(ch) {
     const editButton = document.getElementById('btn-edit-challenge');
     const editPanel = document.getElementById('challenge-edit-panel');
