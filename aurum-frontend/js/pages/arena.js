@@ -914,7 +914,7 @@ const format =
       if (ch.is_creator) {
         this.loadCreatorSubmissions(ch.id);
       }
-      this.bindDetailEvents(ch);
+		
     } catch (err) {
       content.innerHTML = `
         <p style="color:var(--color-text-muted);text-align:center;
@@ -1755,16 +1755,15 @@ const remainingPlaces = participantLimit === null
       `;
     }
   },
-
-	    const refreshSubmissionsButton = document.getElementById(
+	
+  bindDetailEvents(ch) {
+	const refreshSubmissionsButton = document.getElementById(
       'btn-refresh-arena-submissions'
     );
 
     refreshSubmissionsButton?.addEventListener('click', () => {
       this.loadCreatorSubmissions(ch.id);
     });
-	
-  bindDetailEvents(ch) {
     const editButton = document.getElementById('btn-edit-challenge');
     const editPanel = document.getElementById('challenge-edit-panel');
     const closeEditButton = document.getElementById('btn-close-challenge-edit');
