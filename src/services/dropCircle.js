@@ -1423,7 +1423,15 @@ export async function boostChallenge(challengeId, clerkId, body, db) {
 
 // ── GET CHALLENGES (Arena feed) ──────────────────────────────
 
-export async function getChallenges(limit, offset, db, status, type) {
+export async function getChallenges(
+  limit,
+  offset,
+  db,
+  status,
+  type,
+  skill,
+  format
+) {
   const now = nowISO();
 
   const allowedTypes = new Set([
@@ -1436,6 +1444,13 @@ export async function getChallenges(limit, offset, db, status, type) {
   ]);
 
   const normalizedType = allowedTypes.has(type) ? type : null;
+  const normalizedSkill =
+    typeof skill === 'string' ? skill.trim().slice(0, 80) : '';
+  const normalizedFormat =
+    typeof format === 'string' &&
+    /^[a-z][a-z0-9_]{1,39}$/.test(format)
+      ? format
+      : '';
 
   const safeLimit = Math.min(
     50,
@@ -1461,10 +1476,25 @@ export async function getChallenges(limit, offset, db, status, type) {
   }
 
   let typeClause = '';
-
   if (normalizedType) {
     typeClause = `AND c.challenge_type = ?`;
     params.push(normalizedType);
+  }
+
+  let skillClause = '';
+  if (normalizedSkill) {
+    skillClause = `AND (
+      LOWER(COALESCE(c.primary_skill, '')) LIKE ?
+      OR LOWER(COALESCE(c.skill_tags, '')) LIKE ?
+    )`;
+    const searchTerm = `%${normalizedSkill.toLowerCase()}%`;
+    params.push(searchTerm, searchTerm);
+  }
+
+  let formatClause = '';
+  if (normalizedFormat) {
+    formatClause = `AND c.competition_format = ?`;
+    params.push(normalizedFormat);
   }
 
   params.push(safeLimit, safeOffset);
@@ -1474,6 +1504,9 @@ export async function getChallenges(limit, offset, db, status, type) {
       c.id,
       c.title,
       c.challenge_type AS type,
+      c.primary_skill,
+      c.skill_tags,
+      c.competition_format,
       c.status,
       c.currency_code,
       c.financial_status,
@@ -1498,6 +1531,8 @@ export async function getChallenges(limit, offset, db, status, type) {
       AND c.deleted_at IS NULL
       AND ${statusClause}
       ${typeClause}
+      ${skillClause}
+      ${formatClause}
     GROUP BY c.id
     ORDER BY is_boosted DESC, gold_buttons DESC, c.created_at DESC
     LIMIT ? OFFSET ?
@@ -1508,8 +1543,6 @@ export async function getChallenges(limit, offset, db, status, type) {
       challenge.minor_unit_exponent
     );
 
-    // Historical legacy challenges retain their original USD cents.
-    // New financial records use their actual currency minor units.
     const isLegacy = challenge.financial_status === 'legacy';
 
     const entryFee = isLegacy
@@ -1533,7 +1566,6 @@ export async function getChallenges(limit, offset, db, status, type) {
     };
   });
 }
-
 // ── GET SINGLE CHALLENGE ─────────────────────────────────────
 
 export async function getChallengeById(
