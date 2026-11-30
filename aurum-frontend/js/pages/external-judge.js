@@ -211,6 +211,9 @@
 
     const criteria = data.config?.criteria || [];
     const recused = data.judge_conflict_status === 'recused';
+const canScore =
+  data.workspace?.status === 'open' &&
+  (data.role !== 'judge' || data.judge_conflict_status === 'clear');
 
     if (!data.submissions?.length) {
       list.textContent = 'No submissions are available for judging yet.';
@@ -231,12 +234,17 @@
       const proofs = document.createElement('div');
       proofs.className = 'judge-proof';
 
-      let proofUrls = [];
-      try {
-        proofUrls = JSON.parse(entry.achievement_proof_urls || '[]');
-      } catch {
-        proofUrls = [];
-      }
+      let proofUrls = entry.achievement_proof_urls || [];
+
+if (typeof proofUrls === 'string') {
+  try {
+    proofUrls = JSON.parse(proofUrls);
+  } catch {
+    proofUrls = [];
+  }
+}
+
+if (!Array.isArray(proofUrls)) proofUrls = [];
 
       if (!Array.isArray(proofUrls)) proofUrls = [];
 
@@ -267,10 +275,14 @@
         saved.className = 'judge-status success';
         saved.textContent = `Evaluation submitted · Score ${existing.score_total}/${data.config.score_scale}`;
         card.appendChild(saved);
-      } else if (recused) {
+      } else if (!canScore) {
         const blocked = document.createElement('p');
         blocked.className = 'judge-muted';
-        blocked.textContent = 'Scoring unavailable because you are recused.';
+        blocked.textContent = recused
+  ? 'Scoring unavailable because you are recused.'
+  : data.workspace?.status !== 'open'
+    ? 'Scoring is unavailable because the judging workspace is closed.'
+    : 'Declare that you have no conflict of interest before scoring.';
         card.appendChild(blocked);
       } else {
         const form = document.createElement('form');
