@@ -1904,6 +1904,62 @@ const remainingPlaces = participantLimit === null
           </div>
         </div>
 
+                </div>
+
+        <div style="padding:var(--space-3);margin-bottom:var(--space-4);
+          border:1px solid var(--color-border);border-radius:var(--radius-md);
+          background:var(--color-surface-2);">
+          <p style="font-size:var(--text-xs);text-transform:uppercase;
+            letter-spacing:.06em;color:var(--color-gold);font-weight:600;">
+            Official evaluation framework
+          </p>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+            gap:var(--space-3);margin-top:12px;">
+            <div>
+              <p style="font-size:var(--text-xs);color:var(--color-text-muted);">
+                Evaluation method
+              </p>
+              <p style="font-size:var(--text-sm);font-weight:600;margin-top:4px;">
+                ${this.escapeHTML({
+                  rubric: 'Criteria-based scoring',
+                  practical: 'Practical evaluation',
+                  rubric_and_practical: 'Rubric + practical'
+                }[config.evaluation_method] || 'Criteria-based scoring')}
+              </p>
+            </div>
+
+            <div>
+              <p style="font-size:var(--text-xs);color:var(--color-text-muted);">
+                Result method
+              </p>
+              <p style="font-size:var(--text-sm);font-weight:600;margin-top:4px;">
+                ${this.escapeHTML({
+                  weighted_average: 'Weighted average',
+                  consensus: 'Panel consensus',
+                  lead_judge_decision: 'Lead judge decision'
+                }[config.scoring_method] || 'Weighted average')}
+              </p>
+            </div>
+
+            <div>
+              <p style="font-size:var(--text-xs);color:var(--color-text-muted);">
+                Individual score scale
+              </p>
+              <p style="font-size:var(--text-sm);font-weight:600;margin-top:4px;">
+                0–${Number(config.score_scale || 100)}
+              </p>
+            </div>
+          </div>
+
+          <p style="font-size:var(--text-xs);line-height:1.6;
+            color:var(--color-text-muted);margin-top:12px;">
+            Evaluate every submission independently using the published
+            criteria. Your individual scores remain private until the
+            authorized result-finalization process.
+          </p>
+        </div>
+
         ${workspaceData.role === 'judge' ? `
           <div style="padding:var(--space-3);border:1px solid var(--color-border);
             border-radius:var(--radius-md);margin-bottom:var(--space-4);">
