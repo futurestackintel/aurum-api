@@ -1902,8 +1902,6 @@ const remainingPlaces = participantLimit === null
               Submitted entries
             </p>
           </div>
-        </div>
-
                 </div>
 
         <div style="padding:var(--space-3);margin-bottom:var(--space-4);
