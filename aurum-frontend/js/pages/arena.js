@@ -911,9 +911,11 @@ const format =
       content.innerHTML = this.detailHTML(ch);
       this.bindDetailEvents(ch);
 
-      if (ch.is_creator) {
+    if (ch.is_creator) {
         this.loadCreatorSubmissions(ch.id);
       }
+
+      this.loadJudgingWorkspace(ch.id, ch.is_creator);
 		
     } catch (err) {
       content.innerHTML = `
@@ -1762,6 +1764,445 @@ const remainingPlaces = participantLimit === null
       panel.innerHTML = `
         <p style="font-size:var(--text-sm);color:var(--color-danger);">
           Could not load submissions. Please try again.
+        </p>
+      `;
+    }
+  },
+
+	
+  async loadJudgingWorkspace(challengeId, isCreator = false) {
+    const content = document.getElementById('challenge-detail-content');
+    if (!content) return;
+
+    document.getElementById('arena-judging-workspace')?.remove();
+
+    const section = document.createElement('section');
+    section.id = 'arena-judging-workspace';
+    section.className = 'card';
+    section.style.cssText = 'margin-top:var(--space-4);padding:var(--space-4);';
+    section.innerHTML = `
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div style="width:42px;height:42px;border-radius:12px;
+          display:grid;place-items:center;background:var(--color-surface-2);
+          color:var(--color-gold);font-size:20px;">⚖</div>
+        <div>
+          <p style="font-size:var(--text-xs);text-transform:uppercase;
+            letter-spacing:.08em;color:var(--color-gold);font-weight:600;">
+            Judging workspace
+          </p>
+          <p style="font-size:var(--text-sm);color:var(--color-text-muted);">
+            Secure evaluation area for the appointed judging team.
+          </p>
+        </div>
+      </div>
+      <div id="arena-judging-workspace-body" style="margin-top:var(--space-4);">
+        <p style="font-size:var(--text-sm);color:var(--color-text-muted);">
+          Checking judging access...
+        </p>
+      </div>
+    `;
+
+    content.appendChild(section);
+
+    const body = section.querySelector('#arena-judging-workspace-body');
+
+    try {
+      const [workspaceData, configData] = await Promise.all([
+        AURUM.ArenaAPI.getJudgingWorkspace(challengeId),
+        AURUM.ArenaAPI.getJudgingConfig(challengeId),
+      ]);
+
+      const workspace = workspaceData.workspace;
+      const config = configData.config || configData;
+      const criteria = Array.isArray(config.criteria)
+        ? config.criteria
+        : (() => {
+            try {
+              return JSON.parse(config.criteria_json || '[]');
+            } catch {
+              return [];
+            }
+          })();
+
+      if (!workspace) {
+        if (!isCreator) {
+          section.remove();
+          return;
+        }
+
+        body.innerHTML = `
+          <div style="padding:var(--space-3);border-radius:var(--radius-md);
+            background:var(--color-surface-2);">
+            <p style="font-size:var(--text-sm);font-weight:600;
+              color:var(--color-text);">Workspace not opened yet</p>
+            <p style="font-size:var(--text-xs);line-height:1.6;
+              color:var(--color-text-muted);margin-top:6px;">
+              Once the submission deadline has passed and all appointed
+              judges have accepted and completed required verification,
+              you can open the private evaluation room.
+            </p>
+            <button type="button" id="btn-open-judging-workspace"
+              class="btn btn-primary btn-full" style="margin-top:var(--space-3);">
+              Open judging workspace
+            </button>
+          </div>
+        `;
+
+        body.querySelector('#btn-open-judging-workspace')
+          ?.addEventListener('click', async event => {
+            const button = event.currentTarget;
+            button.disabled = true;
+            button.textContent = 'Opening workspace...';
+
+            try {
+              await AURUM.ArenaAPI.openJudgingWorkspace(challengeId);
+              AURUM.showToast('Judging workspace opened.', 'default');
+              await this.loadJudgingWorkspace(challengeId, true);
+            } catch (error) {
+              AURUM.showToast(
+                error.message || 'Could not open judging workspace.',
+                'error'
+              );
+              button.disabled = false;
+              button.textContent = 'Open judging workspace';
+            }
+          });
+
+        return;
+      }
+
+      if (workspace.status !== 'open') {
+        body.innerHTML = `
+          <p style="font-size:var(--text-sm);color:var(--color-text-muted);">
+            This judging workspace is ${this.escapeHTML(workspace.status)}.
+            Evaluation is currently unavailable.
+          </p>
+        `;
+        return;
+      }
+
+      const submissions = workspaceData.submissions || [];
+      const progress = workspaceData.progress || {};
+
+      body.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+          gap:var(--space-2);margin-bottom:var(--space-4);">
+          <div style="padding:var(--space-3);border-radius:var(--radius-md);
+            background:var(--color-surface-2);">
+            <p style="font-size:var(--text-xl);font-weight:600;
+              color:var(--color-gold);">${Number(progress.evaluated_entries || 0)}</p>
+            <p style="font-size:var(--text-xs);color:var(--color-text-muted);">
+              Evaluated by you
+            </p>
+          </div>
+          <div style="padding:var(--space-3);border-radius:var(--radius-md);
+            background:var(--color-surface-2);">
+            <p style="font-size:var(--text-xl);font-weight:600;
+              color:var(--color-text);">${submissions.length}</p>
+            <p style="font-size:var(--text-xs);color:var(--color-text-muted);">
+              Submitted entries
+            </p>
+          </div>
+        </div>
+
+        ${workspaceData.role === 'judge' ? `
+          <div style="padding:var(--space-3);border:1px solid var(--color-border);
+            border-radius:var(--radius-md);margin-bottom:var(--space-4);">
+            <p style="font-size:var(--text-sm);font-weight:600;">
+              Conflict of interest declaration
+            </p>
+            <p style="font-size:var(--text-xs);color:var(--color-text-muted);
+              margin:6px 0 12px;">
+              Declare any personal, professional or financial connection
+              that could affect your impartiality.
+            </p>
+            <textarea id="arena-conflict-details" class="input" rows="2"
+              maxlength="1000" placeholder="Explain a conflict, if applicable..."></textarea>
+            <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm"
+                id="btn-declare-clear">No conflict</button>
+              <button type="button" class="btn btn-ghost btn-sm"
+                id="btn-declare-conflict">Declare conflict</button>
+            </div>
+          </div>
+        ` : ''}
+
+        <div style="display:flex;align-items:center;justify-content:space-between;
+          gap:10px;margin-bottom:var(--space-3);">
+          <h4 style="font-size:var(--text-sm);font-weight:600;">
+            Submissions for evaluation
+          </h4>
+          <span style="font-size:var(--text-xs);color:var(--color-text-muted);">
+            Independent scoring
+          </span>
+        </div>
+
+        <div id="arena-judging-entries">
+          ${submissions.length ? submissions.map((entry, index) => {
+            const name = entry.display_name || entry.username || 'Participant';
+            const score = entry.my_score;
+            const safeProof = (() => {
+              if (!entry.achievement_proof_urls) return '';
+              try {
+                const url = new URL(entry.achievement_proof_urls);
+                if (!['http:', 'https:'].includes(url.protocol)) return '';
+                return `<a href="${this.escapeHTML(url.href)}" target="_blank"
+                  rel="noopener noreferrer" class="btn btn-outline btn-sm">
+                  View evidence ↗
+                </a>`;
+              } catch {
+                return '';
+              }
+            })();
+
+            return `
+              <article style="padding:var(--space-3);margin-bottom:var(--space-3);
+                border:1px solid var(--color-border);border-radius:var(--radius-md);">
+                <div style="display:flex;justify-content:space-between;
+                  align-items:center;gap:10px;flex-wrap:wrap;">
+                  <div>
+                    <p style="font-size:var(--text-sm);font-weight:600;">
+                      ${index + 1}. ${this.escapeHTML(name)}
+                    </p>
+                    <p style="font-size:var(--text-xs);
+                      color:var(--color-text-muted);">
+                      Submitted ${this.escapeHTML(entry.submitted_at || 'recently')}
+                    </p>
+                  </div>
+                  <span style="font-size:var(--text-xs);
+                    color:${score ? 'var(--color-success)' : 'var(--color-text-muted)'};">
+                    ${score ? `Scored: ${Number(score.score_total).toFixed(2)}` : 'Awaiting your score'}
+                  </span>
+                </div>
+
+                <p style="font-size:var(--text-sm);line-height:1.6;
+                  color:var(--color-text-muted);margin:12px 0;">
+                  ${this.escapeHTML(entry.proof_description || 'No description provided.')}
+                </p>
+
+                ${safeProof}
+
+                ${score ? `
+                  <div style="margin-top:12px;padding:10px;
+                    background:var(--color-surface-2);border-radius:8px;">
+                    <p style="font-size:var(--text-xs);font-weight:600;">
+                      Your evaluation has been submitted
+                    </p>
+                    <p style="font-size:var(--text-xs);
+                      color:var(--color-text-muted);margin-top:4px;">
+                      Your independent score is saved and cannot be silently changed.
+                    </p>
+                  </div>
+                ` : `
+                  <details style="margin-top:var(--space-3);">
+                    <summary style="cursor:pointer;font-size:var(--text-sm);
+                      font-weight:600;color:var(--color-gold);">
+                      Evaluate submission
+                    </summary>
+                    <div class="arena-score-fields" data-entry-id="${this.escapeHTML(entry.entry_id)}"
+                      style="margin-top:var(--space-3);">
+                      ${criteria.map((criterion, criterionIndex) => `
+                        <div class="input-group" style="margin-bottom:12px;">
+                          <label class="input-label">
+                            ${this.escapeHTML(criterion.name)}
+                            · ${Number(criterion.weight)}% weight
+                          </label>
+                          <input class="input arena-criterion-score"
+                            type="number" min="0"
+                            max="${Number(config.score_scale || 100)}"
+                            step="0.1"
+                            data-criterion="${this.escapeHTML(criterion.name)}"
+                            placeholder="0–${Number(config.score_scale || 100)}" />
+                          ${criterion.description ? `
+                            <small style="color:var(--color-text-muted);">
+                              ${this.escapeHTML(criterion.description)}
+                            </small>
+                          ` : ''}
+                        </div>
+                      `).join('')}
+
+                      <div class="input-group">
+                        <label class="input-label">Private judge notes</label>
+                        <textarea class="input arena-private-notes" rows="2"
+                          maxlength="3000"
+                          placeholder="Only visible to the judging team..."></textarea>
+                      </div>
+
+                      <div class="input-group">
+                        <label class="input-label">Feedback for participant</label>
+                        <textarea class="input arena-participant-feedback" rows="2"
+                          maxlength="2000"
+                          placeholder="Constructive feedback that may be shared with the participant..."></textarea>
+                      </div>
+
+                      <button type="button" class="btn btn-primary btn-full
+                        btn-submit-arena-score"
+                        data-entry-id="${this.escapeHTML(entry.entry_id)}">
+                        Submit independent score
+                      </button>
+                    </div>
+                  </details>
+                `}
+              </article>
+            `;
+          }).join('') : `
+            <p style="font-size:var(--text-sm);color:var(--color-text-muted);">
+              No submitted entries are available for evaluation.
+            </p>
+          `}
+        </div>
+
+        <div style="border-top:1px solid var(--color-border);
+          margin-top:var(--space-4);padding-top:var(--space-4);">
+          <h4 style="font-size:var(--text-sm);font-weight:600;margin-bottom:10px;">
+            Private judge discussion
+          </h4>
+          <div id="arena-judge-discussion"
+            style="max-height:260px;overflow:auto;margin-bottom:12px;">
+            Loading discussion...
+          </div>
+          <textarea id="arena-judge-message" class="input" rows="2"
+            maxlength="3000" placeholder="Message the judging team..."></textarea>
+          <button type="button" id="btn-send-judge-message"
+            class="btn btn-outline btn-full" style="margin-top:8px;">
+            Send message
+          </button>
+        </div>
+      `;
+
+      const declare = async decision => {
+        const details = body.querySelector('#arena-conflict-details')?.value || '';
+
+        try {
+          await AURUM.ArenaAPI.declareJudgeConflict(challengeId, {
+            decision,
+            details,
+          });
+          AURUM.showToast(
+            decision === 'conflict'
+              ? 'Conflict declared. You are recused from this challenge.'
+              : 'No conflict declared.',
+            'default'
+          );
+          await this.loadJudgingWorkspace(challengeId, isCreator);
+        } catch (error) {
+          AURUM.showToast(error.message || 'Could not save declaration.', 'error');
+        }
+      };
+
+      body.querySelector('#btn-declare-clear')
+        ?.addEventListener('click', () => declare('clear'));
+
+      body.querySelector('#btn-declare-conflict')
+        ?.addEventListener('click', () => declare('conflict'));
+
+      body.querySelectorAll('.btn-submit-arena-score')
+        .forEach(button => {
+          button.addEventListener('click', async () => {
+            const entryId = button.dataset.entryId;
+            const fields = body.querySelector(
+              `.arena-score-fields[data-entry-id="${CSS.escape(entryId)}"]`
+            );
+
+            const criterionScores = {};
+            fields.querySelectorAll('.arena-criterion-score')
+              .forEach(input => {
+                criterionScores[input.dataset.criterion] = Number(input.value);
+              });
+
+            if (
+              Object.values(criterionScores).some(
+                value => !Number.isFinite(value)
+              ) ||
+              Object.keys(criterionScores).length !== criteria.length ||
+              [...fields.querySelectorAll('.arena-criterion-score')]
+                .some(input => input.value.trim() === '')
+            ) {
+              AURUM.showToast('Complete every judging criterion first.', 'error');
+              return;
+            }
+
+            button.disabled = true;
+            button.textContent = 'Submitting...';
+
+            try {
+              await AURUM.ArenaAPI.submitJudgeScore(
+                challengeId,
+                entryId,
+                {
+                  criterion_scores: criterionScores,
+                  private_notes: fields.querySelector('.arena-private-notes')?.value || '',
+                  participant_feedback:
+                    fields.querySelector('.arena-participant-feedback')?.value || '',
+                }
+              );
+
+              AURUM.showToast('Your independent score has been submitted.', 'default');
+              await this.loadJudgingWorkspace(challengeId, isCreator);
+            } catch (error) {
+              AURUM.showToast(error.message || 'Could not submit score.', 'error');
+              button.disabled = false;
+              button.textContent = 'Submit independent score';
+            }
+          });
+        });
+
+      const discussion = body.querySelector('#arena-judge-discussion');
+
+      try {
+        const discussionData = await AURUM.ArenaAPI.getJudgeDiscussion(challengeId);
+        discussion.innerHTML = (discussionData.discussion || []).length
+          ? discussionData.discussion.map(message => `
+              <div style="padding:10px 0;border-bottom:1px solid var(--color-border);">
+                <p style="font-size:var(--text-xs);font-weight:600;">
+                  ${this.escapeHTML(message.display_name || 'Judge')}
+                </p>
+                <p style="font-size:var(--text-sm);line-height:1.5;margin-top:4px;">
+                  ${this.escapeHTML(message.message)}
+                </p>
+              </div>
+            `).join('')
+          : `<p style="font-size:var(--text-xs);color:var(--color-text-muted);">
+              No discussion yet.
+            </p>`;
+      } catch {
+        discussion.textContent = 'Discussion is currently unavailable.';
+      }
+
+      body.querySelector('#btn-send-judge-message')
+        ?.addEventListener('click', async () => {
+          const input = body.querySelector('#arena-judge-message');
+          const message = input.value.trim();
+
+          if (!message) return;
+
+          try {
+            await AURUM.ArenaAPI.postJudgeDiscussion(challengeId, message);
+            input.value = '';
+            const updated = await AURUM.ArenaAPI.getJudgeDiscussion(challengeId);
+            discussion.innerHTML = (updated.discussion || []).map(item => `
+              <div style="padding:10px 0;border-bottom:1px solid var(--color-border);">
+                <p style="font-size:var(--text-xs);font-weight:600;">
+                  ${this.escapeHTML(item.display_name || 'Judge')}
+                </p>
+                <p style="font-size:var(--text-sm);margin-top:4px;">
+                  ${this.escapeHTML(item.message)}
+                </p>
+              </div>
+            `).join('');
+          } catch (error) {
+            AURUM.showToast(error.message || 'Could not send message.', 'error');
+          }
+        });
+    } catch (error) {
+      if (!isCreator && error.status === 403) {
+        section.remove();
+        return;
+      }
+
+      body.innerHTML = `
+        <p style="font-size:var(--text-sm);color:var(--color-text-muted);">
+          ${this.escapeHTML(error.message || 'Judging workspace is not available.')}
         </p>
       `;
     }
