@@ -1173,23 +1173,82 @@ export async function submitProof(challengeId, clerkId, body, db) {
 // ── STAGE 4: SCORE ENTRIES (admin) — unchanged, columns match ──
 
 export async function scoreEntry(challengeId, entryUserId, score, db) {
-  if (score < 0 || score > 100) return { error: 'Score must be between 0 and 100' };
+  if (
+    typeof score !== 'number' ||
+    !Number.isFinite(score) ||
+    score < 0 ||
+    score > 100
+  ) {
+    return { error: 'Score must be a number between 0 and 100' };
+  }
 
-  const entry = await db
-    .prepare(`SELECT id FROM challenge_entries WHERE challenge_id = ? AND user_id = ?`)
-    .bind(challengeId, entryUserId)
-    .first();
+  const challenge = await db.prepare(`
+    SELECT id, status, ends_at
+    FROM challenges
+    WHERE id = ?
+      AND deleted_at IS NULL
+  `).bind(challengeId).first();
 
-  if (!entry) return { error: 'Entry not found' };
+  if (!challenge) {
+    return { error: 'Challenge not found' };
+  }
 
-  await db
-    .prepare(`UPDATE challenge_entries SET score = ? WHERE challenge_id = ? AND user_id = ?`)
-    .bind(score, challengeId, entryUserId)
-    .run();
+  if (challenge.status === 'completed') {
+    return { error: 'This challenge has already been finalized' };
+  }
 
-  return { scored: true, challenge_id: challengeId, user_id: entryUserId, score };
+  if (
+    !challenge.ends_at ||
+    new Date(challenge.ends_at).getTime() > Date.now()
+  ) {
+    return { error: 'Submissions cannot be scored before the challenge ends' };
+  }
+
+  const entry = await db.prepare(`
+    SELECT id, status, score
+    FROM challenge_entries
+    WHERE challenge_id = ?
+      AND user_id = ?
+  `).bind(challengeId, entryUserId).first();
+
+  if (!entry) {
+    return { error: 'Entry not found' };
+  }
+
+  if (entry.status !== 'submitted') {
+    return { error: 'Only submitted entries can be scored' };
+  }
+
+  if (entry.score !== null) {
+    return { error: 'This entry has already been scored' };
+  }
+
+  const result = await db.prepare(`
+    UPDATE challenge_entries
+    SET score = ?,
+        updated_at = ?
+    WHERE challenge_id = ?
+      AND user_id = ?
+      AND status = 'submitted'
+      AND score IS NULL
+  `).bind(
+    score,
+    nowISO(),
+    challengeId,
+    entryUserId
+  ).run();
+
+  if (result.meta?.changes !== 1) {
+    return { error: 'Entry changed while being scored. Refresh and try again.' };
+  }
+
+  return {
+    scored: true,
+    challenge_id: challengeId,
+    user_id: entryUserId,
+    score,
+  };
 }
-
 // ── STAGE 5: RESOLVE WINNER (admin) ──────────────────────────
 // FIX: removed ce.entry_amount from the SELECT — that column
 // doesn't exist, and the returned value was never actually used
