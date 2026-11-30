@@ -323,13 +323,14 @@ export async function handleChallengeRoutes(path, method, request, env) {
   }
 
 	
-  // ── Stage 5.3: Judging workspace and evaluation ────────
+   // ── Stage 5.3: Judging workspace and evaluation ────────
+
   const judgingWorkspaceMatch = path.match(
     /^\/api\/challenges\/([^/]+)\/judging-workspace$/
   );
 
   if (judgingWorkspaceMatch && ['GET', 'POST'].includes(method)) {
-        let credential;
+    let credential;
 
     if (method === 'GET') {
       const auth = await getJudgeCredential(request, env);
@@ -356,12 +357,12 @@ export async function handleChallengeRoutes(path, method, request, env) {
       const result = method === 'GET'
         ? await getChallengeJudgingWorkspace(
             judgingWorkspaceMatch[1],
-            credential,,
+            credential,
             db
           )
         : await openChallengeJudgingWorkspace(
             judgingWorkspaceMatch[1],
-            credential,,
+            credential,
             db
           );
 
@@ -375,6 +376,7 @@ export async function handleChallengeRoutes(path, method, request, env) {
       return jsonResponse(result, method === 'POST' ? 201 : 200);
     } catch (err) {
       console.error('Judging workspace error:', err);
+
       return jsonResponse(
         { error: 'Unable to process the judging workspace request.' },
         500
@@ -382,11 +384,13 @@ export async function handleChallengeRoutes(path, method, request, env) {
     }
   }
 
+  // Submit an evaluation.
   const judgeScoreMatch = path.match(
     /^\/api\/challenges\/([^/]+)\/judging-workspace\/entries\/([^/]+)\/score$/
   );
 
-      const auth = await getJudgeCredential(request, env);
+  if (judgeScoreMatch && method === 'POST') {
+    const auth = await getJudgeCredential(request, env);
 
     if (auth.error) {
       return jsonResponse(
@@ -395,14 +399,13 @@ export async function handleChallengeRoutes(path, method, request, env) {
       );
     }
 
-    const credential = auth.credential;
     try {
       const body = await request.json();
 
       const result = await submitChallengeJudgeScore(
         judgeScoreMatch[1],
         judgeScoreMatch[2],
-        user.id,
+        auth.credential,
         body,
         db
       );
@@ -417,6 +420,7 @@ export async function handleChallengeRoutes(path, method, request, env) {
       return jsonResponse(result, 201);
     } catch (err) {
       console.error('Judge score submission error:', err);
+
       return jsonResponse(
         { error: 'Unable to submit this evaluation.' },
         500
@@ -424,12 +428,13 @@ export async function handleChallengeRoutes(path, method, request, env) {
     }
   }
 
+  // Declare or resolve a conflict of interest.
   const judgeConflictMatch = path.match(
     /^\/api\/challenges\/([^/]+)\/judging-workspace\/conflict$/
   );
 
   if (judgeConflictMatch && method === 'POST') {
-        const auth = await getJudgeCredential(request, env);
+    const auth = await getJudgeCredential(request, env);
 
     if (auth.error) {
       return jsonResponse(
@@ -438,14 +443,12 @@ export async function handleChallengeRoutes(path, method, request, env) {
       );
     }
 
-    const credential = auth.credential;
-
     try {
       const body = await request.json();
 
       const result = await declareChallengeJudgeConflict(
         judgeConflictMatch[1],
-        user.id,
+        auth.credential,
         body,
         db
       );
@@ -460,6 +463,7 @@ export async function handleChallengeRoutes(path, method, request, env) {
       return jsonResponse(result);
     } catch (err) {
       console.error('Judge conflict declaration error:', err);
+
       return jsonResponse(
         { error: 'Unable to save the conflict declaration.' },
         500
@@ -467,27 +471,31 @@ export async function handleChallengeRoutes(path, method, request, env) {
     }
   }
 
+  // Private judging panel discussion.
   const judgeDiscussionMatch = path.match(
     /^\/api\/challenges\/([^/]+)\/judging-workspace\/discussion$/
   );
 
   if (judgeDiscussionMatch && ['GET', 'POST'].includes(method)) {
-    const user = await requireAuth(request, env);
+    const auth = await getJudgeCredential(request, env);
 
-    if (user.error) {
-      return jsonResponse({ error: user.error }, 401);
+    if (auth.error) {
+      return jsonResponse(
+        { error: auth.error },
+        auth.status
+      );
     }
 
     try {
       const result = method === 'GET'
         ? await getChallengeJudgeDiscussion(
             judgeDiscussionMatch[1],
-            user.id,
+            auth.credential,
             db
           )
         : await postChallengeJudgeDiscussion(
             judgeDiscussionMatch[1],
-            user.id,
+            auth.credential,
             await request.json(),
             db
           );
@@ -502,14 +510,13 @@ export async function handleChallengeRoutes(path, method, request, env) {
       return jsonResponse(result, method === 'POST' ? 201 : 200);
     } catch (err) {
       console.error('Judge discussion error:', err);
+
       return jsonResponse(
         { error: 'Unable to process judge discussion.' },
         500
       );
     }
   }
-
-
 	  // ── Judging configuration — creator only ────────────────
   const judgingConfigMatch = path.match(
     /^\/api\/challenges\/([^/]+)\/judging-config$/
