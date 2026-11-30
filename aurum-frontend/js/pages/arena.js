@@ -1807,13 +1807,12 @@ const remainingPlaces = participantLimit === null
     const body = section.querySelector('#arena-judging-workspace-body');
 
     try {
-      const [workspaceData, configData] = await Promise.all([
-        AURUM.ArenaAPI.getJudgingWorkspace(challengeId),
-        AURUM.ArenaAPI.getJudgingConfig(challengeId),
-      ]);
+            const workspaceData =
+        await AURUM.ArenaAPI.getJudgingWorkspace(challengeId);
 
       const workspace = workspaceData.workspace;
-      const config = configData.config || configData;
+      const config = workspaceData.config || {};
+
       const criteria = Array.isArray(config.criteria)
         ? config.criteria
         : (() => {
