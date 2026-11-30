@@ -1880,9 +1880,13 @@ const remainingPlaces = participantLimit === null
         return;
       }
 
-      const submissions = workspaceData.submissions || [];
+            const submissions = workspaceData.submissions || [];
       const progress = workspaceData.progress || {};
-
+      const judgeConflictStatus = workspaceData.judge_conflict_status;
+      const judgeIsRecused =
+        workspaceData.role === 'judge' &&
+        judgeConflictStatus === 'recused';
+		
       body.innerHTML = `
         <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
           gap:var(--space-2);margin-bottom:var(--space-4);">
@@ -1958,27 +1962,58 @@ const remainingPlaces = participantLimit === null
           </p>
         </div>
 
-        ${workspaceData.role === 'judge' ? `
-          <div style="padding:var(--space-3);border:1px solid var(--color-border);
-            border-radius:var(--radius-md);margin-bottom:var(--space-4);">
-            <p style="font-size:var(--text-sm);font-weight:600;">
-              Conflict of interest declaration
-            </p>
-            <p style="font-size:var(--text-xs);color:var(--color-text-muted);
-              margin:6px 0 12px;">
-              Declare any personal, professional or financial connection
-              that could affect your impartiality.
-            </p>
-            <textarea id="arena-conflict-details" class="input" rows="2"
-              maxlength="1000" placeholder="Explain a conflict, if applicable..."></textarea>
-            <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-outline btn-sm"
-                id="btn-declare-clear">No conflict</button>
-              <button type="button" class="btn btn-ghost btn-sm"
-                id="btn-declare-conflict">Declare conflict</button>
+                ${workspaceData.role === 'judge' ? (
+          judgeIsRecused ? `
+            <div style="padding:var(--space-3);margin-bottom:var(--space-4);
+              border:1px solid var(--color-warning);
+              border-radius:var(--radius-md);
+              background:var(--color-surface-2);">
+              <p style="font-size:var(--text-sm);font-weight:600;
+                color:var(--color-warning);">
+                You are recused from this judging panel
+              </p>
+              <p style="font-size:var(--text-xs);line-height:1.6;
+                color:var(--color-text-muted);margin-top:6px;">
+                Your conflict declaration has been recorded. You can review
+                the workspace, but cannot submit evaluations. Reinstatement
+                requires review by the challenge creator or an authorized
+                administrator.
+              </p>
             </div>
-          </div>
-        ` : ''}
+          ` : `
+            <div style="padding:var(--space-3);border:1px solid var(--color-border);
+              border-radius:var(--radius-md);margin-bottom:var(--space-4);">
+              <p style="font-size:var(--text-sm);font-weight:600;">
+                Conflict of interest declaration
+              </p>
+              <p style="font-size:var(--text-xs);color:var(--color-text-muted);
+                margin:6px 0 12px;">
+                Declare any personal, professional or financial connection
+                that could affect your impartiality.
+              </p>
+              ${judgeConflictStatus === 'clear' ? `
+                <p style="font-size:var(--text-xs);color:var(--color-success);
+                  margin-bottom:10px;">
+                  ✓ You have declared no conflict of interest.
+                </p>
+                <p style="font-size:var(--text-xs);color:var(--color-text-muted);">
+                  If a conflict arises, contact the challenge creator or
+                  an authorized administrator for review.
+                </p>
+              ` : `
+                <textarea id="arena-conflict-details" class="input" rows="2"
+                  maxlength="1000"
+                  placeholder="Explain a conflict, if applicable..."></textarea>
+                <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-outline btn-sm"
+                    id="btn-declare-clear">No conflict</button>
+                  <button type="button" class="btn btn-ghost btn-sm"
+                    id="btn-declare-conflict">Declare conflict</button>
+                </div>
+              `}
+            </div>
+          `
+        ) : ''}
 
         <div style="display:flex;align-items:center;justify-content:space-between;
           gap:10px;margin-bottom:var(--space-3);">
@@ -2035,7 +2070,15 @@ const remainingPlaces = participantLimit === null
 
                 ${safeProof}
 
-                ${score ? `
+                                ${judgeIsRecused ? `
+                  <div style="margin-top:12px;padding:10px;
+                    background:var(--color-surface-2);border-radius:8px;">
+                    <p style="font-size:var(--text-xs);font-weight:600;
+                      color:var(--color-warning);">
+                      Evaluation unavailable — you are recused
+                    </p>
+                  </div>
+                ` : score ? `
                   <div style="margin-top:12px;padding:10px;
                     background:var(--color-surface-2);border-radius:8px;">
                     <p style="font-size:var(--text-xs);font-weight:600;">
