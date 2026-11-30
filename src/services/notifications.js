@@ -84,6 +84,7 @@ const NOTIFICATION_TYPE_CATEGORIES = {
 
   challenge_won: 'challenges',
   challenge_joined: 'challenges',
+  challenge_submission_received: 'challenges',
   challenge_ending_soon: 'challenges',
   duel_received: 'duels',
   duel_accepted: 'duels',
