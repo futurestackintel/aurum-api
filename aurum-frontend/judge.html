@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0A0A0A">
+  <title>AURUM | Judging Workspace</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+
+  <style>
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse at 50% -20%, rgba(201,168,76,.13), transparent 55%),
+        var(--color-bg);
+      font-family: var(--font-body);
+    }
+
+    .judge-shell {
+      width: min(1100px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 28px 0 70px;
+    }
+
+    .judge-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 22px;
+      border-bottom: 1px solid var(--color-border);
+      margin-bottom: 30px;
+    }
+
+    .judge-brand {
+      color: var(--color-gold);
+      font-family: var(--font-display);
+      font-size: 27px;
+      letter-spacing: .12em;
+    }
+
+    .judge-label {
+      color: var(--color-text-muted);
+      font-size: 11px;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+    }
+
+    .judge-card {
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: 18px;
+      padding: 24px;
+      margin-bottom: 18px;
+      box-shadow: 0 16px 45px rgba(0,0,0,.16);
+    }
+
+    .judge-card h1,
+    .judge-card h2 {
+      margin: 0 0 12px;
+      color: var(--color-text);
+    }
+
+    .judge-card h1 {
+      font-family: var(--font-display);
+      font-size: clamp(30px, 5vw, 44px);
+      font-weight: 400;
+    }
+
+    .judge-card h2 {
+      font-size: 18px;
+    }
+
+    .judge-muted {
+      color: var(--color-text-muted);
+      line-height: 1.65;
+    }
+
+    .judge-status {
+      padding: 13px 15px;
+      border: 1px solid var(--color-border-gold);
+      background: rgba(201,168,76,.07);
+      border-radius: 10px;
+      color: var(--color-gold);
+      margin: 16px 0;
+      line-height: 1.5;
+    }
+
+    .judge-status.error {
+      color: var(--color-danger);
+      border-color: rgba(201,75,75,.4);
+      background: rgba(201,75,75,.06);
+    }
+
+    .judge-status.success {
+      color: #72c99a;
+      border-color: rgba(114,201,154,.35);
+      background: rgba(114,201,154,.06);
+    }
+
+    .judge-field {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin: 14px 0;
+    }
+
+    .judge-field label {
+      color: var(--color-text-muted);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .judge-field input,
+    .judge-field textarea,
+    .judge-field select {
+      width: 100%;
+      padding: 12px 13px;
+      color: var(--color-text);
+      background: var(--color-bg);
+      border: 1px solid var(--color-border);
+      border-radius: 9px;
+      font: inherit;
+    }
+
+    .judge-field textarea {
+      min-height: 95px;
+      resize: vertical;
+    }
+
+    .judge-btn {
+      border: 1px solid var(--color-border-gold);
+      border-radius: 9px;
+      padding: 12px 18px;
+      background: linear-gradient(135deg, #b9953f, #e0c16d);
+      color: #17130a;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .judge-btn:disabled {
+      opacity: .45;
+      cursor: not-allowed;
+    }
+
+    .judge-btn-secondary {
+      color: var(--color-gold);
+      background: transparent;
+    }
+
+    .judge-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .judge-entry {
+      border: 1px solid var(--color-border);
+      border-radius: 13px;
+      padding: 18px;
+      margin-top: 14px;
+      background: rgba(255,255,255,.015);
+    }
+
+    .judge-entry h3 {
+      margin: 0 0 8px;
+      font-size: 16px;
+    }
+
+    .judge-proof {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 9px;
+      margin: 12px 0;
+    }
+
+    .judge-proof a {
+      color: var(--color-gold);
+      font-size: 12px;
+      overflow-wrap: anywhere;
+    }
+
+    .judge-score-row {
+      display: grid;
+      grid-template-columns: 1fr 100px;
+      gap: 12px;
+      align-items: center;
+      margin: 12px 0;
+    }
+
+    .judge-score-row input {
+      width: 100%;
+      padding: 10px;
+      color: var(--color-text);
+      background: var(--color-bg);
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+    }
+
+    .judge-progress {
+      color: var(--color-gold);
+      font-family: var(--font-mono);
+      font-size: 13px;
+    }
+
+    .judge-message {
+      padding: 12px;
+      margin: 10px 0;
+      border: 1px solid var(--color-border);
+      border-radius: 9px;
+      background: rgba(255,255,255,.02);
+    }
+
+    .judge-message strong {
+      color: var(--color-gold);
+      font-size: 12px;
+    }
+
+    .judge-message p {
+      margin: 6px 0 0;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
+
+    .judge-hidden {
+      display: none !important;
+    }
+
+    @media (max-width: 650px) {
+      .judge-shell {
+        width: min(100% - 22px, 1100px);
+        padding-top: 18px;
+      }
+
+      .judge-card {
+        padding: 17px;
+      }
+
+      .judge-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .judge-score-row {
+        grid-template-columns: 1fr 85px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="judge-shell">
+    <header class="judge-header">
+      <div>
+        <div class="judge-brand">AURUM</div>
+        <div class="judge-label">Independent Judging Workspace</div>
+      </div>
+      <div class="judge-label">Stage 5.3</div>
+    </header>
+
+    <section id="access-panel" class="judge-card">
+      <h1>Judge with integrity.</h1>
+      <p class="judge-muted">
+        You have been invited to evaluate an AURUM competition.
+        Accept your invitation to begin the verification process.
+      </p>
+
+      <div id="access-status" class="judge-status">
+        Checking your invitation…
+      </div>
+
+      <div class="judge-field">
+        <label for="invitation-token">Invitation token</label>
+        <input id="invitation-token" type="password"
+          autocomplete="off" placeholder="Paste your invitation token">
+      </div>
+
+      <button id="accept-invitation" class="judge-btn">
+        Accept invitation
+      </button>
+
+      <button id="check-status" class="judge-btn judge-btn-secondary"
+        style="margin-left:8px;">
+        Check verification status
+      </button>
+    </section>
+
+    <section id="workspace-panel" class="judge-hidden">
+      <div class="judge-card">
+        <div class="judge-label">Competition assignment</div>
+        <h1 id="challenge-title">Judging Workspace</h1>
+        <p class="judge-muted" id="judge-identity"></p>
+        <div id="workspace-status" class="judge-status"></div>
+        <div class="judge-progress" id="judge-progress"></div>
+      </div>
+
+      <section id="conflict-panel" class="judge-card">
+        <h2>Conflict of interest</h2>
+        <p class="judge-muted">
+          Before scoring, declare whether you have any personal,
+          professional or financial conflict involving a participant.
+        </p>
+
+        <div class="judge-field">
+          <label for="conflict-details">Declaration details</label>
+          <textarea id="conflict-details"
+            placeholder="Explain any relevant relationship or conflict."></textarea>
+        </div>
+
+        <button id="declare-clear" class="judge-btn">
+          No conflict — continue
+        </button>
+
+        <button id="declare-conflict"
+          class="judge-btn judge-btn-secondary">
+          Declare conflict
+        </button>
+      </section>
+
+      <section class="judge-card">
+        <h2>Submitted entries</h2>
+        <p class="judge-muted">
+          Evaluate each submission against the official criteria.
+          Your scores are independently recorded.
+        </p>
+        <div id="submissions-list"></div>
+      </section>
+
+      <section class="judge-card">
+        <h2>Private panel discussion</h2>
+        <p class="judge-muted">
+          Messages here are visible only to authorized judging
+          workspace members.
+        </p>
+        <div id="discussion-list"></div>
+
+        <div class="judge-field">
+          <label for="discussion-message">Message</label>
+          <textarea id="discussion-message"
+            maxlength="3000" placeholder="Write to the judging panel…"></textarea>
+        </div>
+
+        <button id="send-discussion" class="judge-btn">
+          Send message
+        </button>
+      </section>
+    </section>
+  </main>
+
+  <script src="js/pages/external-judge.js"></script>
+</body>
+        </html>
