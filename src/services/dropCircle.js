@@ -1087,7 +1087,7 @@ export async function submitProof(challengeId, clerkId, body, db) {
     }
   }
 
-    const entry = await db.prepare(`
+      const entry = await db.prepare(`
     SELECT
       ce.id,
       ce.status AS entry_status,
@@ -1102,15 +1102,6 @@ export async function submitProof(challengeId, clerkId, body, db) {
     WHERE ce.challenge_id = ?
       AND ce.user_id = ?
   `).bind(challengeId, userId).first();
-      ce.submitted_at,
-      c.status AS challenge_status,
-      c.ends_at
-    FROM challenge_entries ce
-    JOIN challenges c ON c.id = ce.challenge_id
-    WHERE ce.challenge_id = ?
-      AND ce.user_id = ?
-  `).bind(challengeId, userId).first();
-
   if (!entry) {
     return { error: 'You are not entered in this challenge.' };
   }
