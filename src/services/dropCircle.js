@@ -889,6 +889,630 @@ export async function saveChallengeJudgingConfig(
   };
 }
 
+async function hashJudgeInvitationToken(token) {
+  const data = new TextEncoder().encode(token);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+
+  return Array.from(new Uint8Array(digest))
+    .map(byte => byte.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function createJudgeInvitationToken() {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+
+  return Array.from(bytes)
+    .map(byte => byte.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function validateProfessionalProfile(url, summary) {
+  if (
+    typeof url !== 'string' ||
+    typeof summary !== 'string' ||
+    summary.trim().length < 30 ||
+    summary.trim().length > 1000
+  ) {
+    return false;
+  }
+
+  try {
+    const parsed = new URL(url);
+
+    return (
+      ['https:', 'http:'].includes(parsed.protocol) &&
+      parsed.hostname.includes('.')
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function recordChallengeJudgeEvent(
+  db,
+  challengeId,
+  judgeId,
+  actorUserId,
+  actorType,
+  action,
+  metadata = {}
+) {
+  await db.prepare(`
+    INSERT INTO challenge_judge_events (
+      id,
+      challenge_id,
+      judge_id,
+      actor_user_id,
+      actor_type,
+      action,
+      metadata_json,
+      created_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).bind(
+    crypto.randomUUID(),
+    challengeId,
+    judgeId,
+    actorUserId || null,
+    actorType,
+    action,
+    JSON.stringify(metadata),
+    nowISO()
+  ).run();
+}
+
+export async function getChallengeJudges(
+  challengeId,
+  clerkId,
+  db
+) {
+  const creatorId = await resolveUserId(clerkId, db);
+
+  if (!creatorId) return { error: 'User not found' };
+
+  const challenge = await db.prepare(`
+    SELECT id
+    FROM challenges
+    WHERE id = ?
+      AND creator_id = ?
+      AND deleted_at IS NULL
+  `).bind(challengeId, creatorId).first();
+
+  if (!challenge) {
+    return { error: 'Challenge not found', status: 404 };
+  }
+
+  const { results } = await db.prepare(`
+    SELECT
+      id,
+      judge_user_id,
+      identity_type,
+      display_name,
+      email,
+      professional_profile_url,
+      professional_summary,
+      judge_role,
+      invitation_status,
+      verification_status,
+      verification_notes,
+      verified_at,
+      accepted_at,
+      invitation_expires_at,
+      created_at
+    FROM challenge_judges
+    WHERE challenge_id = ?
+    ORDER BY
+      CASE judge_role WHEN 'lead_judge' THEN 0 ELSE 1 END,
+      created_at ASC
+  `).bind(challengeId).all();
+
+  return { judges: results };
+}
+
+export async function inviteChallengeJudge(
+  challengeId,
+  clerkId,
+  body,
+  db
+) {
+  const creatorId = await resolveUserId(clerkId, db);
+
+  if (!creatorId) return { error: 'User not found' };
+
+  const challenge = await db.prepare(`
+    SELECT id, status
+    FROM challenges
+    WHERE id = ?
+      AND creator_id = ?
+      AND deleted_at IS NULL
+  `).bind(challengeId, creatorId).first();
+
+  if (!challenge) {
+    return { error: 'Challenge not found', status: 404 };
+  }
+
+  if (challenge.status !== 'draft') {
+    return {
+      error: 'Judges can only be appointed before publication',
+      status: 409,
+    };
+  }
+
+  const config = await db.prepare(`
+    SELECT judging_mode
+    FROM challenge_judging_config
+    WHERE challenge_id = ?
+  `).bind(challengeId).first();
+
+  if (
+    !config ||
+    !['invited_panel', 'creator_and_panel', 'hybrid'].includes(
+      config.judging_mode
+    )
+  ) {
+    return {
+      error: 'The selected judging mode does not allow creator-appointed judges',
+      status: 409,
+    };
+  }
+
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { error: 'Invalid judge details', status: 400 };
+  }
+
+  const email = typeof body.email === 'string'
+    ? body.email.trim().toLowerCase()
+    : '';
+
+  if (
+    !email ||
+    email.length > 254 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+  ) {
+    return { error: 'Provide a valid judge email address', status: 400 };
+  }
+
+  const judgeRole = body.judge_role ?? 'judge';
+
+  if (!['judge', 'lead_judge'].includes(judgeRole)) {
+    return { error: 'Invalid judge role', status: 400 };
+  }
+
+  const existing = await db.prepare(`
+    SELECT id, judge_role, invitation_status
+    FROM challenge_judges
+    WHERE challenge_id = ?
+      AND email = ?
+  `).bind(challengeId, email).first();
+
+  if (existing) {
+    return {
+      error: 'This person has already been invited to judge this challenge',
+      status: 409,
+    };
+  }
+
+  const count = await db.prepare(`
+    SELECT COUNT(*) AS total
+    FROM challenge_judges
+    WHERE challenge_id = ?
+      AND invitation_status IN ('pending', 'accepted')
+  `).bind(challengeId).first();
+
+  if (count.total >= 12) {
+    return {
+      error: 'A judging panel cannot exceed 12 appointed judges',
+      status: 409,
+    };
+  }
+
+  if (judgeRole === 'lead_judge') {
+    const lead = await db.prepare(`
+      SELECT id
+      FROM challenge_judges
+      WHERE challenge_id = ?
+        AND judge_role = 'lead_judge'
+        AND invitation_status IN ('pending', 'accepted')
+    `).bind(challengeId).first();
+
+    if (lead) {
+      return {
+        error: 'This challenge already has a lead judge',
+        status: 409,
+      };
+    }
+  }
+
+  const member = await db.prepare(`
+    SELECT id, display_name, email
+    FROM users
+    WHERE email = ?
+      AND deleted_at IS NULL
+      AND is_suspended = 0
+  `).bind(email).first();
+
+  if (member?.id === creatorId) {
+    return {
+      error: 'The creator cannot invite themselves as a separate panel judge',
+      status: 400,
+    };
+  }
+
+  const identityType = member ? 'member' : 'external';
+
+  const displayName = member
+    ? member.display_name
+    : typeof body.display_name === 'string'
+      ? body.display_name.trim()
+      : '';
+
+  if (!displayName || displayName.length > 120) {
+    return {
+      error: 'Provide a valid judge display name',
+      status: 400,
+    };
+  }
+
+  let profileUrl = null;
+  let professionalSummary = null;
+
+  if (identityType === 'external') {
+    profileUrl = typeof body.professional_profile_url === 'string'
+      ? body.professional_profile_url.trim()
+      : '';
+
+    professionalSummary = typeof body.professional_summary === 'string'
+      ? body.professional_summary.trim()
+      : '';
+
+    if (!validateProfessionalProfile(profileUrl, professionalSummary)) {
+      return {
+        error: 'External judges require a professional profile URL and a 30–1000 character professional background',
+        status: 400,
+      };
+    }
+  }
+
+  const token = createJudgeInvitationToken();
+  const tokenHash = await hashJudgeInvitationToken(token);
+  const now = nowISO();
+  const expiresAt = new Date(
+    Date.now() + 7 * 24 * 60 * 60 * 1000
+  ).toISOString();
+
+  const judgeId = crypto.randomUUID();
+
+  await db.prepare(`
+    INSERT INTO challenge_judges (
+      id,
+      challenge_id,
+      judge_user_id,
+      invited_by_user_id,
+      identity_type,
+      display_name,
+      email,
+      professional_profile_url,
+      professional_summary,
+      judge_role,
+      invitation_status,
+      verification_status,
+      invitation_token_hash,
+      invitation_expires_at,
+      created_at,
+      updated_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)
+  `).bind(
+    judgeId,
+    challengeId,
+    member?.id || null,
+    creatorId,
+    identityType,
+    displayName,
+    email,
+    profileUrl,
+    professionalSummary,
+    judgeRole,
+    identityType === 'external' ? 'pending' : 'not_required',
+    tokenHash,
+    expiresAt,
+    now,
+    now
+  ).run();
+
+  await recordChallengeJudgeEvent(
+    db,
+    challengeId,
+    judgeId,
+    creatorId,
+    'creator',
+    'invited',
+    {
+      identity_type: identityType,
+      judge_role: judgeRole,
+    }
+  );
+
+  return {
+    invited: true,
+    judge_id: judgeId,
+    identity_type: identityType,
+    invitation_status: 'pending',
+    verification_status: identityType === 'external'
+      ? 'pending'
+      : 'not_required',
+    invitation_token: token,
+    expires_at: expiresAt,
+    delivery_note: 'Share this one-time invitation token with the judge. It will not be shown again.',
+  };
+}
+
+export async function acceptChallengeJudgeInvitation(
+  token,
+  clerkId,
+  body,
+  db
+) {
+  if (
+    typeof token !== 'string' ||
+    token.length !== 64
+  ) {
+    return { error: 'Invalid or expired invitation', status: 400 };
+  }
+
+  const tokenHash = await hashJudgeInvitationToken(token);
+  const now = nowISO();
+
+  const judge = await db.prepare(`
+    SELECT *
+    FROM challenge_judges
+    WHERE invitation_token_hash = ?
+      AND invitation_status = 'pending'
+      AND invitation_expires_at > ?
+  `).bind(tokenHash, now).first();
+
+  if (!judge) {
+    return { error: 'Invalid or expired invitation', status: 404 };
+  }
+
+  if (judge.identity_type === 'member') {
+    if (!clerkId) {
+      return {
+        error: 'Sign in to the invited AURUM account to accept this invitation',
+        status: 401,
+      };
+    }
+
+    const userId = await resolveUserId(clerkId, db);
+
+    if (!userId || userId !== judge.judge_user_id) {
+      return {
+        error: 'This invitation belongs to a different AURUM account',
+        status: 403,
+      };
+    }
+  }
+
+  if (judge.identity_type === 'external') {
+    if (
+      body?.professional_profile_url &&
+      body.professional_profile_url !== judge.professional_profile_url
+    ) {
+      if (
+        !validateProfessionalProfile(
+          body.professional_profile_url,
+          body.professional_summary || judge.professional_summary
+        )
+      ) {
+        return {
+          error: 'The updated professional profile details are invalid',
+          status: 400,
+        };
+      }
+
+      await db.prepare(`
+        UPDATE challenge_judges
+        SET professional_profile_url = ?,
+            professional_summary = ?,
+            updated_at = ?
+        WHERE id = ?
+          AND invitation_status = 'pending'
+      `).bind(
+        body.professional_profile_url.trim(),
+        (body.professional_summary || judge.professional_summary).trim(),
+        now,
+        judge.id
+      ).run();
+    }
+  }
+
+  const result = await db.prepare(`
+    UPDATE challenge_judges
+    SET invitation_status = 'accepted',
+        accepted_at = ?,
+        invitation_token_hash = NULL,
+        updated_at = ?
+    WHERE id = ?
+      AND invitation_status = 'pending'
+      AND invitation_expires_at > ?
+  `).bind(now, now, judge.id, now).run();
+
+  if (result.meta?.changes !== 1) {
+    return {
+      error: 'This invitation has already been used or expired',
+      status: 409,
+    };
+  }
+
+  const actorUserId = judge.judge_user_id || null;
+
+  await recordChallengeJudgeEvent(
+    db,
+    judge.challenge_id,
+    judge.id,
+    actorUserId,
+    'judge',
+    'accepted',
+    { identity_type: judge.identity_type }
+  );
+
+  return {
+    accepted: true,
+    judge_id: judge.id,
+    verification_required: judge.identity_type === 'external',
+    access_granted: judge.identity_type === 'member',
+    message: judge.identity_type === 'external'
+      ? 'Invitation accepted. AURUM must verify your professional identity before judging access is granted.'
+      : 'Invitation accepted.',
+  };
+}
+
+export async function revokeChallengeJudge(
+  challengeId,
+  judgeId,
+  clerkId,
+  db
+) {
+  const creatorId = await resolveUserId(clerkId, db);
+
+  if (!creatorId) return { error: 'User not found' };
+
+  const judge = await db.prepare(`
+    SELECT cj.id, cj.invitation_status
+    FROM challenge_judges cj
+    JOIN challenges c ON c.id = cj.challenge_id
+    WHERE cj.id = ?
+      AND cj.challenge_id = ?
+      AND c.creator_id = ?
+      AND c.status = 'draft'
+      AND c.deleted_at IS NULL
+  `).bind(judgeId, challengeId, creatorId).first();
+
+  if (!judge) {
+    return {
+      error: 'Judge not found or appointments are locked',
+      status: 404,
+    };
+  }
+
+  if (!['pending', 'accepted'].includes(judge.invitation_status)) {
+    return {
+      error: 'This judge invitation can no longer be revoked',
+      status: 409,
+    };
+  }
+
+  const now = nowISO();
+
+  await db.prepare(`
+    UPDATE challenge_judges
+    SET invitation_status = 'revoked',
+        revoked_at = ?,
+        invitation_token_hash = NULL,
+        updated_at = ?
+    WHERE id = ?
+  `).bind(now, now, judgeId).run();
+
+  await recordChallengeJudgeEvent(
+    db,
+    challengeId,
+    judgeId,
+    creatorId,
+    'creator',
+    'revoked'
+  );
+
+  return { revoked: true, judge_id: judgeId };
+}
+
+export async function reviewExternalJudgeVerification(
+  challengeId,
+  judgeId,
+  adminClerkId,
+  decision,
+  notes,
+  db
+) {
+  if (!['verified', 'rejected'].includes(decision)) {
+    return {
+      error: 'Decision must be verified or rejected',
+      status: 400,
+    };
+  }
+
+  const adminId = await resolveUserId(adminClerkId, db);
+
+  if (!adminId) return { error: 'Admin account not found' };
+
+  if (
+    decision === 'rejected' &&
+    (typeof notes !== 'string' || notes.trim().length < 10)
+  ) {
+    return {
+      error: 'A clear reason is required when rejecting a judge',
+      status: 400,
+    };
+  }
+
+  const judge = await db.prepare(`
+    SELECT id, identity_type, verification_status
+    FROM challenge_judges
+    WHERE id = ?
+      AND challenge_id = ?
+  `).bind(judgeId, challengeId).first();
+
+  if (!judge || judge.identity_type !== 'external') {
+    return {
+      error: 'External judge appointment not found',
+      status: 404,
+    };
+  }
+
+  if (judge.verification_status !== 'pending') {
+    return {
+      error: 'This judge verification has already been reviewed',
+      status: 409,
+    };
+  }
+
+  const now = nowISO();
+
+  await db.prepare(`
+    UPDATE challenge_judges
+    SET verification_status = ?,
+        verification_notes = ?,
+        verified_by_user_id = ?,
+        verified_at = ?,
+        updated_at = ?
+    WHERE id = ?
+      AND verification_status = 'pending'
+  `).bind(
+    decision,
+    notes?.trim() || null,
+    adminId,
+    now,
+    now,
+    judgeId
+  ).run();
+
+  await recordChallengeJudgeEvent(
+    db,
+    challengeId,
+    judgeId,
+    adminId,
+    'admin',
+    decision === 'verified' ? 'verified' : 'verification_rejected',
+    { decision }
+  );
+
+  return {
+    reviewed: true,
+    judge_id: judgeId,
+    verification_status: decision,
+  };
+}
+
 export async function cancelChallenge(challengeId, clerkId, db) {
   const userId = await resolveUserId(clerkId, db);
   if (!userId) return { error: 'User not found' };
