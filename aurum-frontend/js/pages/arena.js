@@ -1664,7 +1664,13 @@ const remainingPlaces = participantLimit === null
               border-radius:var(--radius-md);
               background:var(--color-surface-2);
             ">
-              <div style="display:flex;align-items:center;gap:var(--space-3);">
+                            <div style="
+                display:flex;
+                align-items:center;
+                flex-wrap:wrap;
+                gap:var(--space-3);
+                min-width:0;
+              ">
                 ${entry.avatar_url ? `
                   <img
                     src="${this.escapeHTML(entry.avatar_url)}"
@@ -1687,10 +1693,15 @@ const remainingPlaces = participantLimit === null
                     color:var(--color-text);">
                     ${this.escapeHTML(name)}
                   </p>
-                  <p style="font-size:var(--text-xs);
-                    color:var(--color-text-muted);">
-                    ${this.escapeHTML(username)}
-                  </p>
+                                    <a
+                    href="/app.html?profile=${encodeURIComponent(username)}"
+                    target="_blank"
+                    rel="noopener"
+                    style="font-size:var(--text-xs);
+                      color:var(--color-gold);
+                      text-decoration:none;">
+                    @${this.escapeHTML(username)} · View Passport ↗
+                  </a>
                 </div>
 
                 <span class="badge ${
