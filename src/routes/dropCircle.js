@@ -36,6 +36,7 @@ import {
   getChallengeJudges,
   inviteChallengeJudge,
   acceptChallengeJudgeInvitation,
+  createExternalJudgeSession,
   revokeChallengeJudge,
   reviewExternalJudgeVerification,
   openChallengeJudgingWorkspace,
@@ -51,6 +52,27 @@ import {
   optionalAuth,
 } from '../middleware/auth.js';
 import { streakMiddleware }          from '../services/streak.js';
+
+async function getJudgeCredential(request, env) {
+  const user = await optionalAuth(request, env);
+
+  if (user?.id) {
+    return { credential: user.id };
+  }
+
+  const externalToken = request.headers.get('X-Aurum-Judge-Session');
+
+  if (externalToken) {
+    return {
+      credential: { externalToken },
+    };
+  }
+
+  return {
+    error: 'Authentication required',
+    status: 401,
+  };
+}
 
 export async function handleChallengeRoutes(path, method, request, env) {
   const db = env.DB;
@@ -203,7 +225,7 @@ export async function handleChallengeRoutes(path, method, request, env) {
 
       const result = await acceptChallengeJudgeInvitation(
         body.token,
-        user.id,
+        user?.id || null,
         body,
         db
       );
@@ -225,6 +247,36 @@ export async function handleChallengeRoutes(path, method, request, env) {
       );
     }
   }
+
+	  if (
+    path === '/api/judging-invitations/session' &&
+    method === 'POST'
+  ) {
+    try {
+      const body = await request.json();
+
+      const result = await createExternalJudgeSession(
+        body.token,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error },
+          result.status || 400
+        );
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('External judge session error:', err);
+
+      return jsonResponse(
+        { error: 'Unable to establish external judge access.' },
+        500
+      );
+    }
+	  }
 
   const judgeVerificationMatch = path.match(
     /^\/api\/admin\/challenges\/([^/]+)\/judges\/([^/]+)\/verification$/
@@ -277,22 +329,39 @@ export async function handleChallengeRoutes(path, method, request, env) {
   );
 
   if (judgingWorkspaceMatch && ['GET', 'POST'].includes(method)) {
-    const user = await requireAuth(request, env);
+        let credential;
 
-    if (user.error) {
-      return jsonResponse({ error: user.error }, 401);
+    if (method === 'GET') {
+      const auth = await getJudgeCredential(request, env);
+
+      if (auth.error) {
+        return jsonResponse(
+          { error: auth.error },
+          auth.status
+        );
+      }
+
+      credential = auth.credential;
+    } else {
+      const user = await requireAuth(request, env);
+
+      if (user.error) {
+        return jsonResponse({ error: user.error }, 401);
+      }
+
+      credential = user.id;
     }
 
     try {
       const result = method === 'GET'
         ? await getChallengeJudgingWorkspace(
             judgingWorkspaceMatch[1],
-            user.id,
+            credential,,
             db
           )
         : await openChallengeJudgingWorkspace(
             judgingWorkspaceMatch[1],
-            user.id,
+            credential,,
             db
           );
 
@@ -317,13 +386,16 @@ export async function handleChallengeRoutes(path, method, request, env) {
     /^\/api\/challenges\/([^/]+)\/judging-workspace\/entries\/([^/]+)\/score$/
   );
 
-  if (judgeScoreMatch && method === 'POST') {
-    const user = await requireAuth(request, env);
+      const auth = await getJudgeCredential(request, env);
 
-    if (user.error) {
-      return jsonResponse({ error: user.error }, 401);
+    if (auth.error) {
+      return jsonResponse(
+        { error: auth.error },
+        auth.status
+      );
     }
 
+    const credential = auth.credential;
     try {
       const body = await request.json();
 
@@ -357,11 +429,16 @@ export async function handleChallengeRoutes(path, method, request, env) {
   );
 
   if (judgeConflictMatch && method === 'POST') {
-    const user = await requireAuth(request, env);
+        const auth = await getJudgeCredential(request, env);
 
-    if (user.error) {
-      return jsonResponse({ error: user.error }, 401);
+    if (auth.error) {
+      return jsonResponse(
+        { error: auth.error },
+        auth.status
+      );
     }
+
+    const credential = auth.credential;
 
     try {
       const body = await request.json();
