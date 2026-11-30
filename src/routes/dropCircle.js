@@ -38,6 +38,12 @@ import {
   acceptChallengeJudgeInvitation,
   revokeChallengeJudge,
   reviewExternalJudgeVerification,
+  openChallengeJudgingWorkspace,
+  getChallengeJudgingWorkspace,
+  declareChallengeJudgeConflict,
+  submitChallengeJudgeScore,
+  getChallengeJudgeDiscussion,
+  postChallengeJudgeDiscussion,
 } from '../services/dropCircle.js';
 import {
   requireAuth,
@@ -263,6 +269,169 @@ export async function handleChallengeRoutes(path, method, request, env) {
       );
     }
   }
+
+	
+  // ── Stage 5.3: Judging workspace and evaluation ────────
+  const judgingWorkspaceMatch = path.match(
+    /^\/api\/challenges\/([^/]+)\/judging-workspace$/
+  );
+
+  if (judgingWorkspaceMatch && ['GET', 'POST'].includes(method)) {
+    const user = await requireAuth(request, env);
+
+    if (user.error) {
+      return jsonResponse({ error: user.error }, 401);
+    }
+
+    try {
+      const result = method === 'GET'
+        ? await getChallengeJudgingWorkspace(
+            judgingWorkspaceMatch[1],
+            user.id,
+            db
+          )
+        : await openChallengeJudgingWorkspace(
+            judgingWorkspaceMatch[1],
+            user.id,
+            db
+          );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error, ...result },
+          result.status || 400
+        );
+      }
+
+      return jsonResponse(result, method === 'POST' ? 201 : 200);
+    } catch (err) {
+      console.error('Judging workspace error:', err);
+      return jsonResponse(
+        { error: 'Unable to process the judging workspace request.' },
+        500
+      );
+    }
+  }
+
+  const judgeScoreMatch = path.match(
+    /^\/api\/challenges\/([^/]+)\/judging-workspace\/entries\/([^/]+)\/score$/
+  );
+
+  if (judgeScoreMatch && method === 'POST') {
+    const user = await requireAuth(request, env);
+
+    if (user.error) {
+      return jsonResponse({ error: user.error }, 401);
+    }
+
+    try {
+      const body = await request.json();
+
+      const result = await submitChallengeJudgeScore(
+        judgeScoreMatch[1],
+        judgeScoreMatch[2],
+        user.id,
+        body,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error, ...result },
+          result.status || 400
+        );
+      }
+
+      return jsonResponse(result, 201);
+    } catch (err) {
+      console.error('Judge score submission error:', err);
+      return jsonResponse(
+        { error: 'Unable to submit this evaluation.' },
+        500
+      );
+    }
+  }
+
+  const judgeConflictMatch = path.match(
+    /^\/api\/challenges\/([^/]+)\/judging-workspace\/conflict$/
+  );
+
+  if (judgeConflictMatch && method === 'POST') {
+    const user = await requireAuth(request, env);
+
+    if (user.error) {
+      return jsonResponse({ error: user.error }, 401);
+    }
+
+    try {
+      const body = await request.json();
+
+      const result = await declareChallengeJudgeConflict(
+        judgeConflictMatch[1],
+        user.id,
+        body,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error, ...result },
+          result.status || 400
+        );
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Judge conflict declaration error:', err);
+      return jsonResponse(
+        { error: 'Unable to save the conflict declaration.' },
+        500
+      );
+    }
+  }
+
+  const judgeDiscussionMatch = path.match(
+    /^\/api\/challenges\/([^/]+)\/judging-workspace\/discussion$/
+  );
+
+  if (judgeDiscussionMatch && ['GET', 'POST'].includes(method)) {
+    const user = await requireAuth(request, env);
+
+    if (user.error) {
+      return jsonResponse({ error: user.error }, 401);
+    }
+
+    try {
+      const result = method === 'GET'
+        ? await getChallengeJudgeDiscussion(
+            judgeDiscussionMatch[1],
+            user.id,
+            db
+          )
+        : await postChallengeJudgeDiscussion(
+            judgeDiscussionMatch[1],
+            user.id,
+            await request.json(),
+            db
+          );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error, ...result },
+          result.status || 400
+        );
+      }
+
+      return jsonResponse(result, method === 'POST' ? 201 : 200);
+    } catch (err) {
+      console.error('Judge discussion error:', err);
+      return jsonResponse(
+        { error: 'Unable to process judge discussion.' },
+        500
+      );
+    }
+  }
+
 
 	  // ── Judging configuration — creator only ────────────────
   const judgingConfigMatch = path.match(
