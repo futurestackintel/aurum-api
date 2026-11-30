@@ -169,6 +169,32 @@ const ArenaAPI = {
       `/api/challenges/${encodeURIComponent(id)}/judging-config`
     ),
 
+	  saveJudgingConfig: (id, data) =>
+    apiRequest(
+      'PUT',
+      `/api/challenges/${encodeURIComponent(id)}/judging-config`,
+      data
+    ),
+
+  getChallengeJudges: (id) =>
+    apiRequest(
+      'GET',
+      `/api/challenges/${encodeURIComponent(id)}/judges`
+    ),
+
+  inviteChallengeJudge: (id, data) =>
+    apiRequest(
+      'POST',
+      `/api/challenges/${encodeURIComponent(id)}/judges`,
+      data
+    ),
+
+  revokeChallengeJudge: (challengeId, judgeId) =>
+    apiRequest(
+      'DELETE',
+      `/api/challenges/${encodeURIComponent(challengeId)}/judges/${encodeURIComponent(judgeId)}`
+    ),
+
   getJudgingWorkspace: (id) =>
     apiRequest(
       'GET',
