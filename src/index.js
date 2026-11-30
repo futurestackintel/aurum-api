@@ -58,7 +58,8 @@ function getCorsHeaders(request) {
   return {
     'Access-Control-Allow-Origin':  allowed,
     'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Headers':
+  'Content-Type, Authorization, X-Aurum-Judge-Session',
     'Vary': 'Origin',
   };
 }
