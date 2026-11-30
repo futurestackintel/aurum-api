@@ -909,10 +909,12 @@ const format =
       const data = await AURUM.ArenaAPI.getChallenge(id);
       const ch   = data.challenge || data;
       content.innerHTML = this.detailHTML(ch);
-      this.bindDetailEvents(ch);
+            this.bindDetailEvents(ch);
 
-    if (ch.is_creator) {
+      if (ch.is_creator) {
         this.loadCreatorSubmissions(ch.id);
+        this.bindCreatorJudgeEvents(ch);
+        this.loadCreatorJudges(ch.id, ch.status);
       }
 
       this.loadJudgingWorkspace(ch.id, ch.is_creator);
@@ -1528,6 +1530,201 @@ const remainingPlaces = participantLimit === null
 
       ${ch.is_creator ? `
         <section
+          id="arena-judging-admin"
+          class="card"
+          style="margin-top:var(--space-4);padding:var(--space-4);"
+        >
+          <div style="margin-bottom:var(--space-4);">
+            <p style="font-size:var(--text-xs);color:var(--color-gold);
+              text-transform:uppercase;letter-spacing:.08em;font-weight:600;">
+              Judging administration
+            </p>
+            <h3 style="font-size:var(--text-lg);margin-top:5px;">
+              Configure your judging panel
+            </h3>
+            <p style="font-size:var(--text-xs);color:var(--color-text-muted);
+              line-height:1.6;margin-top:5px;">
+              Establish the evaluation rules and appoint the people
+              responsible for assessing submissions.
+            </p>
+          </div>
+
+          <div id="arena-judging-config-form">
+            <div class="form-group">
+              <label class="input-label">Judging arrangement</label>
+              <select id="arena-judging-mode" class="input">
+                <option value="creator_only">Creator judges alone</option>
+                <option value="invited_panel">Independent judging panel</option>
+                <option value="creator_and_panel">Creator + judging panel</option>
+                <option value="aurum_assigned">AURUM-appointed judges</option>
+                <option value="hybrid">Hybrid judging</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="input-label">Evaluation method</label>
+              <select id="arena-evaluation-method" class="input">
+                <option value="rubric">Criteria-based scoring</option>
+                <option value="practical">Practical evaluation</option>
+                <option value="rubric_and_practical">Rubric + practical evaluation</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="input-label">Result determination</label>
+              <select id="arena-scoring-method" class="input">
+                <option value="weighted_average">Weighted average</option>
+                <option value="consensus">Panel consensus</option>
+                <option value="lead_judge_decision">Lead judge decision</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="input-label">Individual scoring scale</label>
+              <select id="arena-score-scale" class="input">
+                <option value="100">0–100</option>
+                <option value="10">0–10</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="input-label">Tie-breaking procedure</label>
+              <select id="arena-tie-break" class="input">
+                <option value="lead_judge_review">Lead judge review</option>
+                <option value="additional_panel_review">Additional panel review</option>
+                <option value="creator_review">Creator review</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="input-label">Judging criteria and weights</label>
+              <textarea
+                id="arena-judging-criteria"
+                class="input"
+                rows="5"
+                maxlength="5000"
+                placeholder="Code quality | 40 | Quality and maintainability&#10;Functionality | 35 | Meets the challenge requirements&#10;Creativity | 25 | Originality and problem-solving"
+              ></textarea>
+              <p style="font-size:var(--text-xs);color:var(--color-text-muted);
+                line-height:1.6;margin-top:5px;">
+                One criterion per line: Name | Weight | Description.
+                Weights must total 100%.
+              </p>
+            </div>
+
+            <label style="display:flex;align-items:center;gap:9px;
+              font-size:var(--text-sm);margin:12px 0;">
+              <input type="checkbox" id="arena-disclose-judges" checked>
+              Disclose judges to participants
+            </label>
+
+            <label style="display:flex;align-items:center;gap:9px;
+              font-size:var(--text-sm);margin:12px 0;">
+              <input type="checkbox" id="arena-disclose-individual-scores">
+              Publish individual judge scores after finalization
+            </label>
+
+            <button type="button" class="btn btn-primary btn-full"
+              id="btn-save-arena-judging-config">
+              Save judging framework
+            </button>
+          </div>
+
+          <div style="height:1px;background:var(--color-border);
+            margin:var(--space-5) 0;"></div>
+
+          <div>
+            <h3 style="font-size:var(--text-base);">
+              Appoint judges
+            </h3>
+            <p style="font-size:var(--text-xs);color:var(--color-text-muted);
+              line-height:1.6;margin-top:5px;">
+              Invite AURUM members or qualified external professionals.
+              External judges must pass AURUM identity and professional
+              verification before receiving judging access.
+            </p>
+
+            <div id="arena-judge-invitation-form"
+              style="margin-top:var(--space-3);">
+
+              <div class="form-group">
+                <label class="input-label">Judge's full name</label>
+                <input id="arena-judge-name" class="input"
+                  maxlength="120" placeholder="Full name">
+              </div>
+
+              <div class="form-group">
+                <label class="input-label">Email address</label>
+                <input id="arena-judge-email" type="email"
+                  class="input" maxlength="254"
+                  placeholder="judge@example.com">
+              </div>
+
+              <div class="form-group">
+                <label class="input-label">
+                  Professional profile URL
+                </label>
+                <input id="arena-judge-profile" type="url"
+                  class="input" maxlength="1000"
+                  placeholder="LinkedIn, company profile or portfolio">
+              </div>
+
+              <div class="form-group">
+                <label class="input-label">
+                  Professional background
+                </label>
+                <textarea id="arena-judge-summary" class="input"
+                  rows="3" maxlength="1000"
+                  placeholder="Describe the person's relevant experience and expertise..."></textarea>
+              </div>
+
+              <div class="form-group">
+                <label class="input-label">Panel responsibility</label>
+                <select id="arena-judge-role" class="input">
+                  <option value="judge">Panel judge</option>
+                  <option value="lead_judge">Lead judge</option>
+                </select>
+              </div>
+
+              <button type="button" class="btn btn-outline btn-full"
+                id="btn-invite-arena-judge">
+                Send judge invitation
+              </button>
+            </div>
+
+            <div id="arena-judge-invitation-token"
+              style="display:none;margin-top:var(--space-3);">
+            </div>
+          </div>
+
+          <div style="height:1px;background:var(--color-border);
+            margin:var(--space-5) 0;"></div>
+
+          <div>
+            <div style="display:flex;justify-content:space-between;
+              align-items:center;gap:10px;">
+              <h3 style="font-size:var(--text-base);">
+                Appointed judging panel
+              </h3>
+              <button type="button" class="btn btn-ghost btn-sm"
+                id="btn-refresh-arena-judges">
+                Refresh
+              </button>
+            </div>
+
+            <div id="arena-judges-list"
+              style="margin-top:var(--space-3);">
+              <p style="font-size:var(--text-xs);
+                color:var(--color-text-muted);">
+                Loading appointed judges...
+              </p>
+            </div>
+          </div>
+        </section>
+      ` : ''}
+
+      ${ch.is_creator ? `
+        <section
           id="arena-creator-submissions"
           class="card"
           style="margin-top:var(--space-4);padding:var(--space-4);"
@@ -1560,6 +1757,466 @@ const remainingPlaces = participantLimit === null
         </section>
       ` : ''}
     `;
+  },
+
+	  bindCreatorJudgeEvents(ch) {
+    const saveButton = document.getElementById(
+      'btn-save-arena-judging-config'
+    );
+
+    const inviteButton = document.getElementById(
+      'btn-invite-arena-judge'
+    );
+
+    const refreshButton = document.getElementById(
+      'btn-refresh-arena-judges'
+    );
+
+    saveButton?.addEventListener('click', async () => {
+      const criteriaText = document.getElementById(
+        'arena-judging-criteria'
+      ).value.trim();
+
+      const criteria = criteriaText.split('\n')
+        .map(line => line.trim())
+        .filter(Boolean)
+        .map(line => {
+          const parts = line.split('|').map(value => value.trim());
+
+          return {
+            name: parts[0],
+            weight: Number(parts[1]),
+            description: parts.slice(2).join(' | '),
+          };
+        });
+
+      if (
+        criteria.length < 1 ||
+        criteria.length > 12 ||
+        criteria.some(item =>
+          !item.name ||
+          !Number.isInteger(item.weight) ||
+          item.weight < 1 ||
+          item.weight > 100
+        ) ||
+        criteria.reduce((total, item) => total + item.weight, 0) !== 100
+      ) {
+        AURUM.showToast(
+          'Provide 1–12 valid criteria whose weights total 100%.',
+          'error'
+        );
+        return;
+      }
+
+      const payload = {
+        judging_mode: document.getElementById(
+          'arena-judging-mode'
+        ).value,
+
+        evaluation_method: document.getElementById(
+          'arena-evaluation-method'
+        ).value,
+
+        scoring_method: document.getElementById(
+          'arena-scoring-method'
+        ).value,
+
+        score_scale: Number(document.getElementById(
+          'arena-score-scale'
+        ).value),
+
+        tie_break_method: document.getElementById(
+          'arena-tie-break'
+        ).value,
+
+        criteria,
+
+        disclose_judges: document.getElementById(
+          'arena-disclose-judges'
+        ).checked,
+
+        disclose_individual_scores: document.getElementById(
+          'arena-disclose-individual-scores'
+        ).checked,
+      };
+
+      saveButton.disabled = true;
+      saveButton.textContent = 'Saving framework...';
+
+      try {
+        await AURUM.ArenaAPI.saveJudgingConfig(ch.id, payload);
+
+        AURUM.showToast('Judging framework saved.', 'success');
+
+        await this.loadCreatorJudges(ch.id, ch.status);
+      } catch (error) {
+        AURUM.showToast(
+          error.message || 'Could not save judging framework.',
+          'error'
+        );
+      } finally {
+        saveButton.disabled = false;
+        saveButton.textContent = 'Save judging framework';
+      }
+    });
+
+    inviteButton?.addEventListener('click', async () => {
+      const payload = {
+        display_name: document.getElementById(
+          'arena-judge-name'
+        ).value.trim(),
+
+        email: document.getElementById(
+          'arena-judge-email'
+        ).value.trim(),
+
+        professional_profile_url: document.getElementById(
+          'arena-judge-profile'
+        ).value.trim(),
+
+        professional_summary: document.getElementById(
+          'arena-judge-summary'
+        ).value.trim(),
+
+        judge_role: document.getElementById(
+          'arena-judge-role'
+        ).value,
+      };
+
+      if (!payload.display_name || !payload.email) {
+        AURUM.showToast(
+          'Provide the judge name and email address.',
+          'error'
+        );
+        return;
+      }
+
+      inviteButton.disabled = true;
+      inviteButton.textContent = 'Creating invitation...';
+
+      try {
+        const result = await AURUM.ArenaAPI.inviteChallengeJudge(
+          ch.id,
+          payload
+        );
+
+        const tokenPanel = document.getElementById(
+          'arena-judge-invitation-token'
+        );
+
+        tokenPanel.style.display = 'block';
+        tokenPanel.innerHTML = `
+          <div style="padding:var(--space-3);
+            border:1px solid var(--color-border-gold);
+            border-radius:var(--radius-md);
+            background:var(--color-surface-2);">
+
+            <p style="font-size:var(--text-sm);font-weight:600;
+              color:var(--color-gold);">
+              Invitation created
+            </p>
+
+            <p style="font-size:var(--text-xs);
+              color:var(--color-text-muted);margin:7px 0;">
+              Share this one-time invitation token securely with the judge.
+              It will not be displayed again after this.
+            </p>
+
+            <code id="arena-judge-token-value"
+              style="display:block;overflow-wrap:anywhere;
+              padding:10px;background:var(--color-surface);
+              border-radius:6px;font-size:var(--text-xs);">
+              ${this.escapeHTML(result.invitation_token)}
+            </code>
+
+            <button type="button" class="btn btn-outline btn-sm"
+              id="btn-copy-arena-judge-token"
+              style="margin-top:10px;">
+              Copy invitation token
+            </button>
+
+            <p style="font-size:var(--text-xs);
+              color:var(--color-text-muted);margin-top:8px;">
+              Expires: ${this.escapeHTML(
+                new Date(result.expires_at).toLocaleString()
+              )}
+            </p>
+          </div>
+        `;
+
+        document.getElementById(
+          'btn-copy-arena-judge-token'
+        )?.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(result.invitation_token);
+            AURUM.showToast('Invitation token copied.', 'success');
+          } catch {
+            AURUM.showToast(
+              'Copy unavailable. Select and copy the token manually.',
+              'error'
+            );
+          }
+        });
+
+        document.getElementById('arena-judge-name').value = '';
+        document.getElementById('arena-judge-email').value = '';
+        document.getElementById('arena-judge-profile').value = '';
+        document.getElementById('arena-judge-summary').value = '';
+
+        await this.loadCreatorJudges(ch.id, ch.status);
+
+        AURUM.showToast('Judge invitation created.', 'success');
+      } catch (error) {
+        AURUM.showToast(
+          error.message || 'Could not invite this judge.',
+          'error'
+        );
+      } finally {
+        inviteButton.disabled = false;
+        inviteButton.textContent = 'Send judge invitation';
+      }
+    });
+
+    refreshButton?.addEventListener('click', () => {
+      this.loadCreatorJudges(ch.id, ch.status);
+    });
+
+    document.getElementById('arena-judges-list')
+      ?.addEventListener('click', async event => {
+        const button = event.target.closest('[data-revoke-judge]');
+        if (!button) return;
+
+        const judgeId = button.dataset.revokeJudge;
+
+        if (!confirm('Revoke this judge appointment?')) return;
+
+        button.disabled = true;
+
+        try {
+          await AURUM.ArenaAPI.revokeChallengeJudge(ch.id, judgeId);
+
+          AURUM.showToast('Judge appointment revoked.', 'success');
+
+          await this.loadCreatorJudges(ch.id, ch.status);
+        } catch (error) {
+          AURUM.showToast(
+            error.message || 'Could not revoke judge appointment.',
+            'error'
+          );
+          button.disabled = false;
+        }
+      });
+  },
+
+  async loadCreatorJudges(challengeId, challengeStatus) {
+    const list = document.getElementById('arena-judges-list');
+    if (!list) return;
+
+    list.innerHTML = `
+      <p style="font-size:var(--text-xs);
+        color:var(--color-text-muted);">
+        Loading judging configuration and appointments...
+      </p>
+    `;
+
+    try {
+      const [configData, judgeData] = await Promise.all([
+        AURUM.ArenaAPI.getJudgingConfig(challengeId),
+        AURUM.ArenaAPI.getChallengeJudges(challengeId),
+      ]);
+
+      const config = configData.config || {};
+      const judges = judgeData.judges || [];
+
+      const fields = {
+        'arena-judging-mode': config.judging_mode,
+        'arena-evaluation-method': config.evaluation_method,
+        'arena-scoring-method': config.scoring_method,
+        'arena-score-scale': String(config.score_scale || 100),
+        'arena-tie-break': config.tie_break_method,
+      };
+
+      Object.entries(fields).forEach(([id, value]) => {
+        const field = document.getElementById(id);
+        if (field && value) field.value = value;
+      });
+
+      document.getElementById('arena-disclose-judges').checked =
+        config.disclose_judges !== false;
+
+      document.getElementById(
+        'arena-disclose-individual-scores'
+      ).checked = Boolean(config.disclose_individual_scores);
+
+      document.getElementById('arena-judging-criteria').value =
+        (config.criteria || []).map(item =>
+          `${item.name} | ${item.weight} | ${item.description || ''}`
+        ).join('\n');
+
+      const locked = Boolean(config.locked);
+      const isDraft = challengeStatus === 'draft';
+
+      document.querySelectorAll(
+        '#arena-judging-config-form input, ' +
+        '#arena-judging-config-form select, ' +
+        '#arena-judging-config-form textarea, ' +
+        '#btn-save-arena-judging-config'
+      ).forEach(field => {
+        field.disabled = locked || !isDraft;
+      });
+
+      const modeAllowsInvites = [
+        'invited_panel',
+        'creator_and_panel',
+        'hybrid',
+      ].includes(config.judging_mode);
+
+      const inviteForm = document.getElementById(
+        'arena-judge-invitation-form'
+      );
+
+      inviteForm.querySelectorAll('input, textarea, select, button')
+        .forEach(field => {
+          field.disabled = locked || !isDraft || !modeAllowsInvites;
+        });
+
+      if (!modeAllowsInvites) {
+        inviteForm.insertAdjacentHTML('beforeend', `
+          <p style="font-size:var(--text-xs);color:var(--color-warning);
+            margin-top:10px;">
+            Save a panel-based judging arrangement before appointing
+            additional judges.
+          </p>
+        `);
+      }
+
+      if (!judges.length) {
+        list.innerHTML = `
+          <div style="padding:var(--space-4);text-align:center;
+            border:1px dashed var(--color-border);
+            border-radius:var(--radius-md);">
+            <p style="font-size:var(--text-sm);">
+              No judges appointed yet.
+            </p>
+            <p style="font-size:var(--text-xs);
+              color:var(--color-text-muted);margin-top:5px;">
+              Your appointed judges will appear here.
+            </p>
+          </div>
+        `;
+        return;
+      }
+
+      const statusLabel = value => ({
+        pending: 'Invitation pending',
+        accepted: 'Accepted',
+        declined: 'Declined',
+        revoked: 'Revoked',
+        expired: 'Expired',
+        verified: 'Identity verified',
+        rejected: 'Verification rejected',
+        not_required: 'Verification not required',
+      }[value] || value || 'Unknown');
+
+      list.innerHTML = judges.map(judge => {
+        const active = ['pending', 'accepted'].includes(
+          judge.invitation_status
+        );
+
+        const profile = judge.professional_profile_url || '';
+
+        return `
+          <article style="padding:var(--space-3);
+            border:1px solid var(--color-border);
+            border-radius:var(--radius-md);
+            margin-bottom:var(--space-2);">
+
+            <div style="display:flex;justify-content:space-between;
+              align-items:flex-start;gap:10px;flex-wrap:wrap;">
+
+              <div style="min-width:0;flex:1;">
+                <p style="font-size:var(--text-sm);font-weight:600;">
+                  ${this.escapeHTML(judge.display_name)}
+                </p>
+
+                <p style="font-size:var(--text-xs);
+                  color:var(--color-text-muted);margin-top:4px;">
+                  ${this.escapeHTML(judge.email)}
+                </p>
+
+                <p style="font-size:var(--text-xs);
+                  color:var(--color-gold);margin-top:5px;">
+                  ${judge.judge_role === 'lead_judge'
+                    ? 'Lead judge'
+                    : 'Panel judge'}
+                  · ${judge.identity_type === 'external'
+                    ? 'External professional'
+                    : 'AURUM member'}
+                </p>
+
+                ${profile ? `
+                  <a href="${this.escapeHTML(profile)}"
+                    target="_blank" rel="noopener noreferrer"
+                    style="display:inline-block;font-size:var(--text-xs);
+                    color:var(--color-gold);margin-top:6px;">
+                    Professional profile ↗
+                  </a>
+                ` : ''}
+
+                <p style="font-size:var(--text-xs);
+                  color:var(--color-text-muted);margin-top:7px;">
+                  Invitation: ${this.escapeHTML(
+                    statusLabel(judge.invitation_status)
+                  )}
+                </p>
+
+                <p style="font-size:var(--text-xs);
+                  color:var(--color-text-muted);margin-top:4px;">
+                  Verification: ${this.escapeHTML(
+                    statusLabel(judge.verification_status)
+                  )}
+                </p>
+              </div>
+
+              ${active && isDraft ? `
+                <button type="button" class="btn btn-ghost btn-sm"
+                  data-revoke-judge="${this.escapeHTML(judge.id)}">
+                  Revoke
+                </button>
+              ` : ''}
+            </div>
+
+            ${judge.professional_summary ? `
+              <p style="font-size:var(--text-xs);line-height:1.6;
+                color:var(--color-text-muted);margin-top:10px;">
+                ${this.escapeHTML(judge.professional_summary)}
+              </p>
+            ` : ''}
+
+            ${judge.identity_type === 'external' &&
+              judge.invitation_status === 'accepted' &&
+              judge.verification_status !== 'verified' ? `
+                <p style="font-size:var(--text-xs);
+                  color:var(--color-warning);margin-top:10px;">
+                  This external judge cannot access the judging workspace
+                  until AURUM completes professional identity verification.
+                </p>
+              ` : ''}
+          </article>
+        `;
+      }).join('');
+
+    } catch (error) {
+      list.innerHTML = `
+        <p style="font-size:var(--text-xs);color:var(--color-danger);">
+          Could not load judging appointments.
+        </p>
+      `;
+      AURUM.showToast(
+        error.message || 'Could not load judging configuration.',
+        'error'
+      );
+    }
   },
 
   async loadCreatorSubmissions(challengeId) {
