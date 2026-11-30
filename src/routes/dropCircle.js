@@ -31,6 +31,8 @@ import {
   reviewChallenge,
   updateChallenge,
   cancelChallenge,
+  getChallengeJudgingConfig,
+  saveChallengeJudgingConfig,
 } from '../services/dropCircle.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import { streakMiddleware }          from '../services/streak.js';
@@ -82,6 +84,62 @@ export async function handleChallengeRoutes(path, method, request, env) {
     }
   }
 
+	  // ── Judging configuration — creator only ────────────────
+  const judgingConfigMatch = path.match(
+    /^\/api\/challenges\/([^/]+)\/judging-config$/
+  );
+
+  if (judgingConfigMatch && ['GET', 'PUT'].includes(method)) {
+    const user = await requireAuth(request, env);
+
+    if (user.error) {
+      return jsonResponse({ error: user.error }, 401);
+    }
+
+    try {
+      if (method === 'GET') {
+        const result = await getChallengeJudgingConfig(
+          judgingConfigMatch[1],
+          user.id,
+          db
+        );
+
+        if (result.error) {
+          return jsonResponse(
+            { error: result.error },
+            result.status || 400
+          );
+        }
+
+        return jsonResponse(result);
+      }
+
+      const body = await request.json();
+
+      const result = await saveChallengeJudgingConfig(
+        judgingConfigMatch[1],
+        user.id,
+        body,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error },
+          result.status || 400
+        );
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Judging configuration error:', err);
+
+      return jsonResponse(
+        { error: 'Unable to process judging configuration.' },
+        500
+      );
+    }
+  }
 	
   // ── PATCH /api/challenges/:id — creator edit ─────────────
   const editMatch = path.match(/^\/api\/challenges\/([^/]+)$/);
