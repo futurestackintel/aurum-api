@@ -37,6 +37,7 @@ import {
   inviteChallengeJudge,
   acceptChallengeJudgeInvitation,
   createExternalJudgeSession,
+  getExternalJudgeInvitationStatus,
   revokeChallengeJudge,
   reviewExternalJudgeVerification,
   openChallengeJudgingWorkspace,
@@ -247,6 +248,36 @@ export async function handleChallengeRoutes(path, method, request, env) {
       );
     }
   }
+
+	  if (
+    path === '/api/judging-invitations/status' &&
+    method === 'POST'
+  ) {
+    try {
+      const body = await request.json();
+
+      const result = await getExternalJudgeInvitationStatus(
+        body.token,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error },
+          result.status || 400
+        );
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('External judge status error:', err);
+
+      return jsonResponse(
+        { error: 'Unable to check judge access status.' },
+        500
+      );
+    }
+	  }
 
 	  if (
     path === '/api/judging-invitations/session' &&
