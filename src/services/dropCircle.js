@@ -1087,10 +1087,21 @@ export async function submitProof(challengeId, clerkId, body, db) {
     }
   }
 
-  const entry = await db.prepare(`
+    const entry = await db.prepare(`
     SELECT
       ce.id,
       ce.status AS entry_status,
+      ce.submitted_at,
+      c.id AS challenge_id,
+      c.creator_id,
+      c.title AS challenge_title,
+      c.status AS challenge_status,
+      c.ends_at
+    FROM challenge_entries ce
+    JOIN challenges c ON c.id = ce.challenge_id
+    WHERE ce.challenge_id = ?
+      AND ce.user_id = ?
+  `).bind(challengeId, userId).first();
       ce.submitted_at,
       c.status AS challenge_status,
       c.ends_at
@@ -1141,6 +1152,24 @@ export async function submitProof(challengeId, clerkId, body, db) {
     challengeId,
     userId
   ).run();
+
+    try {
+    await publishNotification(db, {
+      recipientUserId: entry.creator_id,
+      type: 'challenge_submission_received',
+      title: 'New Challenge Submission',
+      body: `A participant submitted evidence for ${entry.challenge_title}.`,
+      actionUrl: `/arena?challenge=${challengeId}`,
+      preference: 'challenge_updates',
+      actorType: 'member',
+      actorId: userId,
+      resourceType: 'challenge_entry',
+      resourceId: entry.id,
+      requestId: submittedAt,
+    });
+  } catch (error) {
+    console.error('[challenge-submission-notification]', error);
+  }
 
   return {
     submitted: true,
