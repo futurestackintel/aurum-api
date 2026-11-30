@@ -1,4 +1,9 @@
--- Stage 5.3: External judge identity and scoped access.
+-- External judge credentials and restricted sessions.
+ALTER TABLE challenge_judges
+ADD COLUMN external_claim_token_hash TEXT;
+
+ALTER TABLE challenge_judges
+ADD COLUMN external_claim_expires_at TEXT;
 
 ALTER TABLE challenge_judges
 ADD COLUMN external_session_token_hash TEXT;
@@ -7,24 +12,17 @@ ALTER TABLE challenge_judges
 ADD COLUMN external_session_expires_at TEXT;
 
 ALTER TABLE challenge_judges
-ADD COLUMN external_session_last_seen_at TEXT;
+ADD COLUMN external_session_revoked_at TEXT;
 
 ALTER TABLE challenge_judges
-ADD COLUMN external_session_revoked_at TEXT;
+ADD COLUMN external_session_last_seen_at TEXT;
 
 CREATE UNIQUE INDEX idx_challenge_judges_external_session
 ON challenge_judges(external_session_token_hash)
 WHERE external_session_token_hash IS NOT NULL;
 
-
--- Rebuild scores to support both registered and external judges.
--- Existing creator/member scores retain their user identity.
--- Appointed judges are additionally identified by judge_id.
-
-ALTER TABLE challenge_judge_scores
-RENAME TO challenge_judge_scores_old;
-
-CREATE TABLE challenge_judge_scores (
+-- Rebuild scores to support both member and external judge identities.
+CREATE TABLE challenge_judge_scores_new (
   id TEXT PRIMARY KEY,
 
   challenge_id TEXT NOT NULL
@@ -38,6 +36,8 @@ CREATE TABLE challenge_judge_scores (
 
   judge_user_id TEXT
     REFERENCES users(id),
+
+  judge_identity_key TEXT NOT NULL,
 
   criterion_scores_json TEXT NOT NULL
     CHECK (json_valid(criterion_scores_json)),
@@ -54,17 +54,16 @@ CREATE TABLE challenge_judge_scores (
   submitted_at TEXT NOT NULL,
   locked_at TEXT,
 
-  CHECK (
-    judge_id IS NOT NULL OR judge_user_id IS NOT NULL
-  )
+  UNIQUE (challenge_id, entry_id, judge_identity_key)
 );
 
-INSERT INTO challenge_judge_scores (
+INSERT INTO challenge_judge_scores_new (
   id,
   challenge_id,
   entry_id,
   judge_id,
   judge_user_id,
+  judge_identity_key,
   criterion_scores_json,
   score_total,
   private_notes,
@@ -79,6 +78,7 @@ SELECT
   entry_id,
   judge_id,
   judge_user_id,
+  'user:' || judge_user_id,
   criterion_scores_json,
   score_total,
   private_notes,
@@ -86,30 +86,21 @@ SELECT
   status,
   submitted_at,
   locked_at
-FROM challenge_judge_scores_old;
+FROM challenge_judge_scores;
 
-DROP TABLE challenge_judge_scores_old;
+DROP TABLE challenge_judge_scores;
 
-CREATE UNIQUE INDEX idx_judge_scores_identity
-ON challenge_judge_scores (
-  challenge_id,
-  entry_id,
-  COALESCE(judge_id, ''),
-  COALESCE(judge_user_id, '')
-);
+ALTER TABLE challenge_judge_scores_new
+RENAME TO challenge_judge_scores;
 
 CREATE INDEX idx_judge_scores_challenge
 ON challenge_judge_scores(challenge_id, entry_id);
 
 CREATE INDEX idx_judge_scores_judge
-ON challenge_judge_scores(judge_user_id, challenge_id);
+ON challenge_judge_scores(judge_identity_key, challenge_id);
 
-
--- Discussion messages can now be authored by an appointed external judge.
-ALTER TABLE challenge_judge_discussions
-RENAME TO challenge_judge_discussions_old;
-
-CREATE TABLE challenge_judge_discussions (
+-- Rebuild discussions to support external appointment identities.
+CREATE TABLE challenge_judge_discussions_new (
   id TEXT PRIMARY KEY,
 
   challenge_id TEXT NOT NULL
@@ -119,7 +110,7 @@ CREATE TABLE challenge_judge_discussions (
     REFERENCES users(id),
 
   author_judge_id TEXT
-    REFERENCES challenge_judges(id),
+    REFERENCES challenge_judges(id) ON DELETE SET NULL,
 
   author_display_name TEXT NOT NULL,
 
@@ -129,11 +120,13 @@ CREATE TABLE challenge_judge_discussions (
   created_at TEXT NOT NULL,
 
   CHECK (
-    author_user_id IS NOT NULL OR author_judge_id IS NOT NULL
+    (author_user_id IS NOT NULL AND author_judge_id IS NULL)
+    OR
+    (author_user_id IS NULL AND author_judge_id IS NOT NULL)
   )
 );
 
-INSERT INTO challenge_judge_discussions (
+INSERT INTO challenge_judge_discussions_new (
   id,
   challenge_id,
   author_user_id,
@@ -147,19 +140,20 @@ SELECT
   d.challenge_id,
   d.author_user_id,
   NULL,
-  COALESCE(u.display_name, 'AURUM Member'),
+  COALESCE(u.display_name, 'AURUM Judge'),
   d.message,
   d.created_at
-FROM challenge_judge_discussions_old d
+FROM challenge_judge_discussions d
 LEFT JOIN users u ON u.id = d.author_user_id;
 
-DROP TABLE challenge_judge_discussions_old;
+DROP TABLE challenge_judge_discussions;
+
+ALTER TABLE challenge_judge_discussions_new
+RENAME TO challenge_judge_discussions;
 
 CREATE INDEX idx_judge_discussions_challenge
 ON challenge_judge_discussions(challenge_id, created_at);
 
-
--- Preserve immutable discussion history.
 CREATE TRIGGER prevent_judge_discussion_update
 BEFORE UPDATE ON challenge_judge_discussions
 BEGIN
@@ -171,3 +165,11 @@ BEFORE DELETE ON challenge_judge_discussions
 BEGIN
   SELECT RAISE(ABORT, 'Judge discussion messages cannot be deleted');
 END;
+
+-- Attribute external judging events to their appointment.
+ALTER TABLE challenge_judging_events
+ADD COLUMN actor_judge_id TEXT
+REFERENCES challenge_judges(id) ON DELETE SET NULL;
+
+CREATE INDEX idx_judging_events_actor_judge
+ON challenge_judging_events(actor_judge_id, created_at);
