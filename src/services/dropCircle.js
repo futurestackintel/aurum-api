@@ -1789,11 +1789,24 @@ export async function getChallengeJudgingWorkspace(
       AND judge_user_id = ?
   `).bind(challengeId, access.userId).first();
 
+  const judgingConfig = await db.prepare(`
+    SELECT judging_mode, evaluation_method, scoring_method,
+           score_scale, criteria_json, tie_break_method
+    FROM challenge_judging_config
+    WHERE challenge_id = ?
+  `).bind(challengeId).first();
+	
   return {
     challenge_id: challengeId,
     challenge_title: access.challenge.title,
     role: access.role,
     workspace,
+	config: judgingConfig
+      ? {
+          ...judgingConfig,
+          criteria: JSON.parse(judgingConfig.criteria_json || '[]'),
+        }
+      : null,
     submissions: submissions.map(entry => ({
       ...entry,
       my_score: scoreMap[entry.entry_id] || null,
