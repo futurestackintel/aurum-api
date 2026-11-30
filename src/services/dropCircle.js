@@ -1818,8 +1818,30 @@ async function recordJudgingEvent(
   challengeId,
   actorUserId,
   eventType,
-  metadata = {}
+  metadata = {},
+  actorJudgeId = null
 ) {
+  await db.prepare(`
+    INSERT INTO challenge_judging_events (
+      id,
+      challenge_id,
+      actor_user_id,
+      actor_judge_id,
+      event_type,
+      metadata_json,
+      created_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).bind(
+    crypto.randomUUID(),
+    challengeId,
+    actorUserId || null,
+    actorJudgeId,
+    eventType,
+    JSON.stringify(metadata),
+    nowISO()
+  ).run();
+}
   await db.prepare(`
     INSERT INTO challenge_judging_events (
       id,
@@ -2158,12 +2180,13 @@ export async function declareChallengeJudgeConflict(
   ).run();
 
   await recordJudgingEvent(
-    db,
-    challengeId,
-    access.userId,
-    recused ? 'judge_recused' : 'conflict_cleared',
-    { judge_id: access.judge.id }
-  );
+  db,
+  challengeId,
+  access.userId,
+  recused ? 'judge_recused' : 'conflict_cleared',
+  { judge_id: access.judge.id },
+  access.judge.id
+);
 
   return {
     declared: true,
@@ -2363,12 +2386,17 @@ export async function submitChallengeJudgeScore(
   }
 
   await recordJudgingEvent(
-    db,
-    challengeId,
-    access.userId,
-    'score_submitted',
-    { entry_id: entryId, score_total: Math.round(weightedTotal * 100) / 100 }
-  );
+  db,
+  challengeId,
+  access.userId,
+  'score_submitted',
+  {
+    entry_id: entryId,
+    score_total: Math.round(weightedTotal * 100) / 100,
+    judge_id: access.judge?.id || null,
+  },
+  access.judge?.id || null
+);
 
   return {
     submitted: true,
