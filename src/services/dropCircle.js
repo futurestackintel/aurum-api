@@ -1796,10 +1796,11 @@ export async function getChallengeJudgingWorkspace(
     WHERE challenge_id = ?
   `).bind(challengeId).first();
 	
-  return {
+    return {
     challenge_id: challengeId,
     challenge_title: access.challenge.title,
     role: access.role,
+    judge_conflict_status: access.judge?.conflict_status || null,
     workspace,
 	config: judgingConfig
       ? {
@@ -1846,6 +1847,16 @@ export async function declareChallengeJudgeConflict(
       status: 400,
     };
   }
+
+	  if (
+    access.judge.conflict_status === 'recused' &&
+    body.decision === 'clear'
+  ) {
+    return {
+      error: 'A recused judge cannot reinstate themselves. The challenge creator or an authorized administrator must review the declaration.',
+      status: 409,
+    };
+	  }
 
   const details = typeof body.details === 'string'
     ? body.details.trim()
