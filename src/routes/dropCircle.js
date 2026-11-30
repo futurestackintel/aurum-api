@@ -33,8 +33,17 @@ import {
   cancelChallenge,
   getChallengeJudgingConfig,
   saveChallengeJudgingConfig,
+  getChallengeJudges,
+  inviteChallengeJudge,
+  acceptChallengeJudgeInvitation,
+  revokeChallengeJudge,
+  reviewExternalJudgeVerification,
 } from '../services/dropCircle.js';
-import { requireAuth, requireAdmin } from '../middleware/auth.js';
+import {
+  requireAuth,
+  requireAdmin,
+  optionalAuth,
+} from '../middleware/auth.js';
 import { streakMiddleware }          from '../services/streak.js';
 
 export async function handleChallengeRoutes(path, method, request, env) {
@@ -81,6 +90,177 @@ export async function handleChallengeRoutes(path, method, request, env) {
     } catch (err) {
       console.error('Create challenge error:', err);
       return jsonResponse({ error: 'Unable to create challenge. Please try again.' }, 500);
+    }
+  }
+
+	  // ── Stage 5.3: Judge appointments and invitations ───────
+  const challengeJudgesMatch = path.match(
+    /^\/api\/challenges\/([^/]+)\/judges$/
+  );
+
+  if (challengeJudgesMatch && ['GET', 'POST'].includes(method)) {
+    const user = await requireAuth(request, env);
+
+    if (user.error) {
+      return jsonResponse({ error: user.error }, 401);
+    }
+
+    try {
+      if (method === 'GET') {
+        const result = await getChallengeJudges(
+          challengeJudgesMatch[1],
+          user.id,
+          db
+        );
+
+        if (result.error) {
+          return jsonResponse(
+            { error: result.error },
+            result.status || 400
+          );
+        }
+
+        return jsonResponse(result);
+      }
+
+      const body = await request.json();
+
+      const result = await inviteChallengeJudge(
+        challengeJudgesMatch[1],
+        user.id,
+        body,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error },
+          result.status || 400
+        );
+      }
+
+      return jsonResponse(result, 201);
+    } catch (err) {
+      console.error('Judge appointment error:', err);
+
+      return jsonResponse(
+        { error: 'Unable to process judge appointment.' },
+        500
+      );
+    }
+  }
+
+  const revokeJudgeMatch = path.match(
+    /^\/api\/challenges\/([^/]+)\/judges\/([^/]+)$/
+  );
+
+  if (revokeJudgeMatch && method === 'DELETE') {
+    const user = await requireAuth(request, env);
+
+    if (user.error) {
+      return jsonResponse({ error: user.error }, 401);
+    }
+
+    try {
+      const result = await revokeChallengeJudge(
+        revokeJudgeMatch[1],
+        revokeJudgeMatch[2],
+        user.id,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error },
+          result.status || 400
+        );
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Judge revocation error:', err);
+
+      return jsonResponse(
+        { error: 'Unable to revoke judge appointment.' },
+        500
+      );
+    }
+  }
+
+  if (
+    path === '/api/judging-invitations/accept' &&
+    method === 'POST'
+  ) {
+    try {
+      const user = await optionalAuth(request, env);
+      const body = await request.json();
+
+      const result = await acceptChallengeJudgeInvitation(
+        body.token,
+        user.id,
+        body,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error },
+          result.status || 400
+        );
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Judge invitation acceptance error:', err);
+
+      return jsonResponse(
+        { error: 'Unable to accept this judging invitation.' },
+        500
+      );
+    }
+  }
+
+  const judgeVerificationMatch = path.match(
+    /^\/api\/admin\/challenges\/([^/]+)\/judges\/([^/]+)\/verification$/
+  );
+
+  if (judgeVerificationMatch && method === 'PATCH') {
+    const admin = await requireAdmin(request, env);
+
+    if (admin.error) {
+      return jsonResponse(
+        { error: admin.error },
+        admin.error === 'Admin access required' ? 403 : 401
+      );
+    }
+
+    try {
+      const body = await request.json();
+
+      const result = await reviewExternalJudgeVerification(
+        judgeVerificationMatch[1],
+        judgeVerificationMatch[2],
+        admin.id,
+        body.decision,
+        body.notes,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error },
+          result.status || 400
+        );
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('External judge verification error:', err);
+
+      return jsonResponse(
+        { error: 'Unable to review external judge verification.' },
+        500
+      );
     }
   }
 
