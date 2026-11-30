@@ -43,9 +43,9 @@ CREATE TABLE challenge_judges (
   revoked_at TEXT,
 
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
-
+  updated_at TEXT NOT NULL
 );
+
 CREATE UNIQUE INDEX idx_challenge_judges_active_email
 ON challenge_judges(challenge_id, email)
 WHERE invitation_status IN ('pending', 'accepted');
