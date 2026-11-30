@@ -13,6 +13,7 @@ const ALLOWED_NOTIFICATION_TYPES = new Set([
   'tip_received',
   'challenge_won',
   'challenge_joined',
+  'challenge_submission_received',
   'challenge_ending_soon',
   'duel_received',
   'duel_accepted',
