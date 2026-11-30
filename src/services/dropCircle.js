@@ -1327,9 +1327,7 @@ export async function acceptChallengeJudgeInvitation(
     }
   }
 
-  const result = await db.prepare(`
-    UPDATE challenge_judges
-      const externalClaimExpiry = new Date(
+const externalClaimExpiry = new Date(
     Date.now() + 30 * 24 * 60 * 60 * 1000
   ).toISOString();
 
@@ -1949,7 +1947,7 @@ export async function getChallengeJudgingWorkspace(
     FROM challenge_judge_scores
     WHERE challenge_id = ?
       AND judge_identity_key = ?
-  `).bind(challengeId, access.identityKey)
+    `).bind(challengeId, access.identityKey).all();
 
   const scoreMap = Object.fromEntries(
     ownScores.map(score => [
@@ -1968,7 +1966,7 @@ export async function getChallengeJudgingWorkspace(
     FROM challenge_judge_scores
     WHERE challenge_id = ?
       AND judge_identity_key = ?
-  `).bind(challengeId, access.identityKey)
+    `).bind(challengeId, access.identityKey).first();
 
   const judgingConfig = await db.prepare(`
     SELECT judging_mode, evaluation_method, scoring_method,
