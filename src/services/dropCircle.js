@@ -1513,6 +1513,715 @@ export async function reviewExternalJudgeVerification(
   };
 }
 
+
+async function getJudgingWorkspaceAccess(challengeId, clerkId, db) {
+  const userId = await resolveUserId(clerkId, db);
+
+  if (!userId) {
+    return { error: 'User not found', status: 404 };
+  }
+
+  const challenge = await db.prepare(`
+    SELECT id, creator_id, title, status, ends_at
+    FROM challenges
+    WHERE id = ?
+      AND deleted_at IS NULL
+  `).bind(challengeId).first();
+
+  if (!challenge) {
+    return { error: 'Challenge not found', status: 404 };
+  }
+
+  if (challenge.creator_id === userId) {
+    return {
+      userId,
+      challenge,
+      role: 'creator',
+      judge: null,
+    };
+  }
+
+  const judge = await db.prepare(`
+    SELECT *
+    FROM challenge_judges
+    WHERE challenge_id = ?
+      AND judge_user_id = ?
+      AND invitation_status = 'accepted'
+      AND verification_status IN ('not_required', 'verified')
+  `).bind(challengeId, userId).first();
+
+  if (!judge) {
+    return {
+      error: 'You do not have access to this judging workspace',
+      status: 403,
+    };
+  }
+
+  return {
+    userId,
+    challenge,
+    role: 'judge',
+    judge,
+  };
+}
+
+async function recordJudgingEvent(
+  db,
+  challengeId,
+  actorUserId,
+  eventType,
+  metadata = {}
+) {
+  await db.prepare(`
+    INSERT INTO challenge_judging_events (
+      id,
+      challenge_id,
+      actor_user_id,
+      event_type,
+      metadata_json,
+      created_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).bind(
+    crypto.randomUUID(),
+    challengeId,
+    actorUserId || null,
+    eventType,
+    JSON.stringify(metadata),
+    nowISO()
+  ).run();
+}
+
+export async function openChallengeJudgingWorkspace(
+  challengeId,
+  clerkId,
+  db
+) {
+  const access = await getJudgingWorkspaceAccess(
+    challengeId,
+    clerkId,
+    db
+  );
+
+  if (access.error) return access;
+
+  if (access.role !== 'creator') {
+    return {
+      error: 'Only the challenge creator can open the judging workspace',
+      status: 403,
+    };
+  }
+
+  if (
+    !access.challenge.ends_at ||
+    new Date(access.challenge.ends_at).getTime() > Date.now()
+  ) {
+    return {
+      error: 'The judging workspace opens after the submission deadline',
+      status: 409,
+    };
+  }
+
+  if (['completed', 'cancelled'].includes(access.challenge.status)) {
+    return {
+      error: 'This challenge can no longer open a judging workspace',
+      status: 409,
+    };
+  }
+
+  const config = await db.prepare(`
+    SELECT judging_mode
+    FROM challenge_judging_config
+    WHERE challenge_id = ?
+  `).bind(challengeId).first();
+
+  if (!config) {
+    return {
+      error: 'Judging configuration must be saved first',
+      status: 409,
+    };
+  }
+
+  const pending = await db.prepare(`
+    SELECT COUNT(*) AS total
+    FROM challenge_judges
+    WHERE challenge_id = ?
+      AND (
+        invitation_status != 'accepted'
+        OR (
+          identity_type = 'external'
+          AND verification_status != 'verified'
+        )
+      )
+  `).bind(challengeId).first();
+
+  if (pending.total > 0) {
+    return {
+      error: 'All appointed judges must accept and complete required verification before judging begins',
+      status: 409,
+      pending_judges: pending.total,
+    };
+  }
+
+  const existing = await db.prepare(`
+    SELECT status
+    FROM challenge_judging_workspaces
+    WHERE challenge_id = ?
+  `).bind(challengeId).first();
+
+  if (existing) {
+    return {
+      error: 'The judging workspace has already been opened',
+      status: 409,
+      workspace_status: existing.status,
+    };
+  }
+
+  const now = nowISO();
+
+  await db.prepare(`
+    INSERT INTO challenge_judging_workspaces (
+      challenge_id,
+      status,
+      opened_by_user_id,
+      opened_at,
+      created_at,
+      updated_at
+    )
+    VALUES (?, 'open', ?, ?, ?, ?)
+  `).bind(
+    challengeId,
+    access.userId,
+    now,
+    now,
+    now
+  ).run();
+
+  await recordJudgingEvent(
+    db,
+    challengeId,
+    access.userId,
+    'workspace_opened'
+  );
+
+  return {
+    opened: true,
+    challenge_id: challengeId,
+    workspace_status: 'open',
+    opened_at: now,
+  };
+}
+
+export async function getChallengeJudgingWorkspace(
+  challengeId,
+  clerkId,
+  db
+) {
+  const access = await getJudgingWorkspaceAccess(
+    challengeId,
+    clerkId,
+    db
+  );
+
+  if (access.error) return access;
+
+  const workspace = await db.prepare(`
+    SELECT status, opened_at, locked_at, closed_at
+    FROM challenge_judging_workspaces
+    WHERE challenge_id = ?
+  `).bind(challengeId).first();
+
+  if (!workspace) {
+    return {
+      challenge_id: challengeId,
+      workspace: null,
+      message: 'The judging workspace has not been opened yet.',
+    };
+  }
+
+  const { results: submissions } = await db.prepare(`
+    SELECT
+      ce.id AS entry_id,
+      ce.user_id,
+      u.username,
+      u.display_name,
+      u.avatar_url,
+      ce.submitted_at,
+      ce.achievement_proof_urls,
+      ce.proof_description
+    FROM challenge_entries ce
+    JOIN users u ON u.id = ce.user_id
+    WHERE ce.challenge_id = ?
+      AND ce.status = 'submitted'
+    ORDER BY ce.submitted_at ASC, ce.id ASC
+  `).bind(challengeId).all();
+
+  const { results: ownScores } = await db.prepare(`
+    SELECT
+      entry_id,
+      criterion_scores_json,
+      score_total,
+      private_notes,
+      participant_feedback,
+      status,
+      submitted_at
+    FROM challenge_judge_scores
+    WHERE challenge_id = ?
+      AND judge_user_id = ?
+  `).bind(challengeId, access.userId).all();
+
+  const scoreMap = Object.fromEntries(
+    ownScores.map(score => [
+      score.entry_id,
+      {
+        ...score,
+        criterion_scores: JSON.parse(score.criterion_scores_json),
+      },
+    ])
+  );
+
+  const progress = await db.prepare(`
+    SELECT
+      COUNT(*) AS submitted_scores,
+      COUNT(DISTINCT entry_id) AS evaluated_entries
+    FROM challenge_judge_scores
+    WHERE challenge_id = ?
+      AND judge_user_id = ?
+  `).bind(challengeId, access.userId).first();
+
+  return {
+    challenge_id: challengeId,
+    challenge_title: access.challenge.title,
+    role: access.role,
+    workspace,
+    submissions: submissions.map(entry => ({
+      ...entry,
+      my_score: scoreMap[entry.entry_id] || null,
+    })),
+    progress: {
+      total_submissions: submissions.length,
+      submitted_scores: progress?.submitted_scores || 0,
+      evaluated_entries: progress?.evaluated_entries || 0,
+    },
+  };
+}
+
+export async function declareChallengeJudgeConflict(
+  challengeId,
+  clerkId,
+  body,
+  db
+) {
+  const access = await getJudgingWorkspaceAccess(
+    challengeId,
+    clerkId,
+    db
+  );
+
+  if (access.error) return access;
+
+  if (access.role !== 'judge' || !access.judge) {
+    return {
+      error: 'Only an appointed judge can submit a conflict declaration',
+      status: 403,
+    };
+  }
+
+  if (!['clear', 'conflict'].includes(body?.decision)) {
+    return {
+      error: 'Choose either clear or conflict',
+      status: 400,
+    };
+  }
+
+  const details = typeof body.details === 'string'
+    ? body.details.trim()
+    : '';
+
+  if (body.decision === 'conflict' && details.length < 10) {
+    return {
+      error: 'Describe the conflict in at least 10 characters',
+      status: 400,
+    };
+  }
+
+  if (body.decision === 'clear' && details.length > 1000) {
+    return {
+      error: 'Conflict details are too long',
+      status: 400,
+    };
+  }
+
+  const workspace = await db.prepare(`
+    SELECT status
+    FROM challenge_judging_workspaces
+    WHERE challenge_id = ?
+  `).bind(challengeId).first();
+
+  if (!workspace || workspace.status !== 'open') {
+    return {
+      error: 'The judging workspace is not open',
+      status: 409,
+    };
+  }
+
+  const now = nowISO();
+  const recused = body.decision === 'conflict';
+
+  await db.prepare(`
+    UPDATE challenge_judges
+    SET conflict_status = ?,
+        conflict_details = ?,
+        conflict_declared_at = ?,
+        updated_at = ?
+    WHERE id = ?
+      AND challenge_id = ?
+  `).bind(
+    recused ? 'recused' : 'clear',
+    details || null,
+    now,
+    now,
+    access.judge.id,
+    challengeId
+  ).run();
+
+  await recordJudgingEvent(
+    db,
+    challengeId,
+    access.userId,
+    recused ? 'judge_recused' : 'conflict_cleared',
+    { judge_id: access.judge.id }
+  );
+
+  return {
+    declared: true,
+    conflict_status: recused ? 'recused' : 'clear',
+  };
+}
+
+export async function submitChallengeJudgeScore(
+  challengeId,
+  entryId,
+  clerkId,
+  body,
+  db
+) {
+  const access = await getJudgingWorkspaceAccess(
+    challengeId,
+    clerkId,
+    db
+  );
+
+  if (access.error) return access;
+
+  const workspace = await db.prepare(`
+    SELECT status
+    FROM challenge_judging_workspaces
+    WHERE challenge_id = ?
+  `).bind(challengeId).first();
+
+  if (!workspace || workspace.status !== 'open') {
+    return {
+      error: 'The judging workspace is not open for scoring',
+      status: 409,
+    };
+  }
+
+  const config = await db.prepare(`
+    SELECT judging_mode, score_scale, criteria_json
+    FROM challenge_judging_config
+    WHERE challenge_id = ?
+  `).bind(challengeId).first();
+
+  if (!config) {
+    return { error: 'Judging configuration not found', status: 404 };
+  }
+
+  const isCreatorJudge =
+    access.role === 'creator' &&
+    ['creator_only', 'creator_and_panel', 'hybrid'].includes(
+      config.judging_mode
+    );
+
+  if (access.role === 'creator' && !isCreatorJudge) {
+    return {
+      error: 'The selected judging mode does not permit creator scoring',
+      status: 403,
+    };
+  }
+
+  if (
+    access.role === 'judge' &&
+    access.judge.conflict_status !== 'clear'
+  ) {
+    return {
+      error: 'Submit a clear conflict-of-interest declaration before scoring',
+      status: 409,
+    };
+  }
+
+  const entry = await db.prepare(`
+    SELECT id
+    FROM challenge_entries
+    WHERE id = ?
+      AND challenge_id = ?
+      AND status = 'submitted'
+  `).bind(entryId, challengeId).first();
+
+  if (!entry) {
+    return {
+      error: 'Submitted entry not found',
+      status: 404,
+    };
+  }
+
+  let criteria;
+
+  try {
+    criteria = JSON.parse(config.criteria_json);
+  } catch {
+    return { error: 'Judging criteria are invalid' };
+  }
+
+  if (!Array.isArray(criteria) || criteria.length === 0) {
+    return { error: 'Judging criteria have not been configured' };
+  }
+
+  const values = body?.criterion_scores;
+
+  if (
+    !values ||
+    typeof values !== 'object' ||
+    Array.isArray(values)
+  ) {
+    return {
+      error: 'Provide a score for every judging criterion',
+      status: 400,
+    };
+  }
+
+  const scale = Number(config.score_scale);
+  let weightedTotal = 0;
+
+  for (const criterion of criteria) {
+    const name = criterion.name;
+    const value = values[name];
+
+    if (
+      typeof name !== 'string' ||
+      typeof value !== 'number' ||
+      !Number.isFinite(value) ||
+      value < 0 ||
+      value > scale
+    ) {
+      return {
+        error: `A valid score between 0 and ${scale} is required for every criterion`,
+        status: 400,
+      };
+    }
+
+    weightedTotal += (value / scale) * Number(criterion.weight);
+  }
+
+  if (Object.keys(values).length !== criteria.length) {
+    return {
+      error: 'The submitted scores do not match the configured criteria',
+      status: 400,
+    };
+  }
+
+  const privateNotes = typeof body.private_notes === 'string'
+    ? body.private_notes.trim()
+    : '';
+
+  const participantFeedback =
+    typeof body.participant_feedback === 'string'
+      ? body.participant_feedback.trim()
+      : '';
+
+  if (privateNotes.length > 3000 || participantFeedback.length > 2000) {
+    return {
+      error: 'Evaluation notes exceed the allowed length',
+      status: 400,
+    };
+  }
+
+  const judgeId = access.judge?.id || null;
+  const now = nowISO();
+
+  try {
+    await db.prepare(`
+      INSERT INTO challenge_judge_scores (
+        id,
+        challenge_id,
+        entry_id,
+        judge_id,
+        judge_user_id,
+        criterion_scores_json,
+        score_total,
+        private_notes,
+        participant_feedback,
+        status,
+        submitted_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?)
+    `).bind(
+      crypto.randomUUID(),
+      challengeId,
+      entryId,
+      judgeId,
+      access.userId,
+      JSON.stringify(values),
+      Math.round(weightedTotal * 100) / 100,
+      privateNotes || null,
+      participantFeedback || null,
+      now
+    ).run();
+  } catch (error) {
+    if (String(error?.message || '').includes('UNIQUE')) {
+      return {
+        error: 'You have already submitted an evaluation for this entry',
+        status: 409,
+      };
+    }
+
+    throw error;
+  }
+
+  await recordJudgingEvent(
+    db,
+    challengeId,
+    access.userId,
+    'score_submitted',
+    { entry_id: entryId, score_total: Math.round(weightedTotal * 100) / 100 }
+  );
+
+  return {
+    submitted: true,
+    entry_id: entryId,
+    score_total: Math.round(weightedTotal * 100) / 100,
+    message: 'Your evaluation has been submitted and cannot be silently changed.',
+  };
+}
+
+export async function getChallengeJudgeDiscussion(
+  challengeId,
+  clerkId,
+  db
+) {
+  const access = await getJudgingWorkspaceAccess(
+    challengeId,
+    clerkId,
+    db
+  );
+
+  if (access.error) return access;
+
+  const workspace = await db.prepare(`
+    SELECT status
+    FROM challenge_judging_workspaces
+    WHERE challenge_id = ?
+  `).bind(challengeId).first();
+
+  if (!workspace) {
+    return {
+      error: 'The judging workspace has not been opened',
+      status: 409,
+    };
+  }
+
+  const { results } = await db.prepare(`
+    SELECT
+      d.id,
+      d.author_user_id,
+      u.display_name,
+      u.avatar_url,
+      d.message,
+      d.created_at
+    FROM challenge_judge_discussions d
+    JOIN users u ON u.id = d.author_user_id
+    WHERE d.challenge_id = ?
+    ORDER BY d.created_at ASC
+    LIMIT 200
+  `).bind(challengeId).all();
+
+  return { discussion: results };
+}
+
+export async function postChallengeJudgeDiscussion(
+  challengeId,
+  clerkId,
+  body,
+  db
+) {
+  const access = await getJudgingWorkspaceAccess(
+    challengeId,
+    clerkId,
+    db
+  );
+
+  if (access.error) return access;
+
+  const workspace = await db.prepare(`
+    SELECT status
+    FROM challenge_judging_workspaces
+    WHERE challenge_id = ?
+  `).bind(challengeId).first();
+
+  if (!workspace || workspace.status !== 'open') {
+    return {
+      error: 'The judging workspace is not open for discussion',
+      status: 409,
+    };
+  }
+
+  const message = typeof body?.message === 'string'
+    ? body.message.trim()
+    : '';
+
+  if (!message || message.length > 3000) {
+    return {
+      error: 'Discussion messages must contain 1–3000 characters',
+      status: 400,
+    };
+  }
+
+  const now = nowISO();
+  const messageId = crypto.randomUUID();
+
+  await db.prepare(`
+    INSERT INTO challenge_judge_discussions (
+      id,
+      challenge_id,
+      author_user_id,
+      message,
+      created_at
+    )
+    VALUES (?, ?, ?, ?, ?)
+  `).bind(
+    messageId,
+    challengeId,
+    access.userId,
+    message,
+    now
+  ).run();
+
+  await recordJudgingEvent(
+    db,
+    challengeId,
+    access.userId,
+    'discussion_posted',
+    { message_id: messageId }
+  );
+
+  return {
+    posted: true,
+    message_id: messageId,
+    created_at: now,
+  };
+}
+
+
 export async function cancelChallenge(challengeId, clerkId, db) {
   const userId = await resolveUserId(clerkId, db);
   if (!userId) return { error: 'User not found' };
