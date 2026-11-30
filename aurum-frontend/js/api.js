@@ -161,6 +161,53 @@ const ArenaAPI = {
       'GET',
       `/api/challenges/${encodeURIComponent(id)}/submissions`
     ),
+
+	
+  getJudgingConfig: (id) =>
+    apiRequest(
+      'GET',
+      `/api/challenges/${encodeURIComponent(id)}/judging-config`
+    ),
+
+  getJudgingWorkspace: (id) =>
+    apiRequest(
+      'GET',
+      `/api/challenges/${encodeURIComponent(id)}/judging-workspace`
+    ),
+
+  openJudgingWorkspace: (id) =>
+    apiRequest(
+      'POST',
+      `/api/challenges/${encodeURIComponent(id)}/judging-workspace`
+    ),
+
+  submitJudgeScore: (challengeId, entryId, data) =>
+    apiRequest(
+      'POST',
+      `/api/challenges/${encodeURIComponent(challengeId)}/judging-workspace/entries/${encodeURIComponent(entryId)}/score`,
+      data
+    ),
+
+  declareJudgeConflict: (id, data) =>
+    apiRequest(
+      'POST',
+      `/api/challenges/${encodeURIComponent(id)}/judging-workspace/conflict`,
+      data
+    ),
+
+  getJudgeDiscussion: (id) =>
+    apiRequest(
+      'GET',
+      `/api/challenges/${encodeURIComponent(id)}/judging-workspace/discussion`
+    ),
+
+  postJudgeDiscussion: (id, message) =>
+    apiRequest(
+      'POST',
+      `/api/challenges/${encodeURIComponent(id)}/judging-workspace/discussion`,
+      { message }
+    ),
+
 	
   giveGoldButton:  (id) =>
     apiRequest('POST', `/api/challenges/${id}/gold`),
