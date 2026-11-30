@@ -45,8 +45,10 @@ CREATE TABLE challenge_judges (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
 
-  UNIQUE (challenge_id, email)
 );
+CREATE UNIQUE INDEX idx_challenge_judges_active_email
+ON challenge_judges(challenge_id, email)
+WHERE invitation_status IN ('pending', 'accepted');
 
 CREATE INDEX idx_challenge_judges_challenge
 ON challenge_judges(challenge_id, invitation_status);
