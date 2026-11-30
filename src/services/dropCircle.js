@@ -580,6 +580,315 @@ export async function updateChallenge(challengeId, clerkId, body, db) {
   };
 }
 
+const JUDGING_MODES = [
+  'creator_only',
+  'invited_panel',
+  'creator_and_panel',
+  'aurum_assigned',
+  'hybrid',
+];
+
+const EVALUATION_METHODS = [
+  'rubric',
+  'practical',
+  'rubric_and_practical',
+];
+
+const SCORING_METHODS = [
+  'weighted_average',
+  'consensus',
+  'lead_judge_decision',
+];
+
+const TIE_BREAK_METHODS = [
+  'lead_judge_review',
+  'additional_panel_review',
+  'creator_review',
+];
+
+function validateJudgingConfig(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { error: 'Invalid judging configuration' };
+  }
+
+  const config = {
+    judging_mode: body.judging_mode ?? 'creator_only',
+    evaluation_method: body.evaluation_method ?? 'rubric',
+    scoring_method: body.scoring_method ?? 'weighted_average',
+    score_scale: body.score_scale ?? 100,
+    criteria: body.criteria ?? [],
+    tie_break_method: body.tie_break_method ?? 'lead_judge_review',
+    disclose_judges: body.disclose_judges ?? true,
+    disclose_individual_scores:
+      body.disclose_individual_scores ?? false,
+  };
+
+  if (!JUDGING_MODES.includes(config.judging_mode)) {
+    return { error: 'Invalid judging mode' };
+  }
+
+  if (!EVALUATION_METHODS.includes(config.evaluation_method)) {
+    return { error: 'Invalid evaluation method' };
+  }
+
+  if (!SCORING_METHODS.includes(config.scoring_method)) {
+    return { error: 'Invalid scoring method' };
+  }
+
+  if (!TIE_BREAK_METHODS.includes(config.tie_break_method)) {
+    return { error: 'Invalid tie-break method' };
+  }
+
+  if (![10, 100].includes(config.score_scale)) {
+    return { error: 'Score scale must be 10 or 100' };
+  }
+
+  if (
+    typeof config.disclose_judges !== 'boolean' ||
+    typeof config.disclose_individual_scores !== 'boolean'
+  ) {
+    return { error: 'Disclosure settings must be boolean values' };
+  }
+
+  if (
+    !Array.isArray(config.criteria) ||
+    config.criteria.length < 1 ||
+    config.criteria.length > 12
+  ) {
+    return { error: 'Provide between 1 and 12 judging criteria' };
+  }
+
+  const normalizedCriteria = [];
+  const names = new Set();
+
+  for (const criterion of config.criteria) {
+    if (!criterion || typeof criterion !== 'object') {
+      return { error: 'Each judging criterion must be an object' };
+    }
+
+    const name = typeof criterion.name === 'string'
+      ? criterion.name.trim()
+      : '';
+
+    const description = typeof criterion.description === 'string'
+      ? criterion.description.trim()
+      : '';
+
+    const weight = criterion.weight;
+
+    if (!name || name.length > 80) {
+      return { error: 'Criterion names must be 1–80 characters' };
+    }
+
+    if (description.length > 500) {
+      return { error: 'Criterion descriptions cannot exceed 500 characters' };
+    }
+
+    if (
+      !Number.isInteger(weight) ||
+      weight < 1 ||
+      weight > 100
+    ) {
+      return { error: 'Criterion weights must be between 1 and 100' };
+    }
+
+    const normalizedName = name.toLowerCase();
+
+    if (names.has(normalizedName)) {
+      return { error: 'Judging criterion names must be unique' };
+    }
+
+    names.add(normalizedName);
+
+    normalizedCriteria.push({
+      name,
+      description,
+      weight,
+    });
+  }
+
+  const totalWeight = normalizedCriteria.reduce(
+    (total, criterion) => total + criterion.weight,
+    0
+  );
+
+  if (totalWeight !== 100) {
+    return { error: 'Judging criterion weights must total 100' };
+  }
+
+  return {
+    config: {
+      ...config,
+      criteria: normalizedCriteria,
+    },
+  };
+}
+
+export async function getChallengeJudgingConfig(
+  challengeId,
+  clerkId,
+  db
+) {
+  const userId = await resolveUserId(clerkId, db);
+
+  if (!userId) return { error: 'User not found' };
+
+  const challenge = await db.prepare(`
+    SELECT id, creator_id
+    FROM challenges
+    WHERE id = ?
+      AND deleted_at IS NULL
+  `).bind(challengeId).first();
+
+  if (!challenge || challenge.creator_id !== userId) {
+    return { error: 'Challenge not found', status: 404 };
+  }
+
+  const row = await db.prepare(`
+    SELECT *
+    FROM challenge_judging_config
+    WHERE challenge_id = ?
+  `).bind(challengeId).first();
+
+  if (!row) {
+    return {
+      config: {
+        challenge_id: challengeId,
+        judging_mode: 'creator_only',
+        evaluation_method: 'rubric',
+        scoring_method: 'weighted_average',
+        score_scale: 100,
+        criteria: [],
+        tie_break_method: 'lead_judge_review',
+        disclose_judges: true,
+        disclose_individual_scores: false,
+        locked: false,
+      },
+    };
+  }
+
+  let criteria = [];
+
+  try {
+    criteria = JSON.parse(row.criteria_json || '[]');
+  } catch {
+    return { error: 'Stored judging configuration is invalid', status: 500 };
+  }
+
+  return {
+    config: {
+      ...row,
+      criteria,
+      disclose_judges: Boolean(row.disclose_judges),
+      disclose_individual_scores: Boolean(
+        row.disclose_individual_scores
+      ),
+      locked: Boolean(row.config_locked_at),
+    },
+  };
+}
+
+export async function saveChallengeJudgingConfig(
+  challengeId,
+  clerkId,
+  body,
+  db
+) {
+  const userId = await resolveUserId(clerkId, db);
+
+  if (!userId) return { error: 'User not found' };
+
+  const challenge = await db.prepare(`
+    SELECT id, creator_id, status, starts_at
+    FROM challenges
+    WHERE id = ?
+      AND deleted_at IS NULL
+  `).bind(challengeId).first();
+
+  if (!challenge || challenge.creator_id !== userId) {
+    return { error: 'Challenge not found', status: 404 };
+  }
+
+  if (
+    challenge.status !== 'draft' ||
+    (challenge.starts_at && new Date(challenge.starts_at) <= new Date())
+  ) {
+    return {
+      error: 'Judging configuration can only be changed before publication',
+      status: 409,
+    };
+  }
+
+  const existing = await db.prepare(`
+    SELECT config_locked_at
+    FROM challenge_judging_config
+    WHERE challenge_id = ?
+  `).bind(challengeId).first();
+
+  if (existing?.config_locked_at) {
+    return {
+      error: 'Judging configuration is locked',
+      status: 409,
+    };
+  }
+
+  const validation = validateJudgingConfig(body);
+
+  if (validation.error) {
+    return { error: validation.error, status: 400 };
+  }
+
+  const config = validation.config;
+  const now = nowISO();
+
+  await db.prepare(`
+    INSERT INTO challenge_judging_config (
+      challenge_id,
+      judging_mode,
+      evaluation_method,
+      scoring_method,
+      score_scale,
+      criteria_json,
+      tie_break_method,
+      disclose_judges,
+      disclose_individual_scores,
+      created_at,
+      updated_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(challenge_id) DO UPDATE SET
+      judging_mode = excluded.judging_mode,
+      evaluation_method = excluded.evaluation_method,
+      scoring_method = excluded.scoring_method,
+      score_scale = excluded.score_scale,
+      criteria_json = excluded.criteria_json,
+      tie_break_method = excluded.tie_break_method,
+      disclose_judges = excluded.disclose_judges,
+      disclose_individual_scores = excluded.disclose_individual_scores,
+      updated_at = excluded.updated_at
+    WHERE challenge_judging_config.config_locked_at IS NULL
+  `).bind(
+    challengeId,
+    config.judging_mode,
+    config.evaluation_method,
+    config.scoring_method,
+    config.score_scale,
+    JSON.stringify(config.criteria),
+    config.tie_break_method,
+    config.disclose_judges ? 1 : 0,
+    config.disclose_individual_scores ? 1 : 0,
+    now,
+    now
+  ).run();
+
+  return {
+    saved: true,
+    challenge_id: challengeId,
+    config,
+    updated_at: now,
+  };
+}
+
 export async function cancelChallenge(challengeId, clerkId, db) {
   const userId = await resolveUserId(clerkId, db);
   if (!userId) return { error: 'User not found' };
