@@ -1056,7 +1056,6 @@ const existing = await db.prepare(`
 // FIX: writes to the real columns — achievement_proof_urls,
 // proof_description, submitted_at, proof_value — instead of a
 // single nonexistent "achievement_proof" JSON blob column.
-
 export async function submitProof(challengeId, clerkId, body, db) {
   const userId = await resolveUserId(clerkId, db);
   if (!userId) return { error: 'User not found' };
