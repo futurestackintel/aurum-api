@@ -1386,6 +1386,65 @@ const externalClaimExpiry = new Date(
   };
 }
 
+export async function getExternalJudgeInvitationStatus(token, db) {
+  if (
+    typeof token !== 'string' ||
+    !/^[a-f0-9]{64}$/i.test(token)
+  ) {
+    return { error: 'Invalid or expired judge access token', status: 400 };
+  }
+
+  const tokenHash = await hashJudgeInvitationToken(token);
+
+  const judge = await db.prepare(`
+    SELECT
+      cj.id,
+      cj.display_name,
+      cj.judge_role,
+      cj.invitation_status,
+      cj.verification_status,
+      cj.external_claim_expires_at,
+      c.id AS challenge_id,
+      c.title AS challenge_title,
+      w.status AS workspace_status
+    FROM challenge_judges cj
+    JOIN challenges c ON c.id = cj.challenge_id
+    LEFT JOIN challenge_judging_workspaces w
+      ON w.challenge_id = cj.challenge_id
+    WHERE cj.external_claim_token_hash = ?
+      AND cj.identity_type = 'external'
+      AND cj.invitation_status = 'accepted'
+      AND cj.external_claim_expires_at > ?
+      AND cj.external_session_revoked_at IS NULL
+      AND c.deleted_at IS NULL
+  `).bind(tokenHash, nowISO()).first();
+
+  if (!judge) {
+    return {
+      error: 'This judge access link is invalid or expired',
+      status: 404,
+    };
+  }
+
+  return {
+    valid: true,
+    judge: {
+      id: judge.id,
+      display_name: judge.display_name,
+      judge_role: judge.judge_role,
+    },
+    challenge: {
+      id: judge.challenge_id,
+      title: judge.challenge_title,
+    },
+    verification_status: judge.verification_status,
+    workspace_ready: judge.verification_status === 'verified'
+      && judge.workspace_status === 'open',
+    workspace_status: judge.workspace_status || 'not_open',
+    claim_expires_at: judge.external_claim_expires_at,
+  };
+}
+
 export async function createExternalJudgeSession(token, db) {
   if (
     typeof token !== 'string' ||
@@ -1521,15 +1580,25 @@ export async function revokeChallengeJudge(
 
   const now = nowISO();
 
-  await db.prepare(`
+    await db.prepare(`
     UPDATE challenge_judges
     SET invitation_status = 'revoked',
         revoked_at = ?,
         invitation_token_hash = NULL,
+        external_claim_token_hash = NULL,
+        external_claim_expires_at = NULL,
+        external_session_token_hash = NULL,
+        external_session_expires_at = NULL,
+        external_session_revoked_at = ?,
         updated_at = ?
     WHERE id = ?
-  `).bind(now, now, judgeId).run();
-
+  `).bind(
+    now,
+    now,
+    now,
+    judgeId
+  ).run();
+	
   await recordChallengeJudgeEvent(
     db,
     challengeId,
