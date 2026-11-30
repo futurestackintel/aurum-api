@@ -1329,15 +1329,35 @@ export async function acceptChallengeJudgeInvitation(
 
   const result = await db.prepare(`
     UPDATE challenge_judges
+      const externalClaimExpiry = new Date(
+    Date.now() + 30 * 24 * 60 * 60 * 1000
+  ).toISOString();
+
+  const result = await db.prepare(`
+    UPDATE challenge_judges
     SET invitation_status = 'accepted',
         accepted_at = ?,
         invitation_token_hash = NULL,
+        external_claim_token_hash = CASE
+          WHEN identity_type = 'external' THEN ?
+          ELSE NULL
+        END,
+        external_claim_expires_at = CASE
+          WHEN identity_type = 'external' THEN ?
+          ELSE NULL
+        END,
         updated_at = ?
     WHERE id = ?
       AND invitation_status = 'pending'
       AND invitation_expires_at > ?
-  `).bind(now, now, judge.id, now).run();
-
+  `).bind(
+    now,
+    tokenHash,
+    externalClaimExpiry,
+    now,
+    judge.id,
+    now
+  ).run();
   if (result.meta?.changes !== 1) {
     return {
       error: 'This invitation has already been used or expired',
@@ -1365,6 +1385,104 @@ export async function acceptChallengeJudgeInvitation(
     message: judge.identity_type === 'external'
       ? 'Invitation accepted. AURUM must verify your professional identity before judging access is granted.'
       : 'Invitation accepted.',
+  };
+}
+
+export async function createExternalJudgeSession(token, db) {
+  if (
+    typeof token !== 'string' ||
+    !/^[a-f0-9]{64}$/i.test(token)
+  ) {
+    return { error: 'Invalid or expired judge access token', status: 400 };
+  }
+
+  const tokenHash = await hashJudgeInvitationToken(token);
+  const now = nowISO();
+
+  const judge = await db.prepare(`
+    SELECT
+      cj.id,
+      cj.challenge_id,
+      cj.display_name,
+      cj.judge_role,
+      cj.conflict_status,
+      c.title AS challenge_title,
+      w.status AS workspace_status
+    FROM challenge_judges cj
+    JOIN challenges c ON c.id = cj.challenge_id
+    JOIN challenge_judging_workspaces w
+      ON w.challenge_id = cj.challenge_id
+    WHERE cj.external_claim_token_hash = ?
+      AND cj.identity_type = 'external'
+      AND cj.invitation_status = 'accepted'
+      AND cj.verification_status = 'verified'
+      AND cj.external_claim_expires_at > ?
+      AND cj.external_session_revoked_at IS NULL
+      AND w.status = 'open'
+      AND c.deleted_at IS NULL
+  `).bind(tokenHash, now).first();
+
+  if (!judge) {
+    return {
+      error: 'External judge access is not available. Check verification and workspace status.',
+      status: 403,
+    };
+  }
+
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+
+  const sessionToken = Array.from(bytes)
+    .map(byte => byte.toString(16).padStart(2, '0'))
+    .join('');
+
+  const sessionHash = await hashJudgeInvitationToken(sessionToken);
+  const expiresAt = new Date(
+    Date.now() + 12 * 60 * 60 * 1000
+  ).toISOString();
+
+  await db.prepare(`
+    UPDATE challenge_judges
+    SET external_session_token_hash = ?,
+        external_session_expires_at = ?,
+        external_session_revoked_at = NULL,
+        external_session_last_seen_at = ?,
+        updated_at = ?
+    WHERE id = ?
+      AND identity_type = 'external'
+      AND invitation_status = 'accepted'
+      AND verification_status = 'verified'
+  `).bind(
+    sessionHash,
+    expiresAt,
+    now,
+    now,
+    judge.id
+  ).run();
+
+  await recordChallengeJudgeEvent(
+    db,
+    judge.challenge_id,
+    judge.id,
+    null,
+    'system',
+    'verified',
+    { action: 'external_session_issued' }
+  );
+
+  return {
+    authenticated: true,
+    session_token: sessionToken,
+    expires_at: expiresAt,
+    judge: {
+      id: judge.id,
+      display_name: judge.display_name,
+      judge_role: judge.judge_role,
+    },
+    challenge: {
+      id: judge.challenge_id,
+      title: judge.challenge_title,
+    },
   };
 }
 
@@ -1514,13 +1632,7 @@ export async function reviewExternalJudgeVerification(
 }
 
 
-async function getJudgingWorkspaceAccess(challengeId, clerkId, db) {
-  const userId = await resolveUserId(clerkId, db);
-
-  if (!userId) {
-    return { error: 'User not found', status: 404 };
-  }
-
+async function getJudgingWorkspaceAccess(challengeId, credential, db) {
   const challenge = await db.prepare(`
     SELECT id, creator_id, title, status, ends_at
     FROM challenges
@@ -1532,12 +1644,79 @@ async function getJudgingWorkspaceAccess(challengeId, clerkId, db) {
     return { error: 'Challenge not found', status: 404 };
   }
 
+  // External judges receive access only through their scoped session.
+  if (
+    credential &&
+    typeof credential === 'object' &&
+    typeof credential.externalToken === 'string'
+  ) {
+    const tokenHash = await hashJudgeInvitationToken(
+      credential.externalToken
+    );
+
+    const judge = await db.prepare(`
+      SELECT *
+      FROM challenge_judges
+      WHERE challenge_id = ?
+        AND external_session_token_hash = ?
+        AND identity_type = 'external'
+        AND invitation_status = 'accepted'
+        AND verification_status = 'verified'
+        AND external_session_expires_at > ?
+        AND external_session_revoked_at IS NULL
+    `).bind(challengeId, tokenHash, nowISO()).first();
+
+    if (!judge) {
+      return {
+        error: 'External judge session is invalid or expired',
+        status: 401,
+      };
+    }
+
+    const workspace = await db.prepare(`
+      SELECT status
+      FROM challenge_judging_workspaces
+      WHERE challenge_id = ?
+    `).bind(challengeId).first();
+
+    if (!workspace || workspace.status !== 'open') {
+      return {
+        error: 'The judging workspace is no longer available',
+        status: 403,
+      };
+    }
+
+    await db.prepare(`
+      UPDATE challenge_judges
+      SET external_session_last_seen_at = ?
+      WHERE id = ?
+    `).bind(nowISO(), judge.id).run();
+
+    return {
+      userId: null,
+      identityKey: `appointment:${judge.id}`,
+      challenge,
+      role: 'judge',
+      judge,
+      identityType: 'external',
+    };
+  }
+
+  // Existing AURUM member authentication remains unchanged.
+  const userId = await resolveUserId(credential, db);
+
+  if (!userId) {
+    return { error: 'User not found', status: 404 };
+  }
+
   if (challenge.creator_id === userId) {
     return {
       userId,
+      identityKey: `user:${userId}`,
       challenge,
       role: 'creator',
       judge: null,
+      identityType: 'member',
     };
   }
 
@@ -1559,9 +1738,11 @@ async function getJudgingWorkspaceAccess(challengeId, clerkId, db) {
 
   return {
     userId,
+    identityKey: `user:${userId}`,
     challenge,
     role: 'judge',
     judge,
+    identityType: 'member',
   };
 }
 
@@ -1767,8 +1948,8 @@ export async function getChallengeJudgingWorkspace(
       submitted_at
     FROM challenge_judge_scores
     WHERE challenge_id = ?
-      AND judge_user_id = ?
-  `).bind(challengeId, access.userId).all();
+      AND judge_identity_key = ?
+  `).bind(challengeId, access.identityKey)
 
   const scoreMap = Object.fromEntries(
     ownScores.map(score => [
@@ -1786,8 +1967,8 @@ export async function getChallengeJudgingWorkspace(
       COUNT(DISTINCT entry_id) AS evaluated_entries
     FROM challenge_judge_scores
     WHERE challenge_id = ?
-      AND judge_user_id = ?
-  `).bind(challengeId, access.userId).first();
+      AND judge_identity_key = ?
+  `).bind(challengeId, access.identityKey)
 
   const judgingConfig = await db.prepare(`
     SELECT judging_mode, evaluation_method, scoring_method,
@@ -2074,13 +2255,14 @@ export async function submitChallengeJudgeScore(
   const now = nowISO();
 
   try {
-    await db.prepare(`
+        await db.prepare(`
       INSERT INTO challenge_judge_scores (
         id,
         challenge_id,
         entry_id,
         judge_id,
         judge_user_id,
+        judge_identity_key,
         criterion_scores_json,
         score_total,
         private_notes,
@@ -2088,13 +2270,14 @@ export async function submitChallengeJudgeScore(
         status,
         submitted_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?)
     `).bind(
       crypto.randomUUID(),
       challengeId,
       entryId,
-      judgeId,
+      access.judge?.id || null,
       access.userId,
+      access.identityKey,
       JSON.stringify(values),
       Math.round(weightedTotal * 100) / 100,
       privateNotes || null,
@@ -2154,16 +2337,23 @@ export async function getChallengeJudgeDiscussion(
     };
   }
 
-  const { results } = await db.prepare(`
+    const { results } = await db.prepare(`
     SELECT
       d.id,
       d.author_user_id,
-      u.display_name,
+      d.author_judge_id,
+      COALESCE(
+        d.author_display_name,
+        u.display_name,
+        j.display_name,
+        'AURUM Judge'
+      ) AS display_name,
       u.avatar_url,
       d.message,
       d.created_at
     FROM challenge_judge_discussions d
-    JOIN users u ON u.id = d.author_user_id
+    LEFT JOIN users u ON u.id = d.author_user_id
+    LEFT JOIN challenge_judges j ON j.id = d.author_judge_id
     WHERE d.challenge_id = ?
     ORDER BY d.created_at ASC
     LIMIT 200
@@ -2213,19 +2403,34 @@ export async function postChallengeJudgeDiscussion(
   const now = nowISO();
   const messageId = crypto.randomUUID();
 
+    const authorDisplayName = access.judge?.display_name ||
+    await (async () => {
+      const user = await db.prepare(`
+        SELECT display_name
+        FROM users
+        WHERE id = ?
+      `).bind(access.userId).first();
+
+      return user?.display_name || 'AURUM Judge';
+    })();
+
   await db.prepare(`
     INSERT INTO challenge_judge_discussions (
       id,
       challenge_id,
       author_user_id,
+      author_judge_id,
+      author_display_name,
       message,
       created_at
     )
-    VALUES (?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
   `).bind(
     messageId,
     challengeId,
     access.userId,
+    access.judge?.id || null,
+    authorDisplayName,
     message,
     now
   ).run();
