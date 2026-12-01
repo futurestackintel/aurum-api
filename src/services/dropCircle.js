@@ -2891,36 +2891,36 @@ export async function lockChallengeJudgeScores(
   const lockId = crypto.randomUUID();
 
   await db.batch([
-    db.prepare(`
-      INSERT INTO challenge_judge_score_locks (
-        id,
-        challenge_id,
-        judge_id,
-        judge_identity_key,
-        locked_by_user_id,
-        score_count,
-        locked_at
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).bind(
-      lockId,
-      challengeId,
-      access.judge?.id || null,
-      access.identityKey,
-      access.userId || null,
-      completed,
-      now
-    ),
+  db.prepare(`
+    UPDATE challenge_judge_scores
+    SET status = 'locked',
+        locked_at = ?
+    WHERE challenge_id = ?
+      AND judge_identity_key = ?
+      AND status = 'submitted'
+  `).bind(now, challengeId, access.identityKey),
 
-    db.prepare(`
-      UPDATE challenge_judge_scores
-      SET status = 'locked',
-          locked_at = ?
-      WHERE challenge_id = ?
-        AND judge_identity_key = ?
-        AND status = 'submitted'
-    `).bind(now, challengeId, access.identityKey),
-  ]);
+  db.prepare(`
+    INSERT INTO challenge_judge_score_locks (
+      id,
+      challenge_id,
+      judge_id,
+      judge_identity_key,
+      locked_by_user_id,
+      score_count,
+      locked_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).bind(
+    lockId,
+    challengeId,
+    access.judge?.id || null,
+    access.identityKey,
+    access.userId || null,
+    completed,
+    now
+  ),
+]);
 
   return {
     locked: true,
