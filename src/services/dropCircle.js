@@ -2757,13 +2757,122 @@ export async function getChallengeJudgingResults(
     entry => entry.final_score === highestScore
   );
 
-  if (tiedEntries.length > 1) {
+    if (tiedEntries.length > 1) {
+    const { results: votes } = await db.prepare(`
+      SELECT entry_id, judge_identity_key, created_at
+      FROM challenge_judging_tie_break_votes
+      WHERE challenge_id = ?
+    `).bind(challengeId).all();
+
+    let eligibleVoters = [];
+
+    if (config.tie_break_method === 'creator_review') {
+      eligibleVoters = identities.filter(
+        identity => identity.role === 'creator'
+      );
+    } else if (config.tie_break_method === 'lead_judge_review') {
+      eligibleVoters = identities.filter(
+        identity =>
+          identity.role === 'judge' &&
+          identity.judge_role === 'lead_judge'
+      );
+    } else if (config.tie_break_method === 'additional_panel_review') {
+      eligibleVoters = identities.filter(
+        identity => identity.role === 'judge'
+      );
+    }
+
+    const voterKeys = new Set(
+      eligibleVoters.map(voter => voter.identity_key)
+    );
+
+    const validVotes = votes.filter(
+      vote => voterKeys.has(vote.judge_identity_key)
+    );
+
+    const completedVotes = validVotes.filter(
+      vote => tiedEntries.some(
+        entry => entry.entry_id === vote.entry_id
+      )
+    );
+
+    const voteCounts = {};
+
+    for (const vote of completedVotes) {
+      voteCounts[vote.entry_id] =
+        (voteCounts[vote.entry_id] || 0) + 1;
+    }
+
+    let tieBreakWinner = null;
+
+    if (
+      config.tie_break_method !== 'additional_panel_review' &&
+      completedVotes.length > 0
+    ) {
+      tieBreakWinner = tiedEntries.find(
+        entry => entry.entry_id === completedVotes[0].entry_id
+      );
+    }
+
+    if (config.tie_break_method === 'additional_panel_review') {
+      const totalVoters = eligibleVoters.length;
+      const allVoted =
+        totalVoters > 0 &&
+        completedVotes.length === totalVoters;
+
+      const rankedVotes = Object.entries(voteCounts)
+        .sort((a, b) => b[1] - a[1]);
+
+      if (
+        allVoted &&
+        rankedVotes.length > 0 &&
+        rankedVotes[0][1] > totalVoters / 2
+      ) {
+        tieBreakWinner = tiedEntries.find(
+          entry => entry.entry_id === rankedVotes[0][0]
+        );
+      }
+
+      if (allVoted && !tieBreakWinner) {
+        return {
+          ready: false,
+          status: 'tie_break_vote_tied',
+          scoring_method: config.scoring_method,
+          tie_break_method: config.tie_break_method,
+          tied_entries: tiedEntries,
+          vote_counts: voteCounts,
+          total_voters: totalVoters,
+          votes_received: completedVotes.length,
+          message: 'The panel did not reach a majority. The tie-break remains unresolved.',
+          entries: calculated,
+        };
+      }
+    }
+
+    if (tieBreakWinner) {
+      return {
+        ready: true,
+        status: 'awaiting_final_approval',
+        scoring_method: config.scoring_method,
+        tie_break_method: config.tie_break_method,
+        tie_break_resolved: true,
+        tie_break_votes: voteCounts,
+        winner: tieBreakWinner,
+        entries: calculated,
+        judge_count: identities.length,
+        total_entries: entries.length,
+      };
+    }
+
     return {
       ready: false,
       status: 'tie_break_required',
       scoring_method: config.scoring_method,
       tie_break_method: config.tie_break_method,
       tied_entries: tiedEntries,
+      vote_counts: voteCounts,
+      total_voters: eligibleVoters.length,
+      votes_received: completedVotes.length,
       entries: calculated,
     };
   }
@@ -2780,6 +2889,268 @@ export async function getChallengeJudgingResults(
   };
 }
 
+export async function submitChallengeJudgingTieBreakVote(
+  challengeId,
+  credential,
+  body,
+  db
+) {
+  const access = await getJudgingWorkspaceAccess(
+    challengeId,
+    credential,
+    db
+  );
+
+  if (access.error) return access;
+
+  const results = await getChallengeJudgingResults(
+    challengeId,
+    access.userId
+      ? await db.prepare(`
+          SELECT clerk_id FROM users WHERE id = ?
+        `).bind(access.userId).first().then(row => row?.clerk_id)
+      : credential,
+    db
+  );
+
+  // External judges cannot use the creator-only results endpoint.
+  // Their vote is validated against the current tied entries below.
+  let tiedEntries = results?.tied_entries || [];
+
+  if (!tiedEntries.length && results?.status !== 'tie_break_required') {
+    const { results: entries } = await db.prepare(`
+      SELECT
+        ce.id AS entry_id,
+        ce.user_id,
+        ce.submitted_at
+      FROM challenge_entries ce
+      WHERE ce.challenge_id = ?
+        AND ce.status = 'submitted'
+      ORDER BY ce.submitted_at ASC, ce.id ASC
+    `).bind(challengeId).all();
+
+    const { results: scores } = await db.prepare(`
+      SELECT
+        entry_id,
+        judge_identity_key,
+        score_total,
+        status
+      FROM challenge_judge_scores
+      WHERE challenge_id = ?
+    `).bind(challengeId).all();
+
+    const config = await db.prepare(`
+      SELECT judging_mode, scoring_method, tie_break_method
+      FROM challenge_judging_config
+      WHERE challenge_id = ?
+    `).bind(challengeId).first();
+
+    if (!config || !entries.length) {
+      return { error: 'Judging results are not available', status: 409 };
+    }
+
+    const { results: locks } = await db.prepare(`
+      SELECT judge_identity_key
+      FROM challenge_judge_score_locks
+      WHERE challenge_id = ?
+    `).bind(challengeId).all();
+
+    const lockKeys = new Set(locks.map(row => row.judge_identity_key));
+
+    const identities = [];
+
+    if (['creator_only', 'creator_and_panel', 'hybrid'].includes(config.judging_mode)) {
+      identities.push({
+        identity_key: `user:${access.challenge.creator_id}`,
+        role: 'creator',
+      });
+    }
+
+    const { results: judges } = await db.prepare(`
+      SELECT id, judge_user_id, identity_type, judge_role,
+             conflict_status, verification_status
+      FROM challenge_judges
+      WHERE challenge_id = ?
+        AND invitation_status = 'accepted'
+        AND conflict_status = 'clear'
+    `).bind(challengeId).all();
+
+    for (const judge of judges) {
+      if (
+        judge.identity_type === 'external' &&
+        judge.verification_status !== 'verified'
+      ) continue;
+
+      identities.push({
+        identity_key: judge.identity_type === 'external'
+          ? `appointment:${judge.id}`
+          : `user:${judge.judge_user_id}`,
+        role: 'judge',
+        judge_role: judge.judge_role,
+      });
+    }
+
+    if (!identities.every(identity => lockKeys.has(identity.identity_key))) {
+      return {
+        error: 'Every eligible judge must lock scores before tie-break voting',
+        status: 409,
+      };
+    }
+
+    const calculated = entries.map(entry => {
+      const ownScores = identities.map(identity =>
+        scores.find(score =>
+          score.entry_id === entry.entry_id &&
+          score.judge_identity_key === identity.identity_key &&
+          score.status === 'locked'
+        )
+      );
+
+      if (ownScores.some(score => !score)) return null;
+
+      let finalScore;
+
+      if (config.scoring_method === 'lead_judge_decision') {
+        const lead = identities.find(
+          identity => identity.judge_role === 'lead_judge'
+        );
+
+        if (!lead) return null;
+
+        finalScore = Number(
+          scores.find(score =>
+            score.entry_id === entry.entry_id &&
+            score.judge_identity_key === lead.identity_key
+          )?.score_total
+        );
+      } else {
+        const values = ownScores.map(score => Number(score.score_total));
+
+        if (
+          config.scoring_method === 'consensus' &&
+          Math.max(...values) - Math.min(...values) > 0.01
+        ) return null;
+
+        finalScore = values.reduce((sum, value) => sum + value, 0) /
+          values.length;
+      }
+
+      return {
+        entry_id: entry.entry_id,
+        user_id: entry.user_id,
+        final_score: Math.round(finalScore * 100) / 100,
+      };
+    }).filter(Boolean);
+
+    if (calculated.length !== entries.length) {
+      return {
+        error: 'Results are incomplete or consensus is unresolved',
+        status: 409,
+      };
+    }
+
+    calculated.sort((a, b) => b.final_score - a.final_score);
+
+    const highest = calculated[0]?.final_score;
+
+    tiedEntries = calculated.filter(
+      entry => entry.final_score === highest
+    );
+
+    if (tiedEntries.length < 2) {
+      return { error: 'There is no unresolved tie to vote on', status: 409 };
+    }
+  }
+
+  if (!Array.isArray(tiedEntries) || tiedEntries.length < 2) {
+    return { error: 'There is no unresolved tie to vote on', status: 409 };
+  }
+
+  if (
+    typeof body?.entry_id !== 'string' ||
+    !tiedEntries.some(entry => entry.entry_id === body.entry_id)
+  ) {
+    return {
+      error: 'Your vote must select one of the tied submissions',
+      status: 400,
+    };
+  }
+
+  const config = await db.prepare(`
+    SELECT tie_break_method
+    FROM challenge_judging_config
+    WHERE challenge_id = ?
+  `).bind(challengeId).first();
+
+  if (config.tie_break_method === 'creator_review') {
+    if (access.role !== 'creator') {
+      return { error: 'Only the challenge creator may decide this tie', status: 403 };
+    }
+  } else if (config.tie_break_method === 'lead_judge_review') {
+    if (
+      access.role !== 'judge' ||
+      !access.judge ||
+      access.judge.judge_role !== 'lead_judge' ||
+      access.judge.conflict_status !== 'clear'
+    ) {
+      return { error: 'Only the eligible lead judge may decide this tie', status: 403 };
+    }
+  } else if (config.tie_break_method === 'additional_panel_review') {
+    if (
+      access.role !== 'judge' ||
+      !access.judge ||
+      access.judge.conflict_status !== 'clear'
+    ) {
+      return { error: 'Only eligible, non-recused panel judges may vote', status: 403 };
+    }
+  } else {
+    return { error: 'Unsupported tie-break method', status: 409 };
+  }
+
+  const existing = await db.prepare(`
+    SELECT id
+    FROM challenge_judging_tie_break_votes
+    WHERE challenge_id = ?
+      AND judge_identity_key = ?
+  `).bind(challengeId, access.identityKey).first();
+
+  if (existing) {
+    return {
+      error: 'You have already submitted your tie-break decision',
+      status: 409,
+    };
+  }
+
+  const now = nowISO();
+
+  await db.prepare(`
+    INSERT INTO challenge_judging_tie_break_votes (
+      id,
+      challenge_id,
+      entry_id,
+      judge_identity_key,
+      judge_id,
+      voted_by_user_id,
+      created_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).bind(
+    crypto.randomUUID(),
+    challengeId,
+    body.entry_id,
+    access.identityKey,
+    access.judge?.id || null,
+    access.userId,
+    now
+  ).run();
+
+  return {
+    submitted: true,
+    challenge_id: challengeId,
+    entry_id: body.entry_id,
+    submitted_at: now,
+  };
+}
 
 export async function approveChallengeJudgingResults(
   challengeId,
