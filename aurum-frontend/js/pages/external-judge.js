@@ -189,7 +189,7 @@
   async function verifyEmailCode() {
     const code = $('email-verification-code').value.trim();
 
-    if (!/^\\d{6}$/.test(code)) {
+    if (!/^\d{6}$/.test(code)) {
       emailVerificationStatus('Enter the six-digit code.', 'error');
       return;
     }
