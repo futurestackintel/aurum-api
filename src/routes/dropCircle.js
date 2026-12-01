@@ -46,6 +46,7 @@ import {
   submitChallengeJudgeScore,
   lockChallengeJudgeScores,
   getChallengeJudgingResults,
+  approveChallengeJudgingResults,
   getChallengeJudgeDiscussion,
   postChallengeJudgeDiscussion,
   sendExternalJudgeEmailCode,
@@ -986,6 +987,45 @@ if (rawBody.trim()) {
       );
     }
   }
+
+	
+  // ── POST /api/challenges/:id/judging-results/approve ────
+  const approveJudgingMatch = path.match(
+    /^\/api\/challenges\/([^/]+)\/judging-results\/approve$/
+  );
+
+  if (approveJudgingMatch && method === 'POST') {
+    const user = await requireAuth(request, env);
+
+    if (user.error) {
+      return jsonResponse({ error: user.error }, user.status || 401);
+    }
+
+    try {
+      const result = await approveChallengeJudgingResults(
+        approveJudgingMatch[1],
+        user.id,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error, ...result },
+          result.status || 400
+        );
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Judging result approval error:', err);
+
+      return jsonResponse(
+        { error: 'Unable to approve judging results.' },
+        500
+      );
+    }
+  }
+
 
 
   // ── POST /api/challenges/:id/resolve — admin ────────────
