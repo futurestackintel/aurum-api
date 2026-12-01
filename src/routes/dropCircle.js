@@ -46,6 +46,7 @@ import {
   submitChallengeJudgeScore,
   lockChallengeJudgeScores,
   getChallengeJudgingResults,
+  submitChallengeJudgingTieBreakVote,
   approveChallengeJudgingResults,
   getChallengeJudgeDiscussion,
   postChallengeJudgeDiscussion,
@@ -988,6 +989,48 @@ if (rawBody.trim()) {
     }
   }
 
+  // ── POST /api/challenges/:id/judging-results/tie-break ──
+  const tieBreakVoteMatch = path.match(
+    /^\/api\/challenges\/([^/]+)\/judging-results\/tie-break$/
+  );
+
+  if (tieBreakVoteMatch && method === 'POST') {
+    const auth = await getJudgeCredential(request, env);
+
+    if (auth.error) {
+      return jsonResponse(
+        { error: auth.error },
+        auth.status || 401
+      );
+    }
+
+    try {
+      const body = await request.json();
+
+      const result = await submitChallengeJudgingTieBreakVote(
+        tieBreakVoteMatch[1],
+        auth.credential,
+        body,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error, ...result },
+          result.status || 400
+        );
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Judging tie-break vote error:', err);
+
+      return jsonResponse(
+        { error: 'Unable to submit tie-break decision.' },
+        500
+      );
+    }
+  }
 	
   // ── POST /api/challenges/:id/judging-results/approve ────
   const approveJudgingMatch = path.match(
