@@ -44,6 +44,7 @@ import {
   getChallengeJudgingWorkspace,
   declareChallengeJudgeConflict,
   submitChallengeJudgeScore,
+  lockChallengeJudgeScores,
   getChallengeJudgeDiscussion,
   postChallengeJudgeDiscussion,
   sendExternalJudgeEmailCode,
@@ -522,6 +523,47 @@ export async function handleChallengeRoutes(path, method, request, env) {
       );
     }
   }
+	
+  // Lock a judge's completed independent evaluations.
+  const judgeScoreLockMatch = path.match(
+    /^\/api\/challenges\/([^/]+)\/judging-workspace\/lock-scores$/
+  );
+
+  if (judgeScoreLockMatch && method === 'POST') {
+    const auth = await getJudgeCredential(request, env);
+
+    if (auth.error) {
+      return jsonResponse(
+        { error: auth.error },
+        auth.status
+      );
+    }
+
+    try {
+      const result = await lockChallengeJudgeScores(
+        judgeScoreLockMatch[1],
+        auth.credential,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error, ...result },
+          result.status || 400
+        );
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Judge score lock error:', err);
+
+      return jsonResponse(
+        { error: 'Unable to lock judging scores.' },
+        500
+      );
+    }
+  }
+
 
   // Declare or resolve a conflict of interest.
   const judgeConflictMatch = path.match(
