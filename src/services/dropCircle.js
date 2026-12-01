@@ -2465,6 +2465,322 @@ export async function getChallengeJudgingWorkspace(
   };
 }
 
+
+export async function getChallengeJudgingResults(
+  challengeId,
+  clerkId,
+  db
+) {
+  const access = await getJudgingWorkspaceAccess(
+    challengeId,
+    clerkId,
+    db
+  );
+
+  if (access.error) return access;
+
+  if (access.role !== 'creator') {
+    return {
+      error: 'Only the challenge creator can view official judging results',
+      status: 403,
+    };
+  }
+
+  const challenge = await db.prepare(`
+    SELECT id, creator_id, status
+    FROM challenges
+    WHERE id = ?
+      AND deleted_at IS NULL
+  `).bind(challengeId).first();
+
+  if (!challenge) {
+    return { error: 'Challenge not found', status: 404 };
+  }
+
+  if (challenge.status === 'completed') {
+    return {
+      error: 'This challenge has already been finalized',
+      status: 409,
+    };
+  }
+
+  const config = await db.prepare(`
+    SELECT judging_mode, scoring_method, tie_break_method
+    FROM challenge_judging_config
+    WHERE challenge_id = ?
+  `).bind(challengeId).first();
+
+  if (!config) {
+    return { error: 'Judging configuration not found', status: 404 };
+  }
+
+  const workspace = await db.prepare(`
+    SELECT status
+    FROM challenge_judging_workspaces
+    WHERE challenge_id = ?
+  `).bind(challengeId).first();
+
+  if (!workspace) {
+    return {
+      error: 'The judging workspace has not been opened',
+      status: 409,
+    };
+  }
+
+  const { results: entries } = await db.prepare(`
+    SELECT
+      id AS entry_id,
+      user_id,
+      submitted_at
+    FROM challenge_entries
+    WHERE challenge_id = ?
+      AND status = 'submitted'
+    ORDER BY submitted_at ASC, id ASC
+  `).bind(challengeId).all();
+
+  if (!entries.length) {
+    return { error: 'There are no submitted entries to evaluate' };
+  }
+
+  const identities = [];
+
+  const creatorParticipates = [
+    'creator_only',
+    'creator_and_panel',
+    'hybrid',
+  ].includes(config.judging_mode);
+
+  if (creatorParticipates) {
+    identities.push({
+      identity_key: `user:${challenge.creator_id}`,
+      role: 'creator',
+      judge_role: null,
+    });
+  }
+
+  const { results: judges } = await db.prepare(`
+    SELECT
+      id,
+      judge_user_id,
+      identity_type,
+      judge_role,
+      conflict_status,
+      invitation_status,
+      verification_status
+    FROM challenge_judges
+    WHERE challenge_id = ?
+      AND invitation_status = 'accepted'
+  `).bind(challengeId).all();
+
+  for (const judge of judges) {
+    if (judge.conflict_status === 'recused') continue;
+
+    if (judge.conflict_status !== 'clear') {
+      return {
+        error: 'Every appointed judge must complete conflict-of-interest review before results can be calculated',
+        status: 409,
+      };
+    }
+
+    if (
+      judge.identity_type === 'external' &&
+      judge.verification_status !== 'verified'
+    ) {
+      return {
+        error: 'An appointed external judge has not completed verification',
+        status: 409,
+      };
+    }
+
+    const identityKey = judge.identity_type === 'external'
+      ? `appointment:${judge.id}`
+      : `user:${judge.judge_user_id}`;
+
+    identities.push({
+      identity_key: identityKey,
+      role: 'judge',
+      judge_role: judge.judge_role,
+      judge_id: judge.id,
+    });
+  }
+
+  if (!identities.length) {
+    return {
+      error: 'No eligible judges are available to determine the results',
+      status: 409,
+    };
+  }
+
+  const { results: locks } = await db.prepare(`
+    SELECT judge_identity_key, score_count, locked_at
+    FROM challenge_judge_score_locks
+    WHERE challenge_id = ?
+  `).bind(challengeId).all();
+
+  const lockMap = new Map(
+    locks.map(lock => [lock.judge_identity_key, lock])
+  );
+
+  for (const identity of identities) {
+    const lock = lockMap.get(identity.identity_key);
+
+    if (!lock) {
+      return {
+        error: 'All eligible judges must lock their evaluations before results can be calculated',
+        status: 409,
+        pending_identity: identity.identity_key,
+      };
+    }
+
+    if (Number(lock.score_count) !== entries.length) {
+      return {
+        error: 'A judge lock does not cover every submitted entry. Results require reconciliation.',
+        status: 409,
+      };
+    }
+  }
+
+  const { results: scores } = await db.prepare(`
+    SELECT
+      entry_id,
+      judge_identity_key,
+      score_total,
+      status
+    FROM challenge_judge_scores
+    WHERE challenge_id = ?
+  `).bind(challengeId).all();
+
+  const scoreMap = new Map();
+
+  for (const score of scores) {
+    const key = `${score.entry_id}:${score.judge_identity_key}`;
+    scoreMap.set(key, score);
+  }
+
+  for (const entry of entries) {
+    for (const identity of identities) {
+      const score = scoreMap.get(
+        `${entry.entry_id}:${identity.identity_key}`
+      );
+
+      if (!score || score.status !== 'locked') {
+        return {
+          error: 'Every eligible judge must have a locked score for every submitted entry',
+          status: 409,
+        };
+      }
+    }
+  }
+
+  let leadJudge = null;
+
+  if (config.scoring_method === 'lead_judge_decision') {
+    leadJudge = identities.find(
+      identity => identity.judge_role === 'lead_judge'
+    );
+
+    if (!leadJudge) {
+      return {
+        error: 'Lead-judge scoring requires an appointed eligible lead judge',
+        status: 409,
+      };
+    }
+  }
+
+  const calculated = entries.map(entry => {
+    const individualScores = identities.map(identity => ({
+      identity_key: identity.identity_key,
+      score: Number(
+        scoreMap.get(
+          `${entry.entry_id}:${identity.identity_key}`
+        ).score_total
+      ),
+    }));
+
+    let finalScore;
+
+    if (config.scoring_method === 'lead_judge_decision') {
+      finalScore = individualScores.find(
+        item => item.identity_key === leadJudge.identity_key
+      ).score;
+    } else {
+      const values = individualScores.map(item => item.score);
+
+      if (config.scoring_method === 'consensus') {
+        const lowest = Math.min(...values);
+        const highest = Math.max(...values);
+
+        if (highest - lowest > 0.01) {
+          return {
+            entry_id: entry.entry_id,
+            user_id: entry.user_id,
+            consensus_required: true,
+            individual_scores: individualScores,
+          };
+        }
+
+        finalScore = values[0];
+      } else {
+        finalScore = values.reduce(
+          (total, value) => total + value,
+          0
+        ) / values.length;
+      }
+    }
+
+    return {
+      entry_id: entry.entry_id,
+      user_id: entry.user_id,
+      final_score: Math.round(finalScore * 100) / 100,
+      individual_scores: individualScores,
+    };
+  });
+
+  if (calculated.some(result => result.consensus_required)) {
+    return {
+      ready: false,
+      status: 'consensus_required',
+      scoring_method: config.scoring_method,
+      message: 'Judges must reach consensus before these results can be approved.',
+      entries: calculated,
+    };
+  }
+
+  calculated.sort((a, b) =>
+    b.final_score - a.final_score ||
+    a.entry_id.localeCompare(b.entry_id)
+  );
+
+  const highestScore = calculated[0].final_score;
+
+  const tiedEntries = calculated.filter(
+    entry => entry.final_score === highestScore
+  );
+
+  if (tiedEntries.length > 1) {
+    return {
+      ready: false,
+      status: 'tie_break_required',
+      scoring_method: config.scoring_method,
+      tie_break_method: config.tie_break_method,
+      tied_entries: tiedEntries,
+      entries: calculated,
+    };
+  }
+
+  return {
+    ready: true,
+    status: 'awaiting_final_approval',
+    scoring_method: config.scoring_method,
+    tie_break_method: config.tie_break_method,
+    winner: calculated[0],
+    entries: calculated,
+    judge_count: identities.length,
+    total_entries: entries.length,
+  };
+}
+
+
 export async function declareChallengeJudgeConflict(
   challengeId,
   clerkId,
