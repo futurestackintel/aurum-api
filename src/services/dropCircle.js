@@ -4143,8 +4143,16 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
     return { error: 'Challenge was cancelled' };
   }
 
+  
+  const judgingConfig = await db.prepare(`
+    SELECT challenge_id
+    FROM challenge_judging_config
+    WHERE challenge_id = ?
+  `).bind(challengeId).first();
+
   const { results: entries } = await db.prepare(`
     SELECT
+      ce.id AS entry_id,
       ce.user_id,
       ce.score,
       ce.status AS entry_status,
@@ -4166,7 +4174,41 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
     return { error: 'No eligible entries to resolve' };
   }
 
-  const winner = entries[0];
+  let winner;
+
+  if (judgingConfig) {
+    const approval = await db.prepare(`
+      SELECT
+        winner_entry_id,
+        winner_user_id,
+        scoring_method,
+        approved_by_creator_id,
+        approved_at
+      FROM challenge_judging_result_approvals
+      WHERE challenge_id = ?
+    `).bind(challengeId).first();
+
+    if (!approval) {
+      return {
+        error: 'The creator must approve the official judging results before this challenge can be resolved.',
+      };
+    }
+
+    winner = entries.find(
+      entry => entry.entry_id === approval.winner_entry_id &&
+        entry.user_id === approval.winner_user_id
+    );
+
+    if (!winner) {
+      return {
+        error: 'The approved winner entry is no longer eligible. Manual reconciliation is required.',
+      };
+    }
+  } else {
+    // Legacy challenges without judging configuration.
+    winner = entries[0];
+  }
+
   const now = nowISO();
 
   const poolMinor = challenge.pool_funded_minor ?? 0;
