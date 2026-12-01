@@ -2767,6 +2767,156 @@ export async function submitChallengeJudgeScore(
   };
 }
 
+export async function lockChallengeJudgeScores(
+  challengeId,
+  credential,
+  db
+) {
+  const access = await getJudgingWorkspaceAccess(
+    challengeId,
+    credential,
+    db
+  );
+
+  if (access.error) return access;
+
+  const workspace = await db.prepare(`
+    SELECT status
+    FROM challenge_judging_workspaces
+    WHERE challenge_id = ?
+  `).bind(challengeId).first();
+
+  if (!workspace || workspace.status !== 'open') {
+    return {
+      error: 'The judging workspace is not open',
+      status: 409,
+    };
+  }
+
+  const config = await db.prepare(`
+    SELECT judging_mode
+    FROM challenge_judging_config
+    WHERE challenge_id = ?
+  `).bind(challengeId).first();
+
+  if (!config) {
+    return {
+      error: 'Judging configuration not found',
+      status: 404,
+    };
+  }
+
+  if (access.role === 'creator') {
+    if (
+      !['creator_only', 'creator_and_panel', 'hybrid']
+        .includes(config.judging_mode)
+    ) {
+      return {
+        error: 'The selected judging mode does not permit creator scoring',
+        status: 403,
+      };
+    }
+  } else if (
+    !access.judge ||
+    access.judge.conflict_status !== 'clear'
+  ) {
+    return {
+      error: 'Only an eligible, non-recused judge can lock scores',
+      status: 403,
+    };
+  }
+
+  const existingLock = await db.prepare(`
+    SELECT id
+    FROM challenge_judge_score_locks
+    WHERE challenge_id = ?
+      AND judge_identity_key = ?
+  `).bind(challengeId, access.identityKey).first();
+
+  if (existingLock) {
+    return {
+      error: 'Your scores have already been locked',
+      status: 409,
+    };
+  }
+
+  const total = await db.prepare(`
+    SELECT COUNT(*) AS total
+    FROM challenge_entries
+    WHERE challenge_id = ?
+      AND status = 'submitted'
+  `).bind(challengeId).first();
+
+  const scored = await db.prepare(`
+    SELECT COUNT(*) AS total
+    FROM challenge_judge_scores
+    WHERE challenge_id = ?
+      AND judge_identity_key = ?
+  `).bind(challengeId, access.identityKey).first();
+
+  const expected = Number(total?.total || 0);
+  const completed = Number(scored?.total || 0);
+
+  if (expected === 0) {
+    return {
+      error: 'There are no submissions available to evaluate',
+      status: 409,
+    };
+  }
+
+  if (completed !== expected) {
+    return {
+      error: 'Evaluate every submitted entry before locking your scores',
+      status: 409,
+      expected,
+      completed,
+    };
+  }
+
+  const now = nowISO();
+  const lockId = crypto.randomUUID();
+
+  await db.batch([
+    db.prepare(`
+      INSERT INTO challenge_judge_score_locks (
+        id,
+        challenge_id,
+        judge_id,
+        judge_identity_key,
+        locked_by_user_id,
+        score_count,
+        locked_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).bind(
+      lockId,
+      challengeId,
+      access.judge?.id || null,
+      access.identityKey,
+      access.userId || null,
+      completed,
+      now
+    ),
+
+    db.prepare(`
+      UPDATE challenge_judge_scores
+      SET status = 'locked',
+          locked_at = ?
+      WHERE challenge_id = ?
+        AND judge_identity_key = ?
+        AND status = 'submitted'
+    `).bind(now, challengeId, access.identityKey),
+  ]);
+
+  return {
+    locked: true,
+    score_count: completed,
+    locked_at: now,
+    message: 'Your independent evaluations are permanently locked.',
+  };
+}
+
+
 export async function getChallengeJudgeDiscussion(
   challengeId,
   clerkId,
