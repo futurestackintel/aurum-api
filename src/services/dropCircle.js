@@ -1842,26 +1842,7 @@ async function recordJudgingEvent(
     nowISO()
   ).run();
 }
-  await db.prepare(`
-    INSERT INTO challenge_judging_events (
-      id,
-      challenge_id,
-      actor_user_id,
-      event_type,
-      metadata_json,
-      created_at
-    )
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).bind(
-    crypto.randomUUID(),
-    challengeId,
-    actorUserId || null,
-    eventType,
-    JSON.stringify(metadata),
-    nowISO()
-  ).run();
-}
-
+  
 export async function openChallengeJudgingWorkspace(
   challengeId,
   clerkId,
