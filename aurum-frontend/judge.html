@@ -290,6 +290,41 @@
       </button>
     </section>
 
+		<div id="email-verification-panel" class="judge-hidden">
+  <h2>Verify your email address</h2>
+
+  <p class="judge-muted">
+    A six-digit verification code will be sent to the email address
+    associated with your invitation.
+  </p>
+
+  <div id="email-verification-status" class="judge-status">
+    Email ownership verification is required before professional review.
+  </div>
+
+  <button id="send-email-code" class="judge-btn">
+    Send verification code
+  </button>
+
+  <div id="email-code-entry" class="judge-hidden">
+    <div class="judge-field">
+      <label for="email-verification-code">Six-digit code</label>
+      <input
+        id="email-verification-code"
+        type="text"
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        maxlength="6"
+        placeholder="000000"
+      >
+    </div>
+
+    <button id="verify-email-code" class="judge-btn">
+      Verify email address
+    </button>
+  </div>
+</div>
+
     <section id="workspace-panel" class="judge-hidden">
       <div class="judge-card">
         <div class="judge-label">Competition assignment</div>
