@@ -23,9 +23,10 @@
 			"*/15 * * * *"
 		]
 	},
-	"vars": {
-		"ADMIN_USER_IDS": "user_3FUFv9rFInguLcGzl21admhCTHL"
-	},
+"vars": {
+    "ADMIN_USER_IDS": "user_3FUFv9rFInguLcGzl21admhCTHL",
+    "RESEND_FROM_EMAIL": "AURUM <judges@mail.tryaurum.store>"
+},
 	"kv_namespaces": [
                 {
                         "binding": "KV",
