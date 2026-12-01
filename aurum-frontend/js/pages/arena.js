@@ -2543,6 +2543,11 @@ const remainingPlaces = participantLimit === null
       const judgeIsRecused =
         workspaceData.role === 'judge' &&
         judgeConflictStatus === 'recused';
+	  const scoreLock = workspaceData.score_lock || null;
+      const totalSubmissions = submissions.length;
+      const allScoresSubmitted =
+        totalSubmissions > 0 &&
+        Number(progress.evaluated_entries || 0) === totalSubmissions;
 		
       body.innerHTML = `
         <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
@@ -2681,6 +2686,37 @@ const remainingPlaces = participantLimit === null
             Independent scoring
           </span>
         </div>
+
+		        ${!judgeIsRecused && !scoreLock?.locked ? `
+          <div style="padding:var(--space-3);margin-bottom:var(--space-3);
+            border:1px solid var(--color-border);border-radius:var(--radius-md);">
+            <p style="font-size:var(--text-sm);font-weight:600;">
+              Finalize your independent evaluation
+            </p>
+            <p style="font-size:var(--text-xs);color:var(--color-text-muted);
+              margin:6px 0 12px;">
+              ${Number(progress.evaluated_entries || 0)} of
+              ${totalSubmissions} submissions evaluated.
+              Locking permanently finalizes your scores.
+            </p>
+            <button type="button" id="btn-lock-judge-scores"
+              class="btn btn-primary btn-full"
+              ${allScoresSubmitted ? '' : 'disabled'}>
+              Lock my scores
+            </button>
+          </div>
+        ` : scoreLock?.locked ? `
+          <div style="padding:var(--space-3);margin-bottom:var(--space-3);
+            border-radius:var(--radius-md);background:var(--color-surface-2);">
+            <p style="font-size:var(--text-sm);font-weight:600;">
+              Your scores are locked
+            </p>
+            <p style="font-size:var(--text-xs);color:var(--color-text-muted);">
+              Your ${Number(scoreLock.score_count)} independent evaluations
+              have been finalized.
+            </p>
+          </div>
+        ` : ''}
 
         <div id="arena-judging-entries">
           ${submissions.length ? submissions.map((entry, index) => {
@@ -2848,6 +2884,36 @@ const remainingPlaces = participantLimit === null
 
       body.querySelector('#btn-declare-conflict')
         ?.addEventListener('click', () => declare('conflict'));
+
+		      body.querySelector('#btn-lock-judge-scores')
+        ?.addEventListener('click', async event => {
+          const button = event.currentTarget;
+
+          if (!confirm(
+            'Lock your scores permanently? You will not be able to change them afterward.'
+          )) return;
+
+          button.disabled = true;
+          button.textContent = 'Locking scores...';
+
+          try {
+            await AURUM.ArenaAPI.lockJudgeScores(challengeId);
+
+            AURUM.showToast(
+              'Your independent scores have been locked.',
+              'default'
+            );
+
+            await this.loadJudgingWorkspace(challengeId, isCreator);
+          } catch (error) {
+            AURUM.showToast(
+              error.message || 'Could not lock your scores.',
+              'error'
+            );
+            button.disabled = false;
+            button.textContent = 'Lock my scores';
+          }
+        });
 
       body.querySelectorAll('.btn-submit-arena-score')
         .forEach(button => {
