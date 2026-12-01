@@ -1873,6 +1873,7 @@ export async function createExternalJudgeSession(token, db) {
       AND identity_type = 'external'
       AND invitation_status = 'accepted'
       AND verification_status = 'verified'
+	  AND email_verified_at IS NOT NULL
   `).bind(
     sessionHash,
     expiresAt,
@@ -2106,8 +2107,9 @@ async function getJudgingWorkspaceAccess(challengeId, credential, db) {
         AND external_session_token_hash = ?
         AND identity_type = 'external'
         AND invitation_status = 'accepted'
-        AND verification_status = 'verified'
-        AND external_session_expires_at > ?
+		AND verification_status = 'verified'
+		AND email_verified_at IS NOT NULL
+		AND external_session_expires_at > ?
         AND external_session_revoked_at IS NULL
     `).bind(challengeId, tokenHash, nowISO()).first();
 
