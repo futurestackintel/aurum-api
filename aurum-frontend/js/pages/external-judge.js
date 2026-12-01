@@ -112,15 +112,34 @@
 
       challengeId = result.challenge.id;
 
-      status(
+		 const emailPanel = $('email-verification-panel');
+
+      if (result.email_verified) {
+        emailPanel.classList.add('judge-hidden');
+
+        emailVerificationStatus(
+          'Email ownership verified.',
+          'success'
+        );
+      } else {
+        emailPanel.classList.remove('judge-hidden');
+
+        emailVerificationStatus(
+          'Verify ownership of your invited email address before professional identity review.'
+        );
+      }
+
+     status(
         result.verification_status === 'verified'
           ? result.workspace_ready
             ? 'Your identity is verified. Your judging workspace is ready.'
             : 'Your identity is verified. Access will activate when the creator opens the judging workspace.'
           : result.verification_status === 'rejected'
-            ? 'Your professional verification was not approved. Contact the competition creator or AURUM support.'
-            : 'Your invitation is accepted. AURUM professional verification is still pending.',
-        result.verification_status === 'verified' ? 'success' : ''
+            ? 'Your professional verification was not approved. Contact AURUM support.'
+            : result.email_verified
+              ? 'Your email is verified. AURUM professional verification is still pending.'
+              : 'Your invitation is accepted. Verify your email to continue.',
+        result.workspace_ready ? 'success' : ''
       );
 
       if (result.verification_status === 'verified' && result.workspace_ready) {
@@ -128,6 +147,77 @@
       }
     } catch (error) {
       status(error.message, 'error');
+    }
+  }
+
+	  function emailVerificationStatus(message, type = '') {
+    const el = $('email-verification-status');
+    el.textContent = message;
+    el.className = `judge-status ${type}`;
+  }
+
+  async function sendEmailVerificationCode() {
+    try {
+      $('send-email-code').disabled = true;
+      emailVerificationStatus('Sending verification code…');
+
+      const result = await request(
+        '/api/judging-invitations/email/send',
+        { token: claimToken }
+      );
+
+      if (result.email_verified) {
+        emailVerificationStatus('Your email is already verified.', 'success');
+        await checkVerificationStatus();
+        return;
+      }
+
+      emailVerificationStatus(
+        `A verification code was sent to ${result.email}. It expires in 10 minutes.`,
+        'success'
+      );
+
+      $('email-code-entry').classList.remove('judge-hidden');
+      $('email-verification-code').focus();
+    } catch (error) {
+      emailVerificationStatus(error.message, 'error');
+    } finally {
+      $('send-email-code').disabled = false;
+    }
+  }
+
+  async function verifyEmailCode() {
+    const code = $('email-verification-code').value.trim();
+
+    if (!/^\\d{6}$/.test(code)) {
+      emailVerificationStatus('Enter the six-digit code.', 'error');
+      return;
+    }
+
+    try {
+      $('verify-email-code').disabled = true;
+      emailVerificationStatus('Verifying your email address…');
+
+      await request(
+        '/api/judging-invitations/email/verify',
+        {
+          token: claimToken,
+          code,
+        }
+      );
+
+      $('email-verification-code').value = '';
+
+      emailVerificationStatus(
+        'Email ownership verified. AURUM professional verification is the next step.',
+        'success'
+      );
+
+      await checkVerificationStatus();
+    } catch (error) {
+      emailVerificationStatus(error.message, 'error');
+    } finally {
+      $('verify-email-code').disabled = false;
     }
   }
 
@@ -449,6 +539,15 @@ if (!Array.isArray(proofUrls)) proofUrls = [];
 
   function init() {
     $('accept-invitation').addEventListener('click', acceptInvitation);
+	  $('send-email-code').addEventListener(
+      'click',
+      sendEmailVerificationCode
+    );
+
+    $('verify-email-code').addEventListener(
+      'click',
+      verifyEmailCode
+    );
     $('check-status').addEventListener('click', checkVerificationStatus);
     $('declare-clear').addEventListener('click', () => declareConflict('clear'));
     $('declare-conflict').addEventListener('click', () => declareConflict('conflict'));
