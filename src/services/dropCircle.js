@@ -2426,6 +2426,13 @@ export async function getChallengeJudgingWorkspace(
     FROM challenge_judging_config
     WHERE challenge_id = ?
   `).bind(challengeId).first();
+
+  const scoreLock = await db.prepare(`
+    SELECT score_count, locked_at
+    FROM challenge_judge_score_locks
+    WHERE challenge_id = ?
+      AND judge_identity_key = ?
+  `).bind(challengeId, access.identityKey).first();
 	
     return {
     challenge_id: challengeId,
@@ -2433,6 +2440,13 @@ export async function getChallengeJudgingWorkspace(
     role: access.role,
     judge_conflict_status: access.judge?.conflict_status || null,
     workspace,
+		    score_lock: scoreLock
+      ? {
+          locked: true,
+          score_count: scoreLock.score_count,
+          locked_at: scoreLock.locked_at,
+        }
+      : null,
 	config: judgingConfig
       ? {
           ...judgingConfig,
