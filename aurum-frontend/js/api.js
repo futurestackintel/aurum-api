@@ -214,6 +214,12 @@ const ArenaAPI = {
       data
     ),
 
+  lockJudgeScores: (id) =>
+    apiRequest(
+      'POST',
+      `/api/challenges/${encodeURIComponent(id)}/judging-workspace/lock-scores`
+    ),
+
   declareJudgeConflict: (id, data) =>
     apiRequest(
       'POST',
