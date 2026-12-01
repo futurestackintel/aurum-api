@@ -287,9 +287,36 @@
       }
 
       $('judge-progress').textContent =
-        `${data.progress.evaluated_entries} of ${data.progress.total_submissions} submissions evaluated`;
+  `${data.progress.evaluated_entries} of ${data.progress.total_submissions} submissions evaluated`;
 
-      renderSubmissions(data);
+const lockButton = $('lock-scores');
+const lockStatus = $('score-lock-status');
+
+if (data.score_lock?.locked) {
+  lockButton.classList.remove('judge-hidden');
+  lockButton.disabled = true;
+  lockButton.textContent = 'Evaluations permanently locked';
+
+  lockStatus.classList.remove('judge-hidden');
+  lockStatus.textContent =
+    `You locked ${data.score_lock.score_count} evaluations. Your independent scores are final.`;
+} else if (conflict === 'clear') {
+  lockButton.classList.remove('judge-hidden');
+  lockButton.disabled =
+    data.progress.total_submissions === 0 ||
+    data.progress.evaluated_entries !== data.progress.total_submissions;
+
+  lockButton.textContent = lockButton.disabled
+    ? 'Evaluate all submissions before locking'
+    : 'Lock my evaluations';
+
+  lockStatus.classList.add('judge-hidden');
+} else {
+  lockButton.classList.add('judge-hidden');
+  lockStatus.classList.add('judge-hidden');
+}
+
+renderSubmissions(data);
     } catch (error) {
       workspaceStatus(error.message, 'error');
     }
@@ -303,6 +330,7 @@
     const recused = data.judge_conflict_status === 'recused';
 const canScore =
   data.workspace?.status === 'open' &&
+  !data.score_lock?.locked &&
   (data.role !== 'judge' || data.judge_conflict_status === 'clear');
 
     if (!data.submissions?.length) {
@@ -453,6 +481,38 @@ if (!Array.isArray(proofUrls)) proofUrls = [];
     });
   }
 
+	async function lockScores() {
+  const confirmed = confirm(
+    'Lock all your evaluations permanently? You will not be able to change your scores afterward.'
+  );
+
+  if (!confirmed) return;
+
+  const button = $('lock-scores');
+
+  try {
+    button.disabled = true;
+    button.textContent = 'Locking evaluations…';
+
+    const result = await request(
+      `/api/challenges/${encodeURIComponent(challengeId)}/judging-workspace/lock-scores`,
+      {},
+      sessionToken
+    );
+
+    workspaceStatus(
+      result.message || 'Your evaluations have been locked.',
+      'success'
+    );
+
+    await loadWorkspace();
+  } catch (error) {
+    workspaceStatus(error.message, 'error');
+    button.disabled = false;
+    button.textContent = 'Lock my evaluations';
+  }
+}
+
   async function declareConflict(decision) {
     try {
       const details = $('conflict-details').value.trim();
@@ -552,6 +612,7 @@ if (!Array.isArray(proofUrls)) proofUrls = [];
     $('declare-clear').addEventListener('click', () => declareConflict('clear'));
     $('declare-conflict').addEventListener('click', () => declareConflict('conflict'));
     $('send-discussion').addEventListener('click', sendDiscussion);
+	$('lock-scores').addEventListener('click', lockScores);
 
     const params = new URLSearchParams(window.location.search);
     const tokenFromUrl = params.get('token');
