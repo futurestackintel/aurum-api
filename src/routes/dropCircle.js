@@ -46,6 +46,8 @@ import {
   submitChallengeJudgeScore,
   getChallengeJudgeDiscussion,
   postChallengeJudgeDiscussion,
+  sendExternalJudgeEmailCode,
+  verifyExternalJudgeEmailCode,
 } from '../services/dropCircle.js';
 import {
   requireAuth,
@@ -278,6 +280,68 @@ export async function handleChallengeRoutes(path, method, request, env) {
       );
     }
 	  }
+
+	  if (
+    path === '/api/judging-invitations/email/send' &&
+    method === 'POST'
+  ) {
+    try {
+      const body = await request.json();
+
+      const result = await sendExternalJudgeEmailCode(
+        body.token,
+        env,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error },
+          result.status || 400
+        );
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Judge email verification send error:', err);
+
+      return jsonResponse(
+        { error: 'Unable to send the verification email.' },
+        500
+      );
+    }
+  }
+
+  if (
+    path === '/api/judging-invitations/email/verify' &&
+    method === 'POST'
+  ) {
+    try {
+      const body = await request.json();
+
+      const result = await verifyExternalJudgeEmailCode(
+        body.token,
+        body.code,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error },
+          result.status || 400
+        );
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Judge email verification error:', err);
+
+      return jsonResponse(
+        { error: 'Unable to verify the email address.' },
+        500
+      );
+    }
+  }
 
 	  if (
     path === '/api/judging-invitations/session' &&
