@@ -2781,6 +2781,75 @@ export async function getChallengeJudgingResults(
 }
 
 
+export async function approveChallengeJudgingResults(
+  challengeId,
+  clerkId,
+  db
+) {
+  const results = await getChallengeJudgingResults(
+    challengeId,
+    clerkId,
+    db
+  );
+
+  if (results.error) return results;
+
+  if (!results.ready || !results.winner?.entry_id) {
+    return {
+      error: 'Judging results are not ready for approval. Resolve consensus or tie-break requirements first.',
+      status: 409,
+    };
+  }
+
+  const existing = await db.prepare(`
+    SELECT id
+    FROM challenge_judging_result_approvals
+    WHERE challenge_id = ?
+  `).bind(challengeId).first();
+
+  if (existing) {
+    return {
+      error: 'Judging results have already been approved',
+      status: 409,
+    };
+  }
+
+  const now = nowISO();
+
+  await db.prepare(`
+    INSERT INTO challenge_judging_result_approvals (
+      id,
+      challenge_id,
+      winner_entry_id,
+      winner_user_id,
+      scoring_method,
+      result_snapshot_json,
+      approved_by_creator_id,
+      approved_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).bind(
+    crypto.randomUUID(),
+    challengeId,
+    results.winner.entry_id,
+    results.winner.user_id,
+    results.scoring_method,
+    JSON.stringify(results),
+    clerkId,
+    now
+  ).run();
+
+  return {
+    approved: true,
+    challenge_id: challengeId,
+    winner_entry_id: results.winner.entry_id,
+    winner_user_id: results.winner.user_id,
+    approved_at: now,
+  };
+}
+
+
+
 export async function declareChallengeJudgeConflict(
   challengeId,
   clerkId,
