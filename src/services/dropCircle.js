@@ -898,6 +898,40 @@ async function hashJudgeInvitationToken(token) {
     .join('');
 }
 
+function generateJudgeEmailCode() {
+  const bytes = new Uint32Array(1);
+  crypto.getRandomValues(bytes);
+
+  return String(bytes[0] % 1000000).padStart(6, '0');
+}
+
+function generateJudgeEmailSalt() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+
+  return Array.from(bytes)
+    .map(byte => byte.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function escapeJudgeEmailHtml(value) {
+  return String(value || '').replace(/[&<>"']/g, character => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[character]);
+}
+
+function maskJudgeEmail(email) {
+  const [local, domain] = String(email || '').split('@');
+
+  if (!local || !domain) return '';
+
+  return `${local.slice(0, 2)}***@${domain}`;
+}
+
 function createJudgeInvitationToken() {
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);
@@ -1404,6 +1438,7 @@ export async function getExternalJudgeInvitationStatus(token, db) {
       cj.invitation_status,
       cj.verification_status,
       cj.external_claim_expires_at,
+	  cj.email_verified_at,
       c.id AS challenge_id,
       c.title AS challenge_title,
       w.status AS workspace_status
@@ -1437,11 +1472,339 @@ export async function getExternalJudgeInvitationStatus(token, db) {
       id: judge.challenge_id,
       title: judge.challenge_title,
     },
+    email_verified: Boolean(judge.email_verified_at),
+    email_verified_at: judge.email_verified_at || null,
+
     verification_status: judge.verification_status,
-    workspace_ready: judge.verification_status === 'verified'
-      && judge.workspace_status === 'open',
+
+    workspace_ready:
+      Boolean(judge.email_verified_at) &&
+      judge.verification_status === 'verified' &&
+      judge.workspace_status === 'open',
+
     workspace_status: judge.workspace_status || 'not_open',
     claim_expires_at: judge.external_claim_expires_at,
+  };
+}
+
+export async function sendExternalJudgeEmailCode(token, env, db) {
+  if (
+    typeof token !== 'string' ||
+    !/^[a-f0-9]{64}$/i.test(token)
+  ) {
+    return { error: 'Invalid or expired judge access token', status: 400 };
+  }
+
+  if (!env.RESEND_API_KEY || !env.RESEND_FROM_EMAIL) {
+    return {
+      error: 'Email verification is temporarily unavailable.',
+      status: 503,
+    };
+  }
+
+  const tokenHash = await hashJudgeInvitationToken(token);
+  const now = nowISO();
+
+  const judge = await db.prepare(`
+    SELECT
+      cj.id,
+      cj.email,
+      cj.display_name,
+      cj.email_verified_at,
+      cj.verification_status,
+      c.title AS challenge_title
+    FROM challenge_judges cj
+    JOIN challenges c ON c.id = cj.challenge_id
+    WHERE cj.external_claim_token_hash = ?
+      AND cj.identity_type = 'external'
+      AND cj.invitation_status = 'accepted'
+      AND cj.external_claim_expires_at > ?
+      AND cj.external_session_revoked_at IS NULL
+      AND c.deleted_at IS NULL
+  `).bind(tokenHash, now).first();
+
+  if (!judge) {
+    return { error: 'Invalid or expired judge access link', status: 404 };
+  }
+
+  if (judge.email_verified_at) {
+    return { email_verified: true, message: 'Email already verified.' };
+  }
+
+  if (judge.verification_status === 'rejected') {
+    return {
+      error: 'This judge appointment has been rejected.',
+      status: 403,
+    };
+  }
+
+  const existing = await db.prepare(`
+    SELECT sent_at, sends_in_window, window_started_at
+    FROM challenge_judge_email_verifications
+    WHERE judge_id = ?
+  `).bind(judge.id).first();
+
+  const nowMs = Date.now();
+  const windowStartMs = existing
+    ? Date.parse(existing.window_started_at)
+    : 0;
+
+  const sameWindow =
+    Number.isFinite(windowStartMs) &&
+    nowMs - windowStartMs < 60 * 60 * 1000;
+
+  if (
+    existing &&
+    Number.isFinite(Date.parse(existing.sent_at)) &&
+    nowMs - Date.parse(existing.sent_at) < 60 * 1000
+  ) {
+    return {
+      error: 'Please wait 60 seconds before requesting another code.',
+      status: 429,
+    };
+  }
+
+  if (sameWindow && existing.sends_in_window >= 5) {
+    return {
+      error: 'You have reached the email verification limit. Try again later.',
+      status: 429,
+    };
+  }
+
+  const code = generateJudgeEmailCode();
+  const salt = generateJudgeEmailSalt();
+
+  const codeHash = await hashJudgeInvitationToken(
+    `${judge.id}:${salt}:${code}`
+  );
+
+  const expiresAt = new Date(
+    nowMs + 10 * 60 * 1000
+  ).toISOString();
+
+  const windowStartedAt = sameWindow
+    ? existing.window_started_at
+    : now;
+
+  const sendsInWindow = sameWindow
+    ? existing.sends_in_window + 1
+    : 1;
+
+  const displayName = escapeJudgeEmailHtml(judge.display_name);
+  const challengeTitle = escapeJudgeEmailHtml(judge.challenge_title);
+
+  const emailResponse = await fetch(
+    'https://api.resend.com/emails',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.RESEND_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: env.RESEND_FROM_EMAIL,
+        to: [judge.email],
+        subject: 'Your AURUM judge verification code',
+        text:
+          `Hello ${judge.display_name},\n\n` +
+          `Your verification code for judging "${judge.challenge_title}" is ${code}.\n\n` +
+          `It expires in 10 minutes. If you did not request this code, ignore this email.`,
+        html: `
+          <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:28px;color:#222">
+            <h2 style="color:#b9953f">AURUM Judge Verification</h2>
+            <p>Hello ${displayName},</p>
+            <p>Use this code to verify your email for:</p>
+            <p><strong>${challengeTitle}</strong></p>
+            <div style="font-size:32px;font-weight:bold;letter-spacing:8px;padding:18px;background:#f5f1e7;text-align:center;border-radius:10px">
+              ${code}
+            </div>
+            <p>This code expires in <strong>10 minutes</strong>.</p>
+            <p>If you did not request this code, you can ignore this email.</p>
+            <p style="color:#777;font-size:12px">AURUM · Independent Judging</p>
+          </div>
+        `,
+      }),
+    }
+  );
+
+  if (!emailResponse.ok) {
+    console.error(
+      'Resend judge verification failed:',
+      emailResponse.status
+    );
+
+    return {
+      error: 'Unable to send the verification email. Please try again later.',
+      status: 502,
+    };
+  }
+
+  await db.prepare(`
+    INSERT INTO challenge_judge_email_verifications (
+      judge_id,
+      code_hash,
+      code_salt,
+      expires_at,
+      attempts,
+      sent_at,
+      sends_in_window,
+      window_started_at,
+      consumed_at,
+      created_at,
+      updated_at
+    )
+    VALUES (?, ?, ?, ?, 0, ?, ?, ?, NULL, ?, ?)
+    ON CONFLICT(judge_id) DO UPDATE SET
+      code_hash = excluded.code_hash,
+      code_salt = excluded.code_salt,
+      expires_at = excluded.expires_at,
+      attempts = 0,
+      sent_at = excluded.sent_at,
+      sends_in_window = excluded.sends_in_window,
+      window_started_at = excluded.window_started_at,
+      consumed_at = NULL,
+      updated_at = excluded.updated_at
+  `).bind(
+    judge.id,
+    codeHash,
+    salt,
+    expiresAt,
+    now,
+    sendsInWindow,
+    windowStartedAt,
+    now,
+    now
+  ).run();
+
+  return {
+    sent: true,
+    email: maskJudgeEmail(judge.email),
+    expires_at: expiresAt,
+    message: 'Verification code sent.',
+  };
+}
+
+
+export async function verifyExternalJudgeEmailCode(
+  token,
+  code,
+  db
+) {
+  if (
+    typeof token !== 'string' ||
+    !/^[a-f0-9]{64}$/i.test(token)
+  ) {
+    return { error: 'Invalid or expired judge access token', status: 400 };
+  }
+
+  if (
+    typeof code !== 'string' ||
+    !/^\d{6}$/.test(code)
+  ) {
+    return {
+      error: 'Enter the six-digit verification code.',
+      status: 400,
+    };
+  }
+
+  const tokenHash = await hashJudgeInvitationToken(token);
+  const now = nowISO();
+
+  const judge = await db.prepare(`
+    SELECT id, email_verified_at
+    FROM challenge_judges
+    WHERE external_claim_token_hash = ?
+      AND identity_type = 'external'
+      AND invitation_status = 'accepted'
+      AND external_claim_expires_at > ?
+      AND external_session_revoked_at IS NULL
+  `).bind(tokenHash, now).first();
+
+  if (!judge) {
+    return { error: 'Invalid or expired judge access link', status: 404 };
+  }
+
+  if (judge.email_verified_at) {
+    return {
+      email_verified: true,
+      message: 'Email already verified.',
+    };
+  }
+
+  const record = await db.prepare(`
+    SELECT code_hash, code_salt, expires_at, attempts, consumed_at
+    FROM challenge_judge_email_verifications
+    WHERE judge_id = ?
+  `).bind(judge.id).first();
+
+  if (
+    !record ||
+    record.consumed_at ||
+    record.expires_at <= now ||
+    record.attempts >= 5
+  ) {
+    return {
+      error: 'The verification code is invalid or expired. Request a new code.',
+      status: 400,
+    };
+  }
+
+  const submittedHash = await hashJudgeInvitationToken(
+    `${judge.id}:${record.code_salt}:${code}`
+  );
+
+  if (submittedHash !== record.code_hash) {
+    await db.prepare(`
+      UPDATE challenge_judge_email_verifications
+      SET attempts = attempts + 1,
+          updated_at = ?
+      WHERE judge_id = ?
+        AND consumed_at IS NULL
+        AND attempts < 5
+    `).bind(now, judge.id).run();
+
+    return {
+      error: 'Incorrect verification code.',
+      status: 400,
+    };
+  }
+
+  const consumed = await db.prepare(`
+    UPDATE challenge_judge_email_verifications
+    SET consumed_at = ?,
+        attempts = attempts + 1,
+        updated_at = ?
+    WHERE judge_id = ?
+      AND code_hash = ?
+      AND consumed_at IS NULL
+      AND expires_at > ?
+      AND attempts < 5
+  `).bind(
+    now,
+    now,
+    judge.id,
+    submittedHash,
+    now
+  ).run();
+
+  if (consumed.meta?.changes !== 1) {
+    return {
+      error: 'The verification code has already been used or expired.',
+      status: 409,
+    };
+  }
+
+  await db.prepare(`
+    UPDATE challenge_judges
+    SET email_verified_at = ?,
+        updated_at = ?
+    WHERE id = ?
+      AND email_verified_at IS NULL
+  `).bind(now, now, judge.id).run();
+
+  return {
+    email_verified: true,
+    message: 'Email ownership verified successfully.',
   };
 }
 
@@ -1473,6 +1836,7 @@ export async function createExternalJudgeSession(token, db) {
       AND cj.identity_type = 'external'
       AND cj.invitation_status = 'accepted'
       AND cj.verification_status = 'verified'
+	  AND cj.email_verified_at IS NOT NULL
       AND cj.external_claim_expires_at > ?
       AND cj.external_session_revoked_at IS NULL
       AND w.status = 'open'
@@ -1641,7 +2005,11 @@ export async function reviewExternalJudgeVerification(
   }
 
   const judge = await db.prepare(`
-    SELECT id, identity_type, verification_status
+    SELECT
+  id,
+  identity_type,
+  verification_status,
+  email_verified_at
     FROM challenge_judges
     WHERE id = ?
       AND challenge_id = ?
@@ -1651,6 +2019,16 @@ export async function reviewExternalJudgeVerification(
     return {
       error: 'External judge appointment not found',
       status: 404,
+    };
+  }
+
+	  if (
+    decision === 'verified' &&
+    !judge.email_verified_at
+  ) {
+    return {
+      error: 'The judge must verify ownership of their invited email address first.',
+      status: 409,
     };
   }
 
