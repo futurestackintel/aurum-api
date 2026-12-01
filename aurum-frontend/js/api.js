@@ -220,6 +220,13 @@ const ArenaAPI = {
       `/api/challenges/${encodeURIComponent(id)}/judging-workspace/lock-scores`
     ),
 
+	  submitJudgingTieBreakVote: (id, entryId) =>
+    apiRequest(
+      'POST',
+      `/api/challenges/${encodeURIComponent(id)}/judging-results/tie-break`,
+      { entry_id: entryId }
+    ),
+
   declareJudgeConflict: (id, data) =>
     apiRequest(
       'POST',
