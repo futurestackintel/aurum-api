@@ -45,6 +45,7 @@ import {
   declareChallengeJudgeConflict,
   submitChallengeJudgeScore,
   lockChallengeJudgeScores,
+  getChallengeJudgingResults,
   getChallengeJudgeDiscussion,
   postChallengeJudgeDiscussion,
   sendExternalJudgeEmailCode,
@@ -948,6 +949,44 @@ if (rawBody.trim()) {
       return jsonResponse({ error: 'Unable to score entry. Please try again.' }, 500);
     }
   }
+
+	
+  // ── GET /api/challenges/:id/judging-results ─────────────
+  const judgingResultsMatch = path.match(
+    /^\/api\/challenges\/([^/]+)\/judging-results$/
+  );
+
+  if (judgingResultsMatch && method === 'GET') {
+    const user = await requireAuth(request, env);
+    if (user.error) {
+      return jsonResponse({ error: user.error }, user.status || 401);
+    }
+
+    try {
+      const result = await getChallengeJudgingResults(
+        judgingResultsMatch[1],
+        user.id,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error, ...result },
+          result.status || 400
+        );
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Judging results calculation error:', err);
+
+      return jsonResponse(
+        { error: 'Unable to calculate judging results.' },
+        500
+      );
+    }
+  }
+
 
   // ── POST /api/challenges/:id/resolve — admin ────────────
   const resolveMatch = path.match(/^\/api\/challenges\/([^/]+)\/resolve$/);
