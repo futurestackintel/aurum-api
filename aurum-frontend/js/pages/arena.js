@@ -910,6 +910,7 @@ const format =
       const ch   = data.challenge || data;
       content.innerHTML = this.detailHTML(ch);
             this.bindDetailEvents(ch);
+		    this.bindParticipantCorrectionForm(ch);
 
       if (ch.is_creator) {
         this.loadCreatorSubmissions(ch.id);
@@ -924,6 +925,140 @@ const format =
         <p style="color:var(--color-text-muted);text-align:center;
           padding:var(--space-8);">Could not load challenge.</p>`;
     }
+  },
+	  bindParticipantCorrectionForm(ch) {
+    if (ch.is_creator || !ch.user_joined) return;
+
+    const content = document.getElementById('challenge-detail-content');
+    if (!content) return;
+
+    const section = document.createElement('section');
+    section.id = 'arena-participant-correction';
+    section.style.cssText = `
+      margin-top:var(--space-4);
+      padding:var(--space-4);
+      border:1px solid var(--color-border);
+      border-radius:var(--radius-md);
+    `;
+
+    section.innerHTML = `
+      <h4 style="font-size:var(--text-sm);font-weight:600;">
+        Dispute an official result
+      </h4>
+
+      <p style="font-size:var(--text-xs);color:var(--color-text-muted);
+        line-height:1.6;margin:8px 0 14px;">
+        If you believe the approved winner is incorrect, you can request
+        an independent administrator review. Your request must identify
+        the submitted entry you believe should have won.
+      </p>
+
+      <div class="input-group">
+        <label class="input-label">Proposed winning entry ID</label>
+        <input class="input" id="arena-correction-winner"
+          maxlength="100" placeholder="Enter the submitted entry ID" />
+      </div>
+
+      <div class="input-group" style="margin-top:12px;">
+        <label class="input-label">Reason for the correction</label>
+        <textarea class="input" id="arena-correction-reason"
+          rows="4" maxlength="3000"
+          placeholder="Explain why the approved result should be reviewed. Minimum 20 characters."></textarea>
+      </div>
+
+      <div class="input-group" style="margin-top:12px;">
+        <label class="input-label">Evidence links (optional)</label>
+        <textarea class="input" id="arena-correction-evidence"
+          rows="2" maxlength="5000"
+          placeholder="Add HTTPS links, one per line. Up to five links."></textarea>
+      </div>
+
+      <button type="button" id="btn-submit-arena-correction"
+        class="btn btn-outline btn-full" style="margin-top:12px;">
+        Submit result correction request
+      </button>
+    `;
+
+    content.appendChild(section);
+
+    section.querySelector('#btn-submit-arena-correction')
+      ?.addEventListener('click', async event => {
+        const button = event.currentTarget;
+        const proposedWinnerEntryId =
+          section.querySelector('#arena-correction-winner').value.trim();
+        const reason =
+          section.querySelector('#arena-correction-reason').value.trim();
+        const evidenceText =
+          section.querySelector('#arena-correction-evidence').value.trim();
+
+        const evidenceUrls = evidenceText
+          ? evidenceText.split(/\r?\n/).map(url => url.trim()).filter(Boolean)
+          : [];
+
+        if (!proposedWinnerEntryId) {
+          AURUM.showToast('Enter the proposed winning entry ID.', 'error');
+          return;
+        }
+
+        if (reason.length < 20 || reason.length > 3000) {
+          AURUM.showToast(
+            'Your explanation must contain between 20 and 3000 characters.',
+            'error'
+          );
+          return;
+        }
+
+        if (
+          evidenceUrls.length > 5 ||
+          evidenceUrls.some(url => !/^https:\/\/\S+$/i.test(url) || url.length > 1000)
+        ) {
+          AURUM.showToast(
+            'Provide up to five valid HTTPS evidence links.',
+            'error'
+          );
+          return;
+        }
+
+        if (!confirm(
+          'Submit this official-result correction request for administrator review?'
+        )) return;
+
+        button.disabled = true;
+        button.textContent = 'Submitting request...';
+
+        try {
+          await AURUM.ArenaAPI.submitJudgingCorrection(ch.id, {
+            correction_type: 'result',
+            proposed_winner_entry_id: proposedWinnerEntryId,
+            reason,
+            evidence_urls: evidenceUrls,
+          });
+
+          AURUM.showToast(
+            'Your correction request has been submitted for review.',
+            'default'
+          );
+
+          section.innerHTML = `
+            <p style="font-size:var(--text-sm);font-weight:600;">
+              Correction request submitted
+            </p>
+            <p style="font-size:var(--text-xs);color:var(--color-text-muted);
+              margin-top:6px;">
+              Your request is awaiting administrator review. The original
+              approved result remains unchanged while it is reviewed.
+            </p>
+          `;
+        } catch (error) {
+          AURUM.showToast(
+            error.message || 'Could not submit your correction request.',
+            'error'
+          );
+
+          button.disabled = false;
+          button.textContent = 'Submit result correction request';
+        }
+      });
   },
 
 	  formatChallengeMoney(amount, currencyCode = 'USD') {
