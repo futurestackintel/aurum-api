@@ -2716,6 +2716,36 @@ const remainingPlaces = participantLimit === null
               have been finalized.
             </p>
           </div>
+                ` : ''}
+
+        ${scoreLock?.locked && !judgeIsRecused ? `
+          <div style="padding:var(--space-3);margin-bottom:var(--space-3);
+            border:1px solid var(--color-border-gold);
+            border-radius:var(--radius-md);">
+            <p style="font-size:var(--text-sm);font-weight:600;">
+              Tie-break decision
+            </p>
+            <p style="font-size:var(--text-xs);line-height:1.6;
+              color:var(--color-text-muted);margin:6px 0 12px;">
+              If the official results identify a tie, select the winning
+              submission according to the configured tie-break procedure.
+              The server will only accept a submission that is actually tied.
+            </p>
+
+            <select id="arena-tie-break-entry" class="input">
+              <option value="">Select tied submission</option>
+              ${submissions.map(entry => `
+                <option value="${this.escapeHTML(entry.entry_id)}">
+                  ${this.escapeHTML(entry.display_name || entry.username || 'Participant')}
+                </option>
+              `).join('')}
+            </select>
+
+            <button type="button" id="btn-submit-arena-tie-break"
+              class="btn btn-outline btn-full" style="margin-top:10px;">
+              Submit tie-break decision
+            </button>
+          </div>
         ` : ''}
 
         <div id="arena-judging-entries">
@@ -2912,6 +2942,51 @@ const remainingPlaces = participantLimit === null
             );
             button.disabled = false;
             button.textContent = 'Lock my scores';
+          }
+        });
+
+		      body.querySelector('#btn-submit-arena-tie-break')
+        ?.addEventListener('click', async event => {
+          const button = event.currentTarget;
+          const entryId = body.querySelector(
+            '#arena-tie-break-entry'
+          )?.value;
+
+          if (!entryId) {
+            AURUM.showToast(
+              'Select a submission first.',
+              'error'
+            );
+            return;
+          }
+
+          if (!confirm(
+            'Submit this tie-break decision? It cannot be changed afterward.'
+          )) return;
+
+          button.disabled = true;
+          button.textContent = 'Submitting decision...';
+
+          try {
+            await AURUM.ArenaAPI.submitJudgingTieBreakVote(
+              challengeId,
+              entryId
+            );
+
+            AURUM.showToast(
+              'Your tie-break decision has been recorded.',
+              'default'
+            );
+
+            await this.loadJudgingWorkspace(challengeId, isCreator);
+          } catch (error) {
+            AURUM.showToast(
+              error.message || 'Could not submit tie-break decision.',
+              'error'
+            );
+
+            button.disabled = false;
+            button.textContent = 'Submit tie-break decision';
           }
         });
 
