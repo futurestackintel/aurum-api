@@ -2714,8 +2714,9 @@ export async function getChallengeJudgingResults(
     }
   }
 
-  const { results: scores } = await db.prepare(`
+    const { results: scores } = await db.prepare(`
     SELECT
+      id,
       entry_id,
       judge_identity_key,
       score_total,
@@ -2724,11 +2725,30 @@ export async function getChallengeJudgingResults(
     WHERE challenge_id = ?
   `).bind(challengeId).all();
 
+  const { results: amendments } = await db.prepare(`
+    SELECT score_id, amended_score
+    FROM challenge_judging_score_amendments
+    WHERE challenge_id = ?
+  `).bind(challengeId).all();
+
+  const amendmentMap = new Map(
+    amendments.map(item => [
+      item.score_id,
+      Number(item.amended_score),
+    ])
+  );
+
   const scoreMap = new Map();
 
-  for (const score of scores) {
+    for (const score of scores) {
     const key = `${score.entry_id}:${score.judge_identity_key}`;
-    scoreMap.set(key, score);
+
+    scoreMap.set(key, {
+      ...score,
+      score_total: amendmentMap.has(score.id)
+        ? amendmentMap.get(score.id)
+        : score.score_total,
+    });
   }
 
   for (const entry of entries) {
@@ -4961,20 +4981,25 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
       };
     }
 
-    winner = entries.find(
-      entry => entry.entry_id === approval.winner_entry_id &&
-        entry.user_id === approval.winner_user_id
-    );
+        const amendment = await db.prepare(`
+      SELECT
+        amended_winner_entry_id,
+        amended_winner_user_id
+      FROM challenge_judging_result_amendments
+      WHERE challenge_id = ?
+    `).bind(challengeId).first();
 
-    if (!winner) {
-      return {
-        error: 'The approved winner entry is no longer eligible. Manual reconciliation is required.',
-      };
-    }
-  } else {
-    // Legacy challenges without judging configuration.
-    winner = entries[0];
-  }
+    const effectiveWinnerEntryId =
+      amendment?.amended_winner_entry_id || approval.winner_entry_id;
+
+    const effectiveWinnerUserId =
+      amendment?.amended_winner_user_id || approval.winner_user_id;
+
+    winner = entries.find(
+      entry =>
+        entry.entry_id === effectiveWinnerEntryId &&
+        entry.user_id === effectiveWinnerUserId
+    );
 
   const now = nowISO();
 
@@ -5992,14 +6017,19 @@ export async function reviewJudgingCorrection(
   }
 
   const challenge = await db.prepare(`
-    SELECT id, status
+    SELECT id, status, financial_status
     FROM challenges
     WHERE id = ?
   `).bind(correction.challenge_id).first();
 
-  if (!challenge || challenge.status === 'completed' || challenge.status === 'cancelled') {
+    if (
+    !challenge ||
+    challenge.status === 'completed' ||
+    challenge.status === 'cancelled' ||
+    challenge.financial_status === 'settled'
+  ) {
     return {
-      error: 'The challenge has already been finalized or cancelled. Use the formal dispute and financial reconciliation process instead.',
+      error: 'The challenge has already been finalized or financially settled. Use the formal dispute and financial reconciliation process instead.',
       status: 409,
     };
   }
