@@ -333,7 +333,7 @@ renderSubmissions(data);
           data.config?.tie_break_method === 'additional_panel_review' ||
           (
             data.config?.tie_break_method === 'lead_judge_review' &&
-            workspaceData.judge_role === 'lead_judge'
+            data.judge_role === 'lead_judge'
           )
         );
 
