@@ -5682,3 +5682,483 @@ console.log('[Challenge expiry] Summary:', summary);
 
 return summary;
 		}
+
+
+export async function submitChallengeJudgingCorrection(
+  challengeId,
+  credential,
+  body,
+  db
+) {
+  const correctionType = body?.correction_type;
+  const reason = typeof body?.reason === 'string'
+    ? body.reason.trim()
+    : '';
+
+  if (!['score', 'result'].includes(correctionType)) {
+    return { error: 'Choose score or result correction', status: 400 };
+  }
+
+  if (reason.length < 20 || reason.length > 3000) {
+    return {
+      error: 'Provide a correction reason between 20 and 3000 characters',
+      status: 400,
+    };
+  }
+
+  const evidence = Array.isArray(body?.evidence_urls)
+    ? body.evidence_urls
+    : [];
+
+  if (
+    evidence.length > 5 ||
+    evidence.some(url =>
+      typeof url !== 'string' ||
+      url.length > 1000 ||
+      !/^https:\/\/\S+$/i.test(url)
+    )
+  ) {
+    return { error: 'Evidence must contain up to five valid HTTPS links', status: 400 };
+  }
+
+  const access = await getJudgingWorkspaceAccess(
+    challengeId,
+    credential,
+    db
+  );
+
+  const userId = access.error
+    ? await resolveUserId(credential, db)
+    : access.userId;
+
+  const challenge = await db.prepare(`
+    SELECT id, creator_id, status
+    FROM challenges
+    WHERE id = ?
+      AND deleted_at IS NULL
+  `).bind(challengeId).first();
+
+  if (!challenge) return { error: 'Challenge not found', status: 404 };
+
+  if (challenge.status === 'completed' || challenge.status === 'cancelled') {
+    return {
+      error: 'Completed or cancelled challenges cannot use this correction process',
+      status: 409,
+    };
+  }
+
+  let requesterRole = null;
+  let requesterJudgeId = null;
+  let identityKey = null;
+
+  if (!access.error) {
+    requesterRole = access.role;
+    requesterJudgeId = access.judge?.id || null;
+    identityKey = access.identityKey;
+  } else if (userId) {
+    const participant = await db.prepare(`
+      SELECT id
+      FROM challenge_entries
+      WHERE challenge_id = ?
+        AND user_id = ?
+    `).bind(challengeId, userId).first();
+
+    if (!participant) {
+      return {
+        error: 'Only a participant, appointed judge or challenge creator can request a correction',
+        status: 403,
+      };
+    }
+
+    requesterRole = 'participant';
+    identityKey = `user:${userId}`;
+  } else {
+    return access;
+  }
+
+  let targetEntryId = null;
+  let targetScoreId = null;
+  let originalValue;
+  let proposedValue;
+
+  if (correctionType === 'score') {
+    targetScoreId = body?.score_id;
+    const proposedScore = Number(body?.proposed_score);
+
+    if (
+      typeof targetScoreId !== 'string' ||
+      !targetScoreId ||
+      !Number.isFinite(proposedScore) ||
+      proposedScore < 0 ||
+      proposedScore > 100
+    ) {
+      return {
+        error: 'A valid locked score ID and proposed score between 0 and 100 are required',
+        status: 400,
+      };
+    }
+
+    const approval = await db.prepare(`
+      SELECT id
+      FROM challenge_judging_result_approvals
+      WHERE challenge_id = ?
+    `).bind(challengeId).first();
+
+    if (approval) {
+      return {
+        error: 'Score corrections must be approved before the creator approves official results. Submit a winner correction if the approved outcome is disputed.',
+        status: 409,
+      };
+    }
+
+    const score = await db.prepare(`
+      SELECT id, entry_id, score_total, status
+      FROM challenge_judge_scores
+      WHERE id = ?
+        AND challenge_id = ?
+    `).bind(targetScoreId, challengeId).first();
+
+    if (!score || score.status !== 'locked') {
+      return { error: 'The specified locked judge score was not found', status: 404 };
+    }
+
+    targetEntryId = score.entry_id;
+    originalValue = { score: Number(score.score_total) };
+    proposedValue = { score: proposedScore };
+  } else {
+    const approval = await db.prepare(`
+      SELECT winner_entry_id, winner_user_id
+      FROM challenge_judging_result_approvals
+      WHERE challenge_id = ?
+    `).bind(challengeId).first();
+
+    if (!approval) {
+      return {
+        error: 'There is no creator-approved result to correct',
+        status: 409,
+      };
+    }
+
+    const proposedEntryId = body?.proposed_winner_entry_id;
+
+    if (
+      typeof proposedEntryId !== 'string' ||
+      !proposedEntryId ||
+      proposedEntryId === approval.winner_entry_id
+    ) {
+      return { error: 'Choose a different proposed winner entry', status: 400 };
+    }
+
+    const proposedEntry = await db.prepare(`
+      SELECT id, user_id
+      FROM challenge_entries
+      WHERE id = ?
+        AND challenge_id = ?
+        AND status = 'submitted'
+    `).bind(proposedEntryId, challengeId).first();
+
+    if (!proposedEntry) {
+      return {
+        error: 'The proposed winner must be an eligible submitted entry',
+        status: 400,
+      };
+    }
+
+    targetEntryId = approval.winner_entry_id;
+    originalValue = {
+      winner_entry_id: approval.winner_entry_id,
+      winner_user_id: approval.winner_user_id,
+    };
+    proposedValue = {
+      winner_entry_id: proposedEntry.id,
+      winner_user_id: proposedEntry.user_id,
+    };
+  }
+
+  const id = crypto.randomUUID();
+  const now = nowISO();
+
+  await db.prepare(`
+    INSERT INTO challenge_judging_correction_cases (
+      id,
+      challenge_id,
+      correction_type,
+      target_entry_id,
+      target_score_id,
+      original_value_json,
+      proposed_value_json,
+      reason,
+      evidence_urls_json,
+      requested_by_user_id,
+      requested_by_judge_id,
+      requester_identity_key,
+      status,
+      created_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+  `).bind(
+    id,
+    challengeId,
+    correctionType,
+    targetEntryId,
+    targetScoreId,
+    JSON.stringify(originalValue),
+    JSON.stringify(proposedValue),
+    reason,
+    JSON.stringify(evidence),
+    userId || null,
+    requesterJudgeId,
+    identityKey,
+    now
+  ).run();
+
+  return {
+    submitted: true,
+    case_id: id,
+    correction_type: correctionType,
+    status: 'pending',
+    message: 'Your correction request has been submitted for administrator review.',
+  };
+}
+
+
+export async function getJudgingCorrectionQueue(db, status = 'pending') {
+  const allowed = ['pending', 'approved', 'rejected', 'all'];
+
+  if (!allowed.includes(status)) {
+    return { error: 'Invalid correction status filter', status: 400 };
+  }
+
+  const filter = status === 'all' ? '' : 'WHERE c.status = ?';
+
+  const result = await db.prepare(`
+    SELECT
+      c.*,
+      ch.title AS challenge_title,
+      requester.username AS requester_username
+    FROM challenge_judging_correction_cases c
+    JOIN challenges ch ON ch.id = c.challenge_id
+    LEFT JOIN users requester ON requester.id = c.requested_by_user_id
+    ${filter}
+    ORDER BY
+      CASE WHEN c.status = 'pending' THEN 0 ELSE 1 END,
+      c.created_at ASC
+    LIMIT 100
+  `).bind(...(status === 'all' ? [] : [status])).all();
+
+  return {
+    cases: (result.results || []).map(item => ({
+      ...item,
+      original_value: JSON.parse(item.original_value_json),
+      proposed_value: JSON.parse(item.proposed_value_json),
+      evidence_urls: JSON.parse(item.evidence_urls_json || '[]'),
+    })),
+  };
+}
+
+
+export async function reviewJudgingCorrection(
+  caseId,
+  adminId,
+  body,
+  db
+) {
+  const decision = body?.decision;
+  const reviewReason = typeof body?.review_reason === 'string'
+    ? body.review_reason.trim()
+    : '';
+
+  if (!['approved', 'rejected'].includes(decision)) {
+    return { error: 'Choose approved or rejected', status: 400 };
+  }
+
+  if (reviewReason.length < 20 || reviewReason.length > 3000) {
+    return {
+      error: 'Provide an administrator review reason between 20 and 3000 characters',
+      status: 400,
+    };
+  }
+
+  const correction = await db.prepare(`
+    SELECT *
+    FROM challenge_judging_correction_cases
+    WHERE id = ?
+  `).bind(caseId).first();
+
+  if (!correction) return { error: 'Correction case not found', status: 404 };
+
+  if (correction.status !== 'pending') {
+    return { error: 'This correction case has already been reviewed', status: 409 };
+  }
+
+  const challenge = await db.prepare(`
+    SELECT id, status
+    FROM challenges
+    WHERE id = ?
+  `).bind(correction.challenge_id).first();
+
+  if (!challenge || challenge.status === 'completed' || challenge.status === 'cancelled') {
+    return {
+      error: 'The challenge has already been finalized or cancelled. Use the formal dispute and financial reconciliation process instead.',
+      status: 409,
+    };
+  }
+
+  const originalValue = JSON.parse(correction.original_value_json);
+  const proposedValue = JSON.parse(correction.proposed_value_json);
+  const now = nowISO();
+  const decisionId = crypto.randomUUID();
+
+  if (decision === 'approved') {
+    if (correction.correction_type === 'score') {
+      const approval = await db.prepare(`
+        SELECT id
+        FROM challenge_judging_result_approvals
+        WHERE challenge_id = ?
+      `).bind(correction.challenge_id).first();
+
+      if (approval) {
+        return {
+          error: 'The creator has already approved official results. This score correction can no longer be applied.',
+          status: 409,
+        };
+      }
+
+      const score = await db.prepare(`
+        SELECT id, entry_id, score_total, status
+        FROM challenge_judge_scores
+        WHERE id = ?
+          AND challenge_id = ?
+      `).bind(correction.target_score_id, correction.challenge_id).first();
+
+      if (
+        !score ||
+        score.status !== 'locked' ||
+        Number(score.score_total) !== Number(originalValue.score)
+      ) {
+        return {
+          error: 'The original locked score no longer matches this request. Manual reconciliation is required.',
+          status: 409,
+        };
+      }
+
+      await db.batch([
+        db.prepare(`
+          INSERT INTO challenge_judging_correction_decisions (
+            id, case_id, decision, reviewed_by_admin_id, review_reason, reviewed_at
+          ) VALUES (?, ?, 'approved', ?, ?, ?)
+        `).bind(decisionId, caseId, adminId, reviewReason, now),
+
+        db.prepare(`
+          INSERT INTO challenge_judging_score_amendments (
+            id, case_id, challenge_id, entry_id, score_id,
+            original_score, amended_score, approved_by_admin_id, approved_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).bind(
+          crypto.randomUUID(),
+          caseId,
+          correction.challenge_id,
+          correction.target_entry_id,
+          correction.target_score_id,
+          originalValue.score,
+          proposedValue.score,
+          adminId,
+          now
+        ),
+
+        db.prepare(`
+          UPDATE challenge_judging_correction_cases
+          SET status = 'approved'
+          WHERE id = ? AND status = 'pending'
+        `).bind(caseId),
+      ]);
+    } else {
+      const approval = await db.prepare(`
+        SELECT winner_entry_id, winner_user_id
+        FROM challenge_judging_result_approvals
+        WHERE challenge_id = ?
+      `).bind(correction.challenge_id).first();
+
+      if (
+        !approval ||
+        approval.winner_entry_id !== originalValue.winner_entry_id ||
+        approval.winner_user_id !== originalValue.winner_user_id
+      ) {
+        return {
+          error: 'The original approved winner no longer matches this request. Manual reconciliation is required.',
+          status: 409,
+        };
+      }
+
+      const proposedEntry = await db.prepare(`
+        SELECT id, user_id
+        FROM challenge_entries
+        WHERE id = ?
+          AND challenge_id = ?
+          AND status = 'submitted'
+      `).bind(
+        proposedValue.winner_entry_id,
+        correction.challenge_id
+      ).first();
+
+      if (!proposedEntry || proposedEntry.user_id !== proposedValue.winner_user_id) {
+        return {
+          error: 'The proposed winner is no longer eligible',
+          status: 409,
+        };
+      }
+
+      await db.batch([
+        db.prepare(`
+          INSERT INTO challenge_judging_correction_decisions (
+            id, case_id, decision, reviewed_by_admin_id, review_reason, reviewed_at
+          ) VALUES (?, ?, 'approved', ?, ?, ?)
+        `).bind(decisionId, caseId, adminId, reviewReason, now),
+
+        db.prepare(`
+          INSERT INTO challenge_judging_result_amendments (
+            id, case_id, challenge_id, original_winner_entry_id,
+            amended_winner_entry_id, amended_winner_user_id,
+            approved_by_admin_id, approved_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `).bind(
+          crypto.randomUUID(),
+          caseId,
+          correction.challenge_id,
+          originalValue.winner_entry_id,
+          proposedValue.winner_entry_id,
+          proposedValue.winner_user_id,
+          adminId,
+          now
+        ),
+
+        db.prepare(`
+          UPDATE challenge_judging_correction_cases
+          SET status = 'approved'
+          WHERE id = ? AND status = 'pending'
+        `).bind(caseId),
+      ]);
+    }
+  } else {
+    await db.batch([
+      db.prepare(`
+        INSERT INTO challenge_judging_correction_decisions (
+          id, case_id, decision, reviewed_by_admin_id, review_reason, reviewed_at
+        ) VALUES (?, ?, 'rejected', ?, ?, ?)
+      `).bind(decisionId, caseId, adminId, reviewReason, now),
+
+      db.prepare(`
+        UPDATE challenge_judging_correction_cases
+        SET status = 'rejected'
+        WHERE id = ? AND status = 'pending'
+      `).bind(caseId),
+    ]);
+  }
+
+  return {
+    reviewed: true,
+    case_id: caseId,
+    decision,
+    reviewed_at: now,
+  };
+}
