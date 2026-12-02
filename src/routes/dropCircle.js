@@ -52,6 +52,7 @@ import {
   postChallengeJudgeDiscussion,
   sendExternalJudgeEmailCode,
   verifyExternalJudgeEmailCode,
+  submitChallengeJudgingConsensus,
 } from '../services/dropCircle.js';
 import {
   requireAuth,
@@ -606,6 +607,47 @@ export async function handleChallengeRoutes(path, method, request, env) {
 
       return jsonResponse(
         { error: 'Unable to save the conflict declaration.' },
+        500
+      );
+    }
+  }
+
+	  // Submit a consensus proposal for a disputed entry.
+  const consensusMatch = path.match(
+    /^\/api\/challenges\/([^/]+)\/judging-results\/consensus$/
+  );
+
+  if (consensusMatch && method === 'POST') {
+    const auth = await getJudgeCredential(request, env);
+
+    if (auth.error) {
+      return jsonResponse(
+        { error: auth.error },
+        auth.status
+      );
+    }
+
+    try {
+      const result = await submitChallengeJudgingConsensus(
+        consensusMatch[1],
+        auth.credential,
+        await request.json(),
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error, ...result },
+          result.status || 400
+        );
+      }
+
+      return jsonResponse(result, 201);
+    } catch (err) {
+      console.error('Judging consensus error:', err);
+
+      return jsonResponse(
+        { error: 'Unable to submit consensus proposal.' },
         500
       );
     }
