@@ -2937,7 +2937,7 @@ export async function submitChallengeJudgingTieBreakVote(
     // Recalculate the tie from immutable locked scores directly.
   // This supports both AURUM members and external judge sessions.
   let tiedEntries = [];
-  if (!tiedEntries.length && results?.status !== 'tie_break_required') {
+  if (!tiedEntries.length) {
     const { results: entries } = await db.prepare(`
       SELECT
         ce.id AS entry_id,
