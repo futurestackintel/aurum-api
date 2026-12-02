@@ -2438,6 +2438,7 @@ export async function getChallengeJudgingWorkspace(
     challenge_id: challengeId,
     challenge_title: access.challenge.title,
     role: access.role,
+    judge_role: access.judge?.judge_role || null,
     judge_conflict_status: access.judge?.conflict_status || null,
     workspace,
 		    score_lock: scoreLock
