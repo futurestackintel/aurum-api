@@ -54,6 +54,7 @@ import {
   verifyExternalJudgeEmailCode,
   submitChallengeJudgingConsensus,
   submitChallengeJudgingCorrection,
+  getMyArenaRecognition,
 } from '../services/dropCircle.js';
 import {
   requireAuth,
@@ -85,6 +86,41 @@ async function getJudgeCredential(request, env) {
 
 export async function handleChallengeRoutes(path, method, request, env) {
   const db = env.DB;
+
+	
+  // ── GET /api/arena/recognition/me ────────────────────────
+  if (
+    path === '/api/arena/recognition/me' &&
+    method === 'GET'
+  ) {
+    const user = await requireAuth(request, env);
+
+    if (user.error) {
+      return jsonResponse({ error: user.error }, user.status || 401);
+    }
+
+    try {
+      const userId = await db.prepare(`
+        SELECT id FROM users WHERE clerk_id = ?
+      `).bind(user.id).first();
+
+      if (!userId) {
+        return jsonResponse({ error: 'User not found' }, 404);
+      }
+
+      const result = await getMyArenaRecognition(userId.id, db);
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Arena recognition retrieval error:', err);
+
+      return jsonResponse(
+        { error: 'Unable to retrieve Arena recognition.' },
+        500
+      );
+    }
+  }
+
 
   // ── GET /api/challenges ─────────────────────────────────
   if (path === '/api/challenges' && method === 'GET') {
