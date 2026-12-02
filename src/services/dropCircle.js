@@ -2688,6 +2688,30 @@ export async function getChallengeJudgingResults(
     }
   }
 
+	  const consensusScores = new Map();
+
+  if (config.scoring_method === 'consensus') {
+    const { results: agreedRounds } = await db.prepare(`
+      SELECT r.entry_id, r.agreed_score
+      FROM challenge_judging_consensus_rounds r
+      WHERE r.challenge_id = ?
+        AND r.status = 'agreed'
+        AND r.round_number = (
+          SELECT MAX(r2.round_number)
+          FROM challenge_judging_consensus_rounds r2
+          WHERE r2.challenge_id = r.challenge_id
+            AND r2.entry_id = r.entry_id
+        )
+    `).bind(challengeId).all();
+
+    for (const round of agreedRounds) {
+      consensusScores.set(
+        round.entry_id,
+        Number(round.agreed_score)
+      );
+    }
+  }
+
   const calculated = entries.map(entry => {
     const individualScores = identities.map(identity => ({
       identity_key: identity.identity_key,
@@ -2707,20 +2731,26 @@ export async function getChallengeJudgingResults(
     } else {
       const values = individualScores.map(item => item.score);
 
-      if (config.scoring_method === 'consensus') {
-        const lowest = Math.min(...values);
-        const highest = Math.max(...values);
+            if (config.scoring_method === 'consensus') {
+        const agreedScore = consensusScores.get(entry.entry_id);
 
-        if (highest - lowest > 0.01) {
-          return {
-            entry_id: entry.entry_id,
-            user_id: entry.user_id,
-            consensus_required: true,
-            individual_scores: individualScores,
-          };
+        if (agreedScore === undefined) {
+          const lowest = Math.min(...values);
+          const highest = Math.max(...values);
+
+          if (highest - lowest > 0.01) {
+            return {
+              entry_id: entry.entry_id,
+              user_id: entry.user_id,
+              consensus_required: true,
+              individual_scores: individualScores,
+            };
+          }
+
+          finalScore = values[0];
+        } else {
+          finalScore = agreedScore;
         }
-
-        finalScore = values[0];
       } else {
         finalScore = values.reduce(
           (total, value) => total + value,
@@ -3139,6 +3169,309 @@ export async function submitChallengeJudgingTieBreakVote(
     challenge_id: challengeId,
     entry_id: body.entry_id,
     submitted_at: now,
+  };
+}
+
+
+export async function submitChallengeJudgingConsensus(
+  challengeId,
+  credential,
+  body,
+  db
+) {
+  const access = await getJudgingWorkspaceAccess(
+    challengeId,
+    credential,
+    db
+  );
+
+  if (access.error) return access;
+
+  const score = Number(body?.proposed_score);
+  const entryId = body?.entry_id;
+
+  if (
+    typeof entryId !== 'string' ||
+    !Number.isFinite(score) ||
+    score < 0 ||
+    score > 100
+  ) {
+    return {
+      error: 'Provide a valid submission and consensus score.',
+      status: 400,
+    };
+  }
+
+  const config = await db.prepare(`
+    SELECT judging_mode, scoring_method
+    FROM challenge_judging_config
+    WHERE challenge_id = ?
+  `).bind(challengeId).first();
+
+  if (!config || config.scoring_method !== 'consensus') {
+    return {
+      error: 'This challenge does not use panel consensus scoring.',
+      status: 409,
+    };
+  }
+
+  const workspace = await db.prepare(`
+    SELECT status
+    FROM challenge_judging_workspaces
+    WHERE challenge_id = ?
+  `).bind(challengeId).first();
+
+  if (!workspace || workspace.status !== 'open') {
+    return {
+      error: 'The judging workspace is not open.',
+      status: 409,
+    };
+  }
+
+  if (
+    access.role === 'judge' &&
+    access.judge?.conflict_status !== 'clear'
+  ) {
+    return {
+      error: 'Only judges with a cleared conflict declaration may participate.',
+      status: 403,
+    };
+  }
+
+  const entry = await db.prepare(`
+    SELECT id
+    FROM challenge_entries
+    WHERE id = ?
+      AND challenge_id = ?
+      AND status = 'submitted'
+  `).bind(entryId, challengeId).first();
+
+  if (!entry) {
+    return { error: 'Submitted entry not found.', status: 404 };
+  }
+
+  const identities = [];
+
+  if (
+    ['creator_only', 'creator_and_panel', 'hybrid']
+      .includes(config.judging_mode)
+  ) {
+    identities.push(`user:${access.challenge.creator_id}`);
+  }
+
+  const { results: judges } = await db.prepare(`
+    SELECT id, judge_user_id, identity_type, conflict_status,
+           verification_status
+    FROM challenge_judges
+    WHERE challenge_id = ?
+      AND invitation_status = 'accepted'
+      AND conflict_status = 'clear'
+  `).bind(challengeId).all();
+
+  for (const judge of judges) {
+    if (
+      judge.identity_type === 'external' &&
+      judge.verification_status !== 'verified'
+    ) continue;
+
+    identities.push(
+      judge.identity_type === 'external'
+        ? `appointment:${judge.id}`
+        : `user:${judge.judge_user_id}`
+    );
+  }
+
+  if (!identities.includes(access.identityKey)) {
+    return {
+      error: 'You are not an eligible consensus judge.',
+      status: 403,
+    };
+  }
+
+  const { results: locks } = await db.prepare(`
+    SELECT judge_identity_key
+    FROM challenge_judge_score_locks
+    WHERE challenge_id = ?
+  `).bind(challengeId).all();
+
+  const lockedIdentities = new Set(
+    locks.map(row => row.judge_identity_key)
+  );
+
+  if (!identities.every(key => lockedIdentities.has(key))) {
+    return {
+      error: 'All eligible judges must lock their independent scores first.',
+      status: 409,
+    };
+  }
+
+  const ownScore = await db.prepare(`
+    SELECT score_total, status
+    FROM challenge_judge_scores
+    WHERE challenge_id = ?
+      AND entry_id = ?
+      AND judge_identity_key = ?
+  `).bind(
+    challengeId,
+    entryId,
+    access.identityKey
+  ).first();
+
+  if (!ownScore || ownScore.status !== 'locked') {
+    return {
+      error: 'Your independent score must be locked before consensus.',
+      status: 409,
+    };
+  }
+
+  const { results: initialScores } = await db.prepare(`
+    SELECT score_total
+    FROM challenge_judge_scores
+    WHERE challenge_id = ?
+      AND entry_id = ?
+      AND status = 'locked'
+  `).bind(challengeId, entryId).all();
+
+  const initialValues = initialScores.map(
+    row => Number(row.score_total)
+  );
+
+  if (
+    initialValues.length !== identities.length ||
+    Math.max(...initialValues) - Math.min(...initialValues) <= 0.01
+  ) {
+    return {
+      error: 'This entry does not require consensus reconciliation.',
+      status: 409,
+    };
+  }
+
+  let round = await db.prepare(`
+    SELECT *
+    FROM challenge_judging_consensus_rounds
+    WHERE challenge_id = ?
+      AND entry_id = ?
+    ORDER BY round_number DESC
+    LIMIT 1
+  `).bind(challengeId, entryId).first();
+
+  if (!round || round.status === 'rejected') {
+    const nextNumber = Number(round?.round_number || 0) + 1;
+
+    round = {
+      id: crypto.randomUUID(),
+      challenge_id: challengeId,
+      entry_id: entryId,
+      round_number: nextNumber,
+      status: 'active',
+    };
+
+    await db.prepare(`
+      INSERT INTO challenge_judging_consensus_rounds (
+        id, challenge_id, entry_id, round_number,
+        status, created_at
+      )
+      VALUES (?, ?, ?, ?, 'active', ?)
+    `).bind(
+      round.id,
+      challengeId,
+      entryId,
+      nextNumber,
+      nowISO()
+    ).run();
+  }
+
+  if (round.status !== 'active') {
+    return {
+      error: 'This consensus round has already been resolved.',
+      status: 409,
+    };
+  }
+
+  const existing = await db.prepare(`
+    SELECT id
+    FROM challenge_judging_consensus_votes
+    WHERE round_id = ?
+      AND judge_identity_key = ?
+  `).bind(round.id, access.identityKey).first();
+
+  if (existing) {
+    return {
+      error: 'You have already submitted your proposal for this round.',
+      status: 409,
+    };
+  }
+
+  const now = nowISO();
+
+  await db.prepare(`
+    INSERT INTO challenge_judging_consensus_votes (
+      id, round_id, challenge_id, entry_id,
+      judge_identity_key, proposed_score, submitted_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).bind(
+    crypto.randomUUID(),
+    round.id,
+    challengeId,
+    entryId,
+    access.identityKey,
+    score,
+    now
+  ).run();
+
+  const { results: votes } = await db.prepare(`
+    SELECT proposed_score
+    FROM challenge_judging_consensus_votes
+    WHERE round_id = ?
+  `).bind(round.id).all();
+
+  let roundStatus = 'active';
+  let agreedScore = null;
+
+  if (votes.length === identities.length) {
+    const values = votes.map(row => Number(row.proposed_score));
+    const lowest = Math.min(...values);
+    const highest = Math.max(...values);
+
+    if (highest - lowest <= 0.01) {
+      roundStatus = 'agreed';
+      agreedScore = Math.round(
+        values.reduce((sum, value) => sum + value, 0) /
+        values.length * 100
+      ) / 100;
+    } else {
+      roundStatus = 'rejected';
+    }
+
+    await db.prepare(`
+      UPDATE challenge_judging_consensus_rounds
+      SET status = ?,
+          agreed_score = ?,
+          resolved_at = ?
+      WHERE id = ?
+        AND status = 'active'
+    `).bind(
+      roundStatus,
+      agreedScore,
+      now,
+      round.id
+    ).run();
+  }
+
+  return {
+    submitted: true,
+    entry_id: entryId,
+    round_number: round.round_number,
+    round_status: roundStatus,
+    votes_received: votes.length,
+    eligible_judges: identities.length,
+    agreed_score: agreedScore,
+    message: roundStatus === 'agreed'
+      ? 'The panel reached consensus.'
+      : roundStatus === 'rejected'
+        ? 'The panel did not agree. A new consensus round is available.'
+        : 'Your proposal has been recorded. Waiting for the other judges.',
   };
 }
 
