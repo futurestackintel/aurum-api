@@ -239,6 +239,10 @@
       $('challenge-title').textContent = result.challenge.title;
       $('judge-identity').textContent =
         `${result.judge.display_name} · ${result.judge.judge_role.replace('_', ' ')}`;
+		      workspaceData = {
+        ...(workspaceData || {}),
+        judge_role: result.judge.judge_role,
+      };
 
       await loadWorkspace();
       await loadDiscussion();
@@ -317,6 +321,41 @@ if (data.score_lock?.locked) {
 }
 
 renderSubmissions(data);
+		      const tiePanel = $('tie-break-panel');
+      const tieSelect = $('tie-break-entry');
+      const tieStatus = $('tie-break-status');
+      const tieButton = $('submit-tie-break');
+
+      const canParticipateInTieBreak =
+        data.score_lock?.locked &&
+        conflict === 'clear' &&
+        (
+          data.config?.tie_break_method === 'additional_panel_review' ||
+          (
+            data.config?.tie_break_method === 'lead_judge_review' &&
+            workspaceData.judge_role === 'lead_judge'
+          )
+        );
+
+      if (canParticipateInTieBreak) {
+        tiePanel.classList.remove('judge-hidden');
+        tieSelect.replaceChildren();
+
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = 'Select tied submission';
+        tieSelect.appendChild(placeholder);
+
+        (data.submissions || []).forEach(entry => {
+          const option = document.createElement('option');
+          option.value = entry.entry_id;
+          option.textContent =
+            entry.display_name || entry.username || 'Participant';
+          tieSelect.appendChild(option);
+        });
+      } else {
+        tiePanel.classList.add('judge-hidden');
+      }
     } catch (error) {
       workspaceStatus(error.message, 'error');
     }
@@ -613,6 +652,40 @@ if (!Array.isArray(proofUrls)) proofUrls = [];
     $('declare-conflict').addEventListener('click', () => declareConflict('conflict'));
     $('send-discussion').addEventListener('click', sendDiscussion);
 	$('lock-scores').addEventListener('click', lockScores);
+	      $('submit-tie-break').addEventListener('click', async () => {
+      const entryId = $('tie-break-entry').value;
+
+      if (!entryId) {
+        $('tie-break-status').textContent =
+          'Select a submission first.';
+        return;
+      }
+
+      if (!confirm(
+        'Submit this tie-break decision? It cannot be changed afterward.'
+      )) return;
+
+      const button = $('submit-tie-break');
+      button.disabled = true;
+      button.textContent = 'Submitting decision…';
+
+      try {
+        await request(
+          `/api/challenges/${encodeURIComponent(challengeId)}/judging-results/tie-break`,
+          { entry_id: entryId },
+          sessionToken
+        );
+
+        $('tie-break-status').textContent =
+          'Your tie-break decision has been recorded.';
+
+        await loadWorkspace();
+      } catch (error) {
+        $('tie-break-status').textContent = error.message;
+        button.disabled = false;
+        button.textContent = 'Submit tie-break decision';
+      }
+    });
 
     const params = new URLSearchParams(window.location.search);
     const tokenFromUrl = params.get('token');
