@@ -53,6 +53,7 @@ import {
   sendExternalJudgeEmailCode,
   verifyExternalJudgeEmailCode,
   submitChallengeJudgingConsensus,
+  submitChallengeJudgingCorrection,
 } from '../services/dropCircle.js';
 import {
   requireAuth,
@@ -1109,6 +1110,46 @@ if (rawBody.trim()) {
 
       return jsonResponse(
         { error: 'Unable to submit consensus proposal.' },
+        500
+      );
+    }
+  }
+
+  // ── POST /api/challenges/:id/judging-corrections ────────
+  const judgingCorrectionMatch = path.match(
+    /^\/api\/challenges\/([^/]+)\/judging-corrections$/
+  );
+
+  if (judgingCorrectionMatch && method === 'POST') {
+    const auth = await getJudgeCredential(request, env);
+
+    if (auth.error) {
+      return jsonResponse({ error: auth.error }, auth.status || 401);
+    }
+
+    try {
+      const body = await request.json();
+
+      const result = await submitChallengeJudgingCorrection(
+        judgingCorrectionMatch[1],
+        auth.credential,
+        body,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error, ...result },
+          result.status || 400
+        );
+      }
+
+      return jsonResponse(result, 201);
+    } catch (err) {
+      console.error('Judging correction request error:', err);
+
+      return jsonResponse(
+        { error: 'Unable to submit the judging correction request.' },
         500
       );
     }
