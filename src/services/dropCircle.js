@@ -5582,6 +5582,18 @@ if (internalUserId) {
       WHERE challenge_id = ?
     `).bind(challengeId).first();
 
+	  const { results: submittedEntries = [] } = await db.prepare(`
+  SELECT
+    ce.id AS entry_id,
+    u.username,
+    u.display_name
+  FROM challenge_entries ce
+  JOIN users u ON u.id = ce.user_id
+  WHERE ce.challenge_id = ?
+    AND ce.status = 'submitted'
+  ORDER BY ce.submitted_at ASC, ce.id ASC
+`).bind(challengeId).all();
+
     return {
       ...challenge,
       entry_fee: fromMinorUnits(entryFeeMinor, exponent),
@@ -5589,6 +5601,7 @@ if (internalUserId) {
       is_creator: isCreator,
       is_admin: Boolean(viewerIsAdmin),
       user_joined: Boolean(userEntry),
+	  submitted_entries: submittedEntries,
       user_entry: userEntry,
       gold_buttons: goldButtons?.count ?? 0,
     };
