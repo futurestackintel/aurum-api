@@ -1073,6 +1073,46 @@ if (rawBody.trim()) {
       );
     }
   }
+
+	  // ── POST /api/challenges/:id/judging-results/consensus
+  const consensusMatch = path.match(
+    /^\/api\/challenges\/([^/]+)\/judging-results\/consensus$/
+  );
+
+  if (consensusMatch && method === 'POST') {
+    const auth = await getJudgeCredential(request, env);
+
+    if (auth.error) {
+      return jsonResponse({ error: auth.error }, auth.status || 401);
+    }
+
+    try {
+      const body = await request.json();
+
+      const result = await submitChallengeJudgingConsensus(
+        consensusMatch[1],
+        auth.credential,
+        body,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error, ...result },
+          result.status || 400
+        );
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Judging consensus submission error:', err);
+
+      return jsonResponse(
+        { error: 'Unable to submit consensus proposal.' },
+        500
+      );
+    }
+  }
 	
   // ── POST /api/challenges/:id/judging-results/approve ────
   const approveJudgingMatch = path.match(
