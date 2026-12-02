@@ -25,7 +25,8 @@ window.AdminPage = {
     { key: 'badges',     label: 'Badges'   },
     { key: 'entries',    label: 'Entries'  },
     { key: 'challenges', label: 'Resolve'  },
-	 { key: 'work-disputes', label: 'Work Disputes' },
+	{ key: 'work-disputes', label: 'Work Disputes' },
+	{ key: 'judging-corrections', label: 'Judging Corrections' },
   ],
 
   open() {
@@ -101,7 +102,8 @@ window.AdminPage = {
         case 'badges':     return this.loadBadges(list);
         case 'entries':    return this.loadEntries(list);
         case 'challenges': return this.loadResolvable(list);
-		  case 'work-disputes': return this.loadWorkDisputes(list);
+		case 'work-disputes': return this.loadWorkDisputes(list);
+		case 'judging-corrections':	return this.loadJudgingCorrections(list);
       }
     } catch (err) {
       list.innerHTML = `<div class="admin-empty">Could not load this queue.</div>`;
@@ -523,6 +525,139 @@ window.AdminPage = {
     });
   },
 
+	  /* --------------------------------------------------
+     ARENA JUDGING CORRECTIONS
+  -------------------------------------------------- */
+
+  async loadJudgingCorrections(list) {
+    const data = await AURUM.AdminAPI.getJudgingCorrections('pending');
+    const cases = data.cases || [];
+
+    if (!cases.length) {
+      list.innerHTML = `
+        <div class="admin-empty">
+          No judging correction requests are awaiting review.
+        </div>
+      `;
+      return;
+    }
+
+    list.innerHTML = cases.map(item => `
+      <article class="admin-card">
+        <div class="admin-card-top">
+          <strong class="admin-card-user">
+            ${this.escapeHTML(item.challenge_title || 'Arena challenge')}
+          </strong>
+          <span class="admin-card-flag-count">
+            ${this.escapeHTML(item.correction_type)} correction
+          </span>
+        </div>
+
+        <div class="admin-card-meta">
+          <span>
+            Requester:
+            ${this.escapeHTML(item.requester_username || 'External judge')}
+          </span>
+          <span>${this.escapeHTML(item.created_at)}</span>
+        </div>
+
+        <p class="admin-card-content">
+          <strong>Reason</strong><br>
+          ${this.escapeHTML(item.reason)}
+        </p>
+
+        <div class="admin-card-content">
+          <strong>Original value</strong>
+          <pre style="white-space:pre-wrap;overflow-wrap:anywhere;">${this.escapeHTML(JSON.stringify(item.original_value, null, 2))}</pre>
+
+          <strong>Proposed value</strong>
+          <pre style="white-space:pre-wrap;overflow-wrap:anywhere;">${this.escapeHTML(JSON.stringify(item.proposed_value, null, 2))}</pre>
+        </div>
+
+        ${item.evidence_urls?.length ? `
+          <div class="admin-card-content">
+            <strong>Evidence links</strong>
+            ${item.evidence_urls.map(url => `
+              <p style="overflow-wrap:anywhere;">
+                ${this.escapeHTML(url)}
+              </p>
+            `).join('')}
+          </div>
+        ` : ''}
+
+        <div class="admin-card-meta">
+          <span>Entry: ${this.escapeHTML(item.target_entry_id || '—')}</span>
+          <span>Case: ${this.escapeHTML(item.id)}</span>
+        </div>
+
+        <div class="admin-card-actions">
+          <button class="btn btn-primary btn-sm"
+            data-judging-case="${this.escapeHTML(item.id)}"
+            data-judging-decision="approved">
+            Approve correction
+          </button>
+
+          <button class="btn btn-outline btn-sm"
+            data-judging-case="${this.escapeHTML(item.id)}"
+            data-judging-decision="rejected">
+            Reject
+          </button>
+        </div>
+      </article>
+    `).join('');
+
+    list.querySelectorAll('[data-judging-case]').forEach(button => {
+      button.addEventListener('click', async () => {
+        const caseId = button.dataset.judgingCase;
+        const decision = button.dataset.judgingDecision;
+
+        const reviewReason = prompt(
+          decision === 'approved'
+            ? 'Explain why this correction is approved (at least 20 characters):'
+            : 'Explain why this correction is rejected (at least 20 characters):'
+        );
+
+        if (!reviewReason || reviewReason.trim().length < 20) {
+          AURUM.showToast(
+            'A review explanation of at least 20 characters is required.',
+            'error'
+          );
+          return;
+        }
+
+        if (!confirm(
+          `Are you sure you want to ${decision} this correction? This decision is permanent.`
+        )) return;
+
+        button.disabled = true;
+        button.textContent = 'Reviewing...';
+
+        try {
+          await AURUM.AdminAPI.reviewJudgingCorrection(
+            caseId,
+            decision,
+            reviewReason.trim()
+          );
+
+          AURUM.showToast(
+            `Judging correction ${decision}.`,
+            'default'
+          );
+
+          await this.loadJudgingCorrections(list);
+        } catch (error) {
+          AURUM.showToast(
+            error.message || 'Could not review this correction.',
+            'error'
+          );
+
+          button.disabled = false;
+          button.textContent =
+            decision === 'approved' ? 'Approve correction' : 'Reject';
+        }
+      });
+    });
+  },
 
   /* --------------------------------------------------
      WORK DISPUTES
