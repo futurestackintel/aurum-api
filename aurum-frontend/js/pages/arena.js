@@ -2748,6 +2748,69 @@ const remainingPlaces = participantLimit === null
           </div>
         ` : ''}
 
+		        ${config.scoring_method === 'consensus' && scoreLock?.locked &&
+          !judgeIsRecused ? `
+          <section style="padding:var(--space-3);
+            margin-bottom:var(--space-4);
+            border:1px solid var(--color-border-gold);
+            border-radius:var(--radius-md);">
+            <h4 style="font-size:var(--text-sm);font-weight:600;">
+              Consensus reconciliation
+            </h4>
+            <p style="font-size:var(--text-xs);
+              color:var(--color-text-muted);margin:6px 0 12px;">
+              Where independent scores differ, judges must submit
+              separate consensus proposals. Original scores remain locked.
+            </p>
+
+            ${submissions.filter(entry => entry.consensus?.required)
+              .map(entry => `
+                <div style="padding:12px 0;
+                  border-top:1px solid var(--color-border);">
+                  <p style="font-size:var(--text-sm);font-weight:600;">
+                    ${this.escapeHTML(entry.display_name || entry.username || 'Participant')}
+                  </p>
+                  <p style="font-size:var(--text-xs);
+                    color:var(--color-text-muted);margin:5px 0;">
+                    Round ${Number(entry.consensus.round_number || 1)}
+                    · ${Number(entry.consensus.votes_received || 0)}
+                    of ${Number(entry.consensus.eligible_judges || 0)}
+                    proposals submitted
+                    · ${this.escapeHTML(entry.consensus.round_status || 'Not started')}
+                  </p>
+
+                  ${entry.consensus.submitted_by_me ? `
+                    <p style="font-size:var(--text-xs);
+                      color:var(--color-success);">
+                      Your proposal has been recorded for this round.
+                    </p>
+                  ` : `
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                      <input class="input arena-consensus-score"
+                        type="number" min="0"
+                        max="${Number(config.score_scale || 100)}"
+                        step="0.01"
+                        data-entry-id="${this.escapeHTML(entry.entry_id)}"
+                        placeholder="Agreed score"
+                        style="flex:1;min-width:120px;" />
+
+                      <button type="button"
+                        class="btn btn-outline btn-submit-consensus"
+                        data-entry-id="${this.escapeHTML(entry.entry_id)}">
+                        Submit proposal
+                      </button>
+                    </div>
+                  `}
+                </div>
+              `).join('') || `
+                <p style="font-size:var(--text-xs);
+                  color:var(--color-text-muted);margin-top:10px;">
+                  No unresolved score differences currently require consensus.
+                </p>
+              `}
+          </section>
+        ` : ''}
+
         <div id="arena-judging-entries">
           ${submissions.length ? submissions.map((entry, index) => {
             const name = entry.display_name || entry.username || 'Participant';
@@ -2988,6 +3051,55 @@ const remainingPlaces = participantLimit === null
             button.disabled = false;
             button.textContent = 'Submit tie-break decision';
           }
+        });
+
+		      body.querySelectorAll('.btn-submit-consensus')
+        .forEach(button => {
+          button.addEventListener('click', async () => {
+            const entryId = button.dataset.entryId;
+
+            const input = body.querySelector(
+              `.arena-consensus-score[data-entry-id="${CSS.escape(entryId)}"]`
+            );
+
+            const proposedScore = Number(input?.value);
+
+            if (
+              !input?.value.trim() ||
+              !Number.isFinite(proposedScore) ||
+              proposedScore < 0 ||
+              proposedScore > Number(config.score_scale || 100)
+            ) {
+              AURUM.showToast('Enter a valid consensus score.', 'error');
+              return;
+            }
+
+            button.disabled = true;
+            button.textContent = 'Submitting...';
+
+            try {
+              const result = await AURUM.ArenaAPI.submitJudgingConsensus(
+                challengeId,
+                entryId,
+                proposedScore
+              );
+
+              AURUM.showToast(
+                result.message || 'Consensus proposal recorded.',
+                'default'
+              );
+
+              await this.loadJudgingWorkspace(challengeId, isCreator);
+            } catch (error) {
+              AURUM.showToast(
+                error.message || 'Could not submit consensus proposal.',
+                'error'
+              );
+
+              button.disabled = false;
+              button.textContent = 'Submit proposal';
+            }
+          });
         });
 
       body.querySelectorAll('.btn-submit-arena-score')
