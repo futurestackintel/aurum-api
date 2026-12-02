@@ -954,10 +954,11 @@ const format =
       </p>
 
       <div class="input-group">
-        <label class="input-label">Proposed winning entry ID</label>
-        <input class="input" id="arena-correction-winner"
-          maxlength="100" placeholder="Enter the submitted entry ID" />
-      </div>
+  <label class="input-label">Proposed winning entry</label>
+  <select class="input" id="arena-correction-winner">
+    <option value="">Select the entry you believe should have won</option>
+  </select>
+</div>
 
       <div class="input-group" style="margin-top:12px;">
         <label class="input-label">Reason for the correction</label>
@@ -981,11 +982,24 @@ const format =
 
     content.appendChild(section);
 
+    const winnerSelect = section.querySelector(
+      '#arena-correction-winner'
+    );
+
+    (ch.submitted_entries || []).forEach(entry => {
+      const option = document.createElement('option');
+      option.value = entry.entry_id;
+      option.textContent =
+        entry.display_name || entry.username || 'Participant';
+
+      winnerSelect.appendChild(option);
+    });
+		  
     section.querySelector('#btn-submit-arena-correction')
       ?.addEventListener('click', async event => {
         const button = event.currentTarget;
         const proposedWinnerEntryId =
-          section.querySelector('#arena-correction-winner').value.trim();
+          section.querySelector('#arena-correction-winner').value;
         const reason =
           section.querySelector('#arena-correction-reason').value.trim();
         const evidenceText =
