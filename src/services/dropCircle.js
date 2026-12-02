@@ -2678,6 +2678,33 @@ export async function getChallengeJudgingResults(
     });
   }
 
+    // One person must count as one judging identity, even if they
+  // are both the creator and an appointed judge.
+  const uniqueIdentities = new Map();
+
+  for (const identity of identities) {
+    identity.is_judge = identity.role === 'judge';
+
+    const existing = uniqueIdentities.get(identity.identity_key);
+
+    if (!existing) {
+      uniqueIdentities.set(identity.identity_key, identity);
+      continue;
+    }
+
+    existing.is_judge =
+      existing.is_judge || identity.is_judge;
+
+    existing.judge_role =
+      existing.judge_role || identity.judge_role;
+  }
+
+  identities.splice(
+    0,
+    identities.length,
+    ...uniqueIdentities.values()
+  );
+
   if (!identities.length) {
     return {
       error: 'No eligible judges are available to determine the results',
@@ -2769,8 +2796,10 @@ export async function getChallengeJudgingResults(
   let leadJudge = null;
 
   if (config.scoring_method === 'lead_judge_decision') {
-    leadJudge = identities.find(
-      identity => identity.judge_role === 'lead_judge'
+        leadJudge = identities.find(
+      identity =>
+        identity.is_judge &&
+        identity.judge_role === 'lead_judge'
     );
 
     if (!leadJudge) {
@@ -2895,14 +2924,14 @@ export async function getChallengeJudgingResults(
         identity => identity.role === 'creator'
       );
     } else if (config.tie_break_method === 'lead_judge_review') {
-      eligibleVoters = identities.filter(
+            eligibleVoters = identities.filter(
         identity =>
-          identity.role === 'judge' &&
+          identity.is_judge &&
           identity.judge_role === 'lead_judge'
       );
     } else if (config.tie_break_method === 'additional_panel_review') {
       eligibleVoters = identities.filter(
-        identity => identity.role === 'judge'
+        identity => identity.is_judge
       );
     }
 
@@ -3374,6 +3403,16 @@ export async function submitChallengeJudgingConsensus(
     );
   }
 
+	  // Prevent one member from being counted multiple times
+  // through duplicate appointments or creator/judge overlap.
+  const uniqueConsensusIdentities = [...new Set(identities)];
+
+  identities.splice(
+    0,
+    identities.length,
+    ...uniqueConsensusIdentities
+  );
+	
   if (!identities.includes(access.identityKey)) {
     return {
       error: 'You are not an eligible consensus judge.',
