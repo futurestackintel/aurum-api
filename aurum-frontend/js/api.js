@@ -249,6 +249,13 @@ const ArenaAPI = {
       `/api/challenges/${encodeURIComponent(id)}/judging-results/approve`
     ),
 
+	  submitJudgingCorrection: (id, data) =>
+    apiRequest(
+      'POST',
+      `/api/challenges/${encodeURIComponent(id)}/judging-corrections`,
+      data
+    ),
+
   declareJudgeConflict: (id, data) =>
     apiRequest(
       'POST',
@@ -329,6 +336,22 @@ const AdminAPI = {
   getDisputes: () =>
     apiRequest('GET', '/api/admin/disputes'),
 
+  getJudgingCorrections: (status = 'pending') =>
+    apiRequest(
+      'GET',
+      `/api/admin/judging-corrections?status=${encodeURIComponent(status)}`
+    ),
+
+  reviewJudgingCorrection: (id, decision, reviewReason) =>
+    apiRequest(
+      'POST',
+      `/api/admin/judging-corrections/${encodeURIComponent(id)}/review`,
+      {
+        decision,
+        review_reason: reviewReason,
+      }
+    ),
+	
   verifyPost: (postId) =>
     apiRequest('POST', `/api/admin/disputes/${postId}/verify`),
 
