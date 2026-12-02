@@ -105,6 +105,22 @@ window.ProfilePage = {
           </div>
         </div>
 
+		
+			<!-- Arena Recognition -->
+			<div class="card">
+			  <p class="profile-section-title">Arena Recognition</p>
+			  <p style="font-size:var(--text-sm);color:var(--color-text-muted);
+			    margin-bottom:var(--space-4);">
+			    Your verified contributions and achievements in AURUM Arena.
+			  </p>
+			  <div id="arena-recognition-list">
+			    <p style="font-size:var(--text-sm);color:var(--color-text-muted);">
+			      Loading recognition...
+			    </p>
+			  </div>
+			</div>
+
+
                 <!-- Future Ecosystem -->
         <div class="card">
           <p class="profile-section-title">Future Ecosystem</p>
@@ -238,6 +254,16 @@ window.ProfilePage = {
       } catch (err) {
         /* Keep cached badges if the separate badge request is unavailable. */
       }
+	 try {
+        const recognitionData =
+          await AURUM.ArenaAPI.getMyRecognition();
+
+        this.user.arena_recognition =
+          recognitionData.records || [];
+      } catch (err) {
+        this.user.arena_recognition =
+          this.user.arena_recognition || [];
+      }
       AURUM.ProfileCache.set(this.user);
       this.populateProfile();
       /* Sync wallet balance to stat card */
@@ -328,6 +354,7 @@ window.ProfilePage = {
 
     /* Badges */
     this.renderBadges(u.badges);
+	this.renderArenaRecognition(u.arena_recognition || []);
 
     /* Passport */
     const pAvatar  = document.getElementById('passport-avatar');
@@ -390,6 +417,72 @@ window.ProfilePage = {
     }).join('');
   },
 
+	
+  renderArenaRecognition(records) {
+    const container = document.getElementById(
+      'arena-recognition-list'
+    );
+
+    if (!container) return;
+
+    if (!Array.isArray(records) || records.length === 0) {
+      container.textContent =
+        'Your Arena achievements will appear here as you participate.';
+      return;
+    }
+
+    const icons = {
+      winner: '🏆',
+      participant: '✦',
+      organizer: '◆',
+      judge: '⚖',
+    };
+
+    container.replaceChildren();
+
+    records.slice(0, 12).forEach(record => {
+      const item = document.createElement('div');
+
+      item.style.cssText = [
+        'display:flex',
+        'align-items:flex-start',
+        'gap:12px',
+        'padding:12px 0',
+        'border-bottom:1px solid var(--color-border)',
+      ].join(';');
+
+      const icon = document.createElement('div');
+      icon.textContent =
+        icons[record.recognition_type] || '✦';
+      icon.style.cssText =
+        'font-size:22px;min-width:30px;text-align:center;';
+
+      const content = document.createElement('div');
+      content.style.cssText =
+        'display:flex;flex-direction:column;gap:4px;';
+
+      const title = document.createElement('strong');
+      title.textContent = record.title || 'Arena Recognition';
+
+      const description = document.createElement('span');
+      description.textContent =
+        record.description || record.challenge_title || '';
+      description.style.cssText =
+        'font-size:var(--text-xs);color:var(--color-text-muted);';
+
+      const date = document.createElement('span');
+      date.textContent = record.awarded_at
+        ? new Date(record.awarded_at).toLocaleDateString()
+        : '';
+      date.style.cssText =
+        'font-size:10px;color:var(--color-text-muted);';
+
+      content.append(title, description, date);
+      item.append(icon, content);
+      container.appendChild(item);
+    });
+  },
+	
   bindEvents() {
     /* Sign out */
     document.getElementById('btn-sign-out')
