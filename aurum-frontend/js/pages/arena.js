@@ -2856,7 +2856,7 @@ const remainingPlaces = participantLimit === null
 
                 ${safeProof}
 
-                                ${judgeIsRecused ? `
+                 ${judgeIsRecused ? `
                   <div style="margin-top:12px;padding:10px;
                     background:var(--color-surface-2);border-radius:8px;">
                     <p style="font-size:var(--text-xs);font-weight:600;
@@ -2933,6 +2933,37 @@ const remainingPlaces = participantLimit === null
             </p>
           `}
         </div>
+
+		        ${isCreator ? `
+          <section style="padding:var(--space-3);
+            margin-bottom:var(--space-4);
+            border:1px solid var(--color-border-gold);
+            border-radius:var(--radius-md);">
+            <h4 style="font-size:var(--text-sm);font-weight:600;">
+              Official result review
+            </h4>
+
+            <p style="font-size:var(--text-xs);
+              color:var(--color-text-muted);margin:6px 0 12px;">
+              Calculate the official result after all judging,
+              consensus and tie-break requirements are satisfied.
+            </p>
+
+            <button type="button" id="btn-refresh-judging-results"
+              class="btn btn-outline btn-full">
+              Calculate official results
+            </button>
+
+            <div id="arena-official-results"
+              style="margin-top:12px;"></div>
+
+            <button type="button" id="btn-approve-judging-results"
+              class="btn btn-primary btn-full"
+              style="margin-top:12px;" disabled>
+              Approve final result
+            </button>
+          </section>
+        ` : ''}
 
         <div style="border-top:1px solid var(--color-border);
           margin-top:var(--space-4);padding-top:var(--space-4);">
@@ -3052,6 +3083,114 @@ const remainingPlaces = participantLimit === null
             button.textContent = 'Submit tie-break decision';
           }
         });
+
+		      const refreshResultsButton = body.querySelector(
+        '#btn-refresh-judging-results'
+      );
+
+      const approveResultsButton = body.querySelector(
+        '#btn-approve-judging-results'
+      );
+
+      const resultsOutput = body.querySelector(
+        '#arena-official-results'
+      );
+
+      let officialResultsReady = false;
+
+      refreshResultsButton?.addEventListener('click', async () => {
+        refreshResultsButton.disabled = true;
+        refreshResultsButton.textContent = 'Calculating...';
+        approveResultsButton.disabled = true;
+        officialResultsReady = false;
+
+        try {
+          const results = await AURUM.ArenaAPI.getJudgingResults(challengeId);
+
+          resultsOutput.replaceChildren();
+
+          const message = document.createElement('p');
+          message.style.cssText =
+            'font-size:var(--text-sm);margin-bottom:10px;';
+
+          message.textContent = results.ready
+            ? 'All judging requirements are satisfied. The result is ready for your approval.'
+            : results.message ||
+              'The result is not ready. Resolve outstanding judging requirements.';
+
+          resultsOutput.appendChild(message);
+
+          if (Array.isArray(results.entries)) {
+            results.entries.forEach((entry, index) => {
+              const row = document.createElement('p');
+              row.style.cssText =
+                'font-size:var(--text-xs);padding:7px 0;' +
+                'border-top:1px solid var(--color-border);';
+
+              row.textContent =
+                `${index + 1}. Entry ${entry.entry_id} · ` +
+                (entry.final_score !== undefined
+                  ? `Final score: ${Number(entry.final_score).toFixed(2)}`
+                  : entry.consensus_required
+                    ? 'Consensus required'
+                    : 'Pending');
+
+              resultsOutput.appendChild(row);
+            });
+          }
+
+          if (results.winner) {
+            const winner = document.createElement('p');
+            winner.style.cssText =
+              'font-size:var(--text-sm);font-weight:600;margin-top:10px;';
+
+            winner.textContent =
+              `Proposed winner: ${results.winner.entry_id}`;
+
+            resultsOutput.appendChild(winner);
+          }
+
+          officialResultsReady = Boolean(results.ready);
+          approveResultsButton.disabled = !officialResultsReady;
+        } catch (error) {
+          resultsOutput.textContent =
+            error.message || 'Could not calculate official results.';
+        } finally {
+          refreshResultsButton.disabled = false;
+          refreshResultsButton.textContent = 'Refresh official results';
+        }
+      });
+
+      approveResultsButton?.addEventListener('click', async () => {
+        if (!officialResultsReady) return;
+
+        if (!confirm(
+          'Approve these official judging results? This approval is permanent.'
+        )) return;
+
+        approveResultsButton.disabled = true;
+        approveResultsButton.textContent = 'Approving...';
+
+        try {
+          await AURUM.ArenaAPI.approveJudgingResults(challengeId);
+
+          AURUM.showToast(
+            'Official judging results approved.',
+            'default'
+          );
+
+          resultsOutput.textContent =
+            'The official judging result has been approved and permanently recorded.';
+        } catch (error) {
+          AURUM.showToast(
+            error.message || 'Could not approve judging results.',
+            'error'
+          );
+
+          approveResultsButton.disabled = false;
+          approveResultsButton.textContent = 'Approve final result';
+        }
+      });
 
 		      body.querySelectorAll('.btn-submit-consensus')
         .forEach(button => {
