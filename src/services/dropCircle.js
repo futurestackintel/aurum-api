@@ -2433,6 +2433,58 @@ export async function getChallengeJudgingWorkspace(
     WHERE challenge_id = ?
       AND judge_identity_key = ?
   `).bind(challengeId, access.identityKey).first();
+
+	  const consensusState = {};
+
+  if (judgingConfig?.scoring_method === 'consensus') {
+    const { results: allLockedScores } = await db.prepare(`
+      SELECT entry_id, judge_identity_key, score_total
+      FROM challenge_judge_scores
+      WHERE challenge_id = ?
+        AND status = 'locked'
+    `).bind(challengeId).all();
+
+    const { results: rounds } = await db.prepare(`
+      SELECT id, entry_id, round_number, status
+      FROM challenge_judging_consensus_rounds
+      WHERE challenge_id = ?
+      ORDER BY entry_id, round_number DESC
+    `).bind(challengeId).all();
+
+    const { results: votes } = await db.prepare(`
+      SELECT round_id, judge_identity_key
+      FROM challenge_judging_consensus_votes
+      WHERE challenge_id = ?
+    `).bind(challengeId).all();
+
+    for (const submission of submissions) {
+      const scores = allLockedScores.filter(
+        item => item.entry_id === submission.entry_id
+      );
+
+      const values = scores.map(item => Number(item.score_total));
+
+      const latestRound = rounds.find(
+        item => item.entry_id === submission.entry_id
+      );
+
+      const roundVotes = latestRound
+        ? votes.filter(item => item.round_id === latestRound.id)
+        : [];
+
+      consensusState[submission.entry_id] = {
+        required: values.length > 1 &&
+          Math.max(...values) - Math.min(...values) > 0.01,
+        round_number: latestRound?.round_number || 0,
+        round_status: latestRound?.status || null,
+        votes_received: roundVotes.length,
+        eligible_judges: scores.length,
+        submitted_by_me: roundVotes.some(
+          item => item.judge_identity_key === access.identityKey
+        ),
+      };
+    }
+  }
 	
     return {
     challenge_id: challengeId,
@@ -2455,9 +2507,10 @@ export async function getChallengeJudgingWorkspace(
         }
       : null,
     submissions: submissions.map(entry => ({
-      ...entry,
-      my_score: scoreMap[entry.entry_id] || null,
-    })),
+  ...entry,
+  my_score: scoreMap[entry.entry_id] || null,
+  consensus: consensusState[entry.entry_id] || null,
+})),
     progress: {
       total_submissions: submissions.length,
       submitted_scores: progress?.submitted_scores || 0,
