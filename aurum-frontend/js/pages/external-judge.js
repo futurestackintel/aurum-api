@@ -515,7 +515,92 @@ if (!Array.isArray(proofUrls)) proofUrls = [];
 
         card.appendChild(form);
       }
+      const consensus = entry.consensus;
 
+      if (
+        consensus?.required &&
+        data.score_lock?.locked &&
+        !recused
+      ) {
+        const panel = document.createElement('div');
+        panel.className = 'judge-status';
+        panel.style.marginTop = '12px';
+
+        const heading = document.createElement('strong');
+        heading.textContent = 'Consensus reconciliation';
+
+        const progress = document.createElement('p');
+        progress.textContent =
+          `Round ${consensus.round_number || 1} · ` +
+          `${consensus.votes_received} of ${consensus.eligible_judges} proposals`;
+
+        panel.append(heading, progress);
+
+        if (consensus.submitted_by_me) {
+          const submitted = document.createElement('p');
+          submitted.textContent =
+            'Your proposal has been recorded for this round.';
+          panel.appendChild(submitted);
+        } else {
+          const input = document.createElement('input');
+          input.type = 'number';
+          input.min = '0';
+          input.max = String(data.config.score_scale || 100);
+          input.step = '0.01';
+          input.placeholder = 'Agreed score';
+          input.style.cssText =
+            'width:100%;padding:11px;margin-top:10px;' +
+            'background:var(--color-bg);color:var(--color-text);' +
+            'border:1px solid var(--color-border);border-radius:8px;';
+
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'judge-btn';
+          button.textContent = 'Submit consensus proposal';
+
+          button.addEventListener('click', async () => {
+            const value = Number(input.value);
+
+            if (
+              !input.value.trim() ||
+              !Number.isFinite(value) ||
+              value < 0 ||
+              value > Number(data.config.score_scale || 100)
+            ) {
+              alert('Enter a valid consensus score.');
+              return;
+            }
+
+            button.disabled = true;
+
+            try {
+              const result = await request(
+                `/api/challenges/${encodeURIComponent(challengeId)}/judging-results/consensus`,
+                {
+                  entry_id: entry.entry_id,
+                  proposed_score: value,
+                },
+                sessionToken
+              );
+
+              workspaceStatus(
+                result.message || 'Consensus proposal recorded.',
+                'success'
+              );
+
+              await loadWorkspace();
+            } catch (error) {
+              workspaceStatus(error.message, 'error');
+              button.disabled = false;
+            }
+          });
+
+          panel.append(input, button);
+        }
+
+        card.appendChild(panel);
+      }
+		
       list.appendChild(card);
     });
   }
