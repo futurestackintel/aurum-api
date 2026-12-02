@@ -227,6 +227,28 @@ const ArenaAPI = {
       { entry_id: entryId }
     ),
 
+	  submitJudgingConsensus: (id, entryId, proposedScore) =>
+    apiRequest(
+      'POST',
+      `/api/challenges/${encodeURIComponent(id)}/judging-results/consensus`,
+      {
+        entry_id: entryId,
+        proposed_score: Number(proposedScore),
+      }
+    ),
+
+  getJudgingResults: (id) =>
+    apiRequest(
+      'GET',
+      `/api/challenges/${encodeURIComponent(id)}/judging-results`
+    ),
+
+  approveJudgingResults: (id) =>
+    apiRequest(
+      'POST',
+      `/api/challenges/${encodeURIComponent(id)}/judging-results/approve`
+    ),
+
   declareJudgeConflict: (id, data) =>
     apiRequest(
       'POST',
