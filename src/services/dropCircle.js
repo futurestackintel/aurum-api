@@ -5433,10 +5433,23 @@ export async function getChallenges(
           exponent
         );
 
+	      const { results: submittedEntries = [] } = await db.prepare(`
+      SELECT
+        ce.id AS entry_id,
+        u.username,
+        u.display_name
+      FROM challenge_entries ce
+      JOIN users u ON u.id = ce.user_id
+      WHERE ce.challenge_id = ?
+        AND ce.status = 'submitted'
+      ORDER BY ce.submitted_at ASC, ce.id ASC
+    `).bind(challengeId).all();
+
     return {
       ...challenge,
       entry_fee: entryFee,
       pool_amount: poolAmount,
+	  submitted_entries: submittedEntries,
     };
   });
 }
