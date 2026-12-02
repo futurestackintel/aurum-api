@@ -333,6 +333,20 @@
         <div id="workspace-status" class="judge-status"></div>
         <div class="judge-progress" id="judge-progress"></div>
 		<div id="score-lock-status" class="judge-status judge-hidden"></div>
+	    <div id="tie-break-panel" class="judge-hidden">
+  <h3>Tie-break decision</h3>
+  <p class="judge-muted">
+    If the official results identify a tie, select one of the tied
+    submissions according to the configured tie-break procedure.
+  </p>
+  <select id="tie-break-entry">
+    <option value="">Select submission</option>
+  </select>
+  <button id="submit-tie-break" class="judge-btn" type="button">
+    Submit tie-break decision
+  </button>
+  <div id="tie-break-status" class="judge-status"></div>
+</div>
 
 		<button id="lock-scores" class="judge-btn judge-hidden" type="button">
   		Lock my evaluations
