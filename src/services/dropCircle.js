@@ -2903,20 +2903,9 @@ export async function submitChallengeJudgingTieBreakVote(
 
   if (access.error) return access;
 
-  const results = await getChallengeJudgingResults(
-    challengeId,
-    access.userId
-      ? await db.prepare(`
-          SELECT clerk_id FROM users WHERE id = ?
-        `).bind(access.userId).first().then(row => row?.clerk_id)
-      : credential,
-    db
-  );
-
-  // External judges cannot use the creator-only results endpoint.
-  // Their vote is validated against the current tied entries below.
-  let tiedEntries = results?.tied_entries || [];
-
+    // Recalculate the tie from immutable locked scores directly.
+  // This supports both AURUM members and external judge sessions.
+  let tiedEntries = [];
   if (!tiedEntries.length && results?.status !== 'tie_break_required') {
     const { results: entries } = await db.prepare(`
       SELECT
