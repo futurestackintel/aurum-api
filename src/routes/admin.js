@@ -77,6 +77,10 @@ import {
 }                                          from '../services/analytics.js';
 import { resolveCrewSpendFlag }           from '../services/crew.js';
 import { recordSecurityEvent } from '../services/securityAudit.js';
+import {
+  getJudgingCorrectionQueue,
+  reviewJudgingCorrection,
+} from '../services/dropCircle.js';
 
 async function auditAdminAction(request, env, admin, action, resourceType, resourceId) {
   await recordSecurityEvent(env, {
@@ -140,6 +144,58 @@ export async function handleAdminRoutes(path, method, request, env) {
 
   const admin = await requireAdmin(request, env);
   if (admin.error) return json({ error: admin.error }, 403);
+	  // ── Stage 5.3: Judging correction administration ─────────
+  if (path === '/api/admin/judging-corrections' && method === 'GET') {
+    const status = new URL(request.url).searchParams.get('status') || 'pending';
+
+    try {
+      const result = await getJudgingCorrectionQueue(env.DB, status);
+
+      if (result.error) {
+        return json({ error: result.error }, result.status || 400);
+      }
+
+      return json(result);
+    } catch (err) {
+      console.error('Judging correction queue error:', err);
+      return json({ error: 'Unable to load judging correction requests' }, 500);
+    }
+  }
+
+  const judgingCorrectionReviewMatch = path.match(
+    /^\/api\/admin\/judging-corrections\/([^/]+)\/review$/
+  );
+
+  if (judgingCorrectionReviewMatch && method === 'POST') {
+    try {
+      const body = await request.json();
+
+      const result = await reviewJudgingCorrection(
+        judgingCorrectionReviewMatch[1],
+        admin.id,
+        body,
+        env.DB
+      );
+
+      if (result.error) {
+        return json({ error: result.error }, result.status || 400);
+      }
+
+      await auditAdminAction(
+        request,
+        env,
+        admin,
+        'judging_correction_reviewed',
+        'judging_correction',
+        judgingCorrectionReviewMatch[1]
+      );
+
+      return json(result);
+    } catch (err) {
+      console.error('Judging correction review error:', err);
+      return json({ error: 'Unable to review judging correction request' }, 500);
+    }
+  }
     // ── GET /api/admin/event-deliveries/dead-letter ──────────
   // Platform-admin-only, read-only inspection of failed event deliveries.
   if (path === '/api/admin/event-deliveries/dead-letter' && method === 'GET') {
