@@ -2434,7 +2434,8 @@ export async function getChallengeJudgingWorkspace(
       AND judge_identity_key = ?
   `).bind(challengeId, access.identityKey).first();
 
-	  const consensusState = {};
+	  
+  const consensusState = {};
 
   if (judgingConfig?.scoring_method === 'consensus') {
     const { results: allLockedScores } = await db.prepare(`
@@ -2462,7 +2463,9 @@ export async function getChallengeJudgingWorkspace(
         item => item.entry_id === submission.entry_id
       );
 
-      const values = scores.map(item => Number(item.score_total));
+      const values = scores.map(
+        item => Number(item.score_total)
+      );
 
       const latestRound = rounds.find(
         item => item.entry_id === submission.entry_id
@@ -2472,16 +2475,33 @@ export async function getChallengeJudgingWorkspace(
         ? votes.filter(item => item.round_id === latestRound.id)
         : [];
 
+      const disagreement =
+        values.length > 1 &&
+        Math.max(...values) - Math.min(...values) > 0.01;
+
+      const agreed = latestRound?.status === 'agreed';
+      const rejected = latestRound?.status === 'rejected';
+
       consensusState[submission.entry_id] = {
-        required: values.length > 1 &&
-          Math.max(...values) - Math.min(...values) > 0.01,
-        round_number: latestRound?.round_number || 0,
-        round_status: latestRound?.status || null,
-        votes_received: roundVotes.length,
+        required: disagreement && !agreed,
+
+        round_number: rejected
+          ? Number(latestRound.round_number) + 1
+          : Number(latestRound?.round_number || 1),
+
+        round_status: rejected
+          ? 'ready'
+          : latestRound?.status || 'not_started',
+
+        votes_received: rejected ? 0 : roundVotes.length,
+
         eligible_judges: scores.length,
-        submitted_by_me: roundVotes.some(
-          item => item.judge_identity_key === access.identityKey
-        ),
+
+        submitted_by_me:
+          latestRound?.status === 'active' &&
+          roundVotes.some(
+            item => item.judge_identity_key === access.identityKey
+          ),
       };
     }
   }
