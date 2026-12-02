@@ -4957,6 +4957,7 @@ export async function scoreEntry(challengeId, entryUserId, score, db) {
 // anywhere in this function anyway (pool math comes from the
 // challenges table, not per-entry amounts). Dead reference removed.
 
+
 export async function resolveChallenge(challengeId, moderatorId, db) {
   const challenge = await db.prepare(`
     SELECT *
@@ -4965,18 +4966,26 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
   `).bind(challengeId).first();
 
   if (!challenge) return { error: 'Challenge not found' };
+
   if (challenge.status === 'cancelled') {
     return { error: 'Challenge was cancelled' };
   }
 
-  
+  if (challenge.status === 'completed') {
+    return {
+      error: 'This challenge has already been resolved.',
+      status: 409,
+    };
+  }
+
   const judgingConfig = await db.prepare(`
     SELECT challenge_id
     FROM challenge_judging_config
     WHERE challenge_id = ?
   `).bind(challengeId).first();
 
-  const { results: entries } = await db.prepare(`
+  // Only submitted, eligible work can receive Arena recognition.
+  const { results: entries = [] } = await db.prepare(`
     SELECT
       ce.id AS entry_id,
       ce.user_id,
@@ -4988,7 +4997,7 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
     FROM challenge_entries ce
     JOIN users u ON u.id = ce.user_id
     WHERE ce.challenge_id = ?
-      AND ce.status != 'disqualified'
+      AND ce.status IN ('submitted', 'verified', 'won')
     ORDER BY
       ce.score DESC,
       ce.submitted_at ASC,
@@ -4997,7 +5006,7 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
   `).bind(challengeId).all();
 
   if (!entries.length) {
-    return { error: 'No eligible entries to resolve' };
+    return { error: 'No eligible submitted entries to resolve' };
   }
 
   let winner;
@@ -5006,10 +5015,7 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
     const approval = await db.prepare(`
       SELECT
         winner_entry_id,
-        winner_user_id,
-        scoring_method,
-        approved_by_creator_id,
-        approved_at
+        winner_user_id
       FROM challenge_judging_result_approvals
       WHERE challenge_id = ?
     `).bind(challengeId).first();
@@ -5020,7 +5026,7 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
       };
     }
 
-        const amendment = await db.prepare(`
+    const amendment = await db.prepare(`
       SELECT
         amended_winner_entry_id,
         amended_winner_user_id
@@ -5028,26 +5034,34 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
       WHERE challenge_id = ?
     `).bind(challengeId).first();
 
-    const effectiveWinnerEntryId =
+    const winnerEntryId =
       amendment?.amended_winner_entry_id || approval.winner_entry_id;
 
-    const effectiveWinnerUserId =
+    const winnerUserId =
       amendment?.amended_winner_user_id || approval.winner_user_id;
 
-    winner = entries.find(
-      entry =>
-        entry.entry_id === effectiveWinnerEntryId &&
-        entry.user_id === effectiveWinnerUserId
+    winner = entries.find(entry =>
+      entry.entry_id === winnerEntryId &&
+      entry.user_id === winnerUserId
     );
 
-  const now = nowISO();
+    if (!winner) {
+      return {
+        error: 'The approved winner is no longer an eligible submitted entry. Resolution requires review.',
+      };
+    }
+  } else {
+    // Legacy challenges without the new judging configuration.
+    winner = entries[0];
+  }
 
+  const now = nowISO();
   const poolMinor = challenge.pool_funded_minor ?? 0;
   const entryFeeMinor = challenge.entry_fee_minor ?? 0;
 
   let settlement = null;
 
-  // PAID CHALLENGE
+  // Financial settlement remains exclusively in Stage 2 infrastructure.
   if (poolMinor > 0 || entryFeeMinor > 0) {
     try {
       const financial = new ChallengeFinancialService(db);
@@ -5066,7 +5080,6 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
       };
     }
   } else {
-    // FREE CHALLENGE: ensure no money was collected.
     const funding = await db.prepare(`
       SELECT
         COUNT(*) AS operation_count,
@@ -5087,8 +5100,8 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
     }
   }
 
-  // Finalize Challenge only after financial settlement succeeds.
-  const finalized = await db.prepare(`
+  // Complete the challenge only after financial settlement succeeds.
+  await db.prepare(`
     UPDATE challenges
     SET
       status = 'completed',
@@ -5098,19 +5111,12 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
       updated_at = ?
     WHERE id = ?
       AND status != 'cancelled'
-      AND (
-        status != 'completed'
-        OR (
-          winner_id = ?
-          AND financial_status = 'settled'
-        )
-      )
+      AND status != 'completed'
   `).bind(
     winner.user_id,
     now,
     now,
-    challengeId,
-    winner.user_id
+    challengeId
   ).run();
 
   const confirmed = await db.prepare(`
@@ -5130,7 +5136,87 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
     };
   }
 
-	  // Notify winner only after challenge and financial finalization.
+  // Create immutable recognition records.
+  // UNIQUE(challenge_id, user_id, recognition_type) prevents duplicates.
+  const recordRecognition = async (
+    userId,
+    recognitionType,
+    title,
+    description
+  ) => {
+    await db.prepare(`
+      INSERT OR IGNORE INTO arena_recognition_records (
+        id,
+        challenge_id,
+        user_id,
+        recognition_type,
+        title,
+        description,
+        awarded_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).bind(
+      crypto.randomUUID(),
+      challengeId,
+      userId,
+      recognitionType,
+      title,
+      description,
+      now
+    ).run();
+  };
+
+  // Winner recognition.
+  await recordRecognition(
+    winner.user_id,
+    'winner',
+    'Arena Champion',
+    `Official winner of ${challenge.title}`
+  );
+
+  // Every eligible submitted participant receives recognition,
+  // including the winner.
+  for (const entry of entries) {
+    await recordRecognition(
+      entry.user_id,
+      'participant',
+      'Arena Participant',
+      `Submitted eligible work in ${challenge.title}`
+    );
+  }
+
+  // Creator recognition.
+  await recordRecognition(
+    challenge.creator_id,
+    'organizer',
+    'Arena Organizer',
+    `Organized ${challenge.title}`
+  );
+
+  // Recognize AURUM judges who actually locked scores.
+  const { results: judges = [] } = await db.prepare(`
+    SELECT DISTINCT judge_user_id
+    FROM challenge_judge_scores
+    WHERE challenge_id = ?
+      AND status = 'locked'
+      AND judge_user_id != ?
+  `).bind(
+    challengeId,
+    challenge.creator_id
+  ).all();
+
+  for (const judge of judges) {
+    if (!judge.judge_user_id) continue;
+
+    await recordRecognition(
+      judge.judge_user_id,
+      'judge',
+      'Verified Arena Judge',
+      `Completed locked judging scores for ${challenge.title}`
+    );
+  }
+
+  // Notify winner after finalization.
   try {
     await publishNotification(db, {
       recipientUserId: winner.user_id,
@@ -5147,9 +5233,8 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
   } catch (error) {
     console.error('[challenge-won-notification]', error);
   }
-	
-  // Score rewards are separate from financial settlement.
-  // Deterministic event IDs prevent duplicate rewards on retries.
+
+  // Winner reputation reward.
   try {
     await addScoreEvent(
       winner.user_id,
@@ -5158,7 +5243,7 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
       {
         event_id: `challenge:${challengeId}:winner:${winner.user_id}`,
         challenge_id: challengeId,
-        note: `Won Drop Circle: ${challenge.title}`,
+        note: `Won Arena challenge: ${challenge.title}`,
       },
       db
     );
@@ -5166,7 +5251,12 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
     console.error('Challenge winner score reward failed:', error);
   }
 
-  for (const entry of entries.slice(1)) {
+  // Participant reputation reward.
+  // Do not rely on entries.slice(1): the official winner may not
+  // be first in the legacy score ordering.
+  for (const entry of entries) {
+    if (entry.user_id === winner.user_id) continue;
+
     try {
       await addScoreEvent(
         entry.user_id,
@@ -5175,7 +5265,7 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
         {
           event_id: `challenge:${challengeId}:participant:${entry.user_id}`,
           challenge_id: challengeId,
-          note: `Participated in Drop Circle: ${challenge.title}`,
+          note: `Participated in Arena challenge: ${challenge.title}`,
         },
         db
       );
@@ -5196,6 +5286,7 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
     pool_amount_minor: poolMinor,
     currency_code: challenge.currency_code,
     total_entries: entries.length,
+    recognition_records_created: true,
     settlement,
   };
 }
@@ -6256,4 +6347,25 @@ export async function reviewJudgingCorrection(
     decision,
     reviewed_at: now,
   };
+}
+
+
+export async function getMyArenaRecognition(userId, db) {
+  const { results = [] } = await db.prepare(`
+    SELECT
+      r.id,
+      r.challenge_id,
+      r.recognition_type,
+      r.title,
+      r.description,
+      r.awarded_at,
+      c.title AS challenge_title
+    FROM arena_recognition_records r
+    JOIN challenges c ON c.id = r.challenge_id
+    WHERE r.user_id = ?
+    ORDER BY r.awarded_at DESC, r.id DESC
+    LIMIT 100
+  `).bind(userId).all();
+
+  return { records: results };
 }
