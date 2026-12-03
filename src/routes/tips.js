@@ -1,4 +1,3 @@
-
 import { requireAuth } from "../middleware/auth.js";
 import { FinancialService } from "../services/financialService.js";
 import { addScoreEvent } from "../services/aurumScore.js";
@@ -238,10 +237,10 @@ export async function handleTipsRoutes(pathname, request, env) {
 
     const post = await env.DB
       .prepare(`
-        SELECT id, user_id
-        FROM posts
-        WHERE id = ?
-          AND deleted_at IS NULL
+        SELECT id, user_id, tip_currency_code
+			FROM posts
+			WHERE id = ?
+			  AND deleted_at IS NULL
       `)
       .bind(post_id)
       .first();
@@ -255,6 +254,12 @@ export async function handleTipsRoutes(pathname, request, env) {
         error: "Post does not belong to receiver",
       }, 400);
     }
+	  if (post.tip_currency_code !== normalizedCurrency) {
+  return json({
+    error: `This post accepts tips in ${post.tip_currency_code} only. Please use that currency.`,
+    required_currency: post.tip_currency_code,
+  }, 400);
+}
 
     const requestFingerprint = await fingerprint({
       sender_id: sender.id,
