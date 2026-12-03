@@ -174,7 +174,7 @@ amount,
 userId,
 callbackUrl,
 }) {
-const reference = "wallet_${userId}_${Date.now()}";
+const reference = `wallet_${userId}_${Date.now()}`;
 
 const result = await this.getProvider().initializePayment({
   email,
