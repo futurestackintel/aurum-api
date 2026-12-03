@@ -183,25 +183,37 @@ export class FlutterwaveAdapter {
     };
   }
 
-  async verifyTransfer(reference) {
-    reference = requireText(reference, 'Transfer reference');
+    async verifyTransfer(transferId) {
+    transferId = requireText(transferId, 'Flutterwave transfer ID');
+
+    if (!/^\d+$/.test(transferId)) {
+      throw new Error('Flutterwave transfer ID must be numeric');
+    }
 
     const data = await this.request(
       'GET',
-      `/transfers/${encodeURIComponent(reference)}`
+      `/transfers/${encodeURIComponent(transferId)}`
     );
+
+    const providerStatus = String(data.status || '').toLowerCase();
+
+    const statusMap = {
+      successful: 'success',
+      success: 'success',
+      failed: 'failed',
+      reversed: 'reversed',
+      new: 'pending',
+      pending: 'pending',
+      processing: 'pending',
+    };
 
     return {
       provider: this.providerName,
       reference: data.reference,
       transferCode: String(data.id),
-      amountMinor: toMinorUnits(
-        String(data.amount),
-        2
-      ),
+      amountMinor: toMinorUnits(String(data.amount), 2),
       currencyCode: validateCurrencyCode(data.currency),
-      status: String(data.status || '').toLowerCase(),
+      status: statusMap[providerStatus] || providerStatus,
       completedAt: data.complete_message || null,
     };
   }
-}
