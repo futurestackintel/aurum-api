@@ -973,7 +973,7 @@ stake_amount_usd,
 export async function getPublicLedgerPost(postId, db, viewerId = null, viewerLeague = null) {
   const row = await db.prepare(`
     WITH post_row AS (
-      SELECT p.id, p.user_id, p.title, p.post_type, p.achievement_category, p.content, p.media_urls,
+      SELECT p.id, p.user_id, p.title, p.post_type, p.tip_currency_code, p.achievement_category, p.content, p.media_urls,
         p.tips_received_cents, p.created_at, p.comment_count,
          ps.status AS stake_status, ps.amount_minor AS stake_amount_minor,
 ps.currency_code AS stake_currency_code,
@@ -998,7 +998,7 @@ END AS stake_amount_usd,
         AND (COALESCE(u.profile_visibility, 'members') != 'private' OR u.id = ?)
     )
     SELECT id, CASE WHEN identity_hidden = 1 THEN NULL ELSE user_id END AS user_id,
-      title, post_type, achievement_category, content, media_urls,
+      title, post_type, tip_currency_code, achievement_category, content, media_urls,
       tips_received_cents, created_at, stake_status, stake_amount_minor,
 stake_currency_code,
 stake_currency_exponent,
