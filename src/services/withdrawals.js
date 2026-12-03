@@ -75,11 +75,7 @@ export class WithdrawalService {
 
 const provider = this.payments.getProviderForCurrency(currencyCode);
 
-this.payments.assertCurrencySupported(
-  currencyCode,
-  'withdrawal',
-  provider
-);
+
 	 this.payments.assertCurrencySupported(
       currencyCode,
       'withdrawal',
@@ -113,20 +109,29 @@ this.payments.assertCurrencySupported(
     );
 
     const bankCode = requireText(
-      bankDetails.bank_code,
-      'Bank code'
-    );
+  bankDetails.bank_code || bankDetails.routing_number,
+  'Bank code or routing number'
+);
 
     const scope = 'wallet-withdrawal';
 
-    const fingerprint = await createFingerprint({
+        const fingerprint = await createFingerprint({
       userId,
       amountMinor,
       currencyCode,
       provider,
+      countryCode: bankDetails.country_code,
       accountNumber,
       bankCode,
       accountName,
+      bankName: bankDetails.bank_name,
+      recipientDetails: {
+        first_name: bankDetails.first_name || '',
+        last_name: bankDetails.last_name || '',
+        email: bankDetails.email || '',
+        mobile_number: bankDetails.mobile_number || '',
+        recipient_address: bankDetails.recipient_address || '',
+      },
     });
 
     // ----------------------------------------------------------
@@ -335,13 +340,14 @@ this.payments.assertCurrencySupported(
       // CREATE PROVIDER RECIPIENT
       // --------------------------------------------------------
 
-      const recipient = await this.payments.createTransferRecipient({
-		  provider,
-		  name: accountName,
-		  account_number: accountNumber,
-		  bank_code: bankCode,
-		  currency: currencyCode,
-		});
+            const recipient = await this.payments.createTransferRecipient({
+        provider,
+        name: accountName,
+        account_number: accountNumber,
+        bank_code: bankCode,
+        bank_name: bankDetails.bank_name,
+        currency: currencyCode,
+      });
 
       const recipientCode = recipient?.recipient_code;
 
@@ -423,6 +429,7 @@ this.payments.assertCurrencySupported(
           amountMinor: providerAmountMinor,
           currencyCode,
           recipientCode,
+          recipientDetails: bankDetails,
           reference,
           reason: `AURUM wallet withdrawal ${operationId}`,
         });
