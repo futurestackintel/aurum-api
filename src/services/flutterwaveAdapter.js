@@ -1,0 +1,207 @@
+import {
+  assertSafeMinorUnits,
+  validateCurrencyCode,
+  fromMinorUnits,
+  toMinorUnits,
+} from './money.js';
+
+function requireText(value, name) {
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new Error(`${name} is required`);
+  }
+
+  return value.trim();
+}
+
+export class FlutterwaveAdapter {
+  constructor(secretKey) {
+    this.secretKey = requireText(
+      secretKey,
+      'Flutterwave secret key'
+    );
+
+    this.providerName = 'flutterwave';
+    this.baseUrl = 'https://api.flutterwave.com/v3';
+  }
+
+  async request(method, path, body = null) {
+    const response = await fetch(`${this.baseUrl}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${this.secretKey}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+
+    const raw = await response.text();
+
+    let result;
+
+    try {
+      result = raw ? JSON.parse(raw) : null;
+    } catch {
+      throw new Error(
+        `Flutterwave returned invalid JSON (HTTP ${response.status})`
+      );
+    }
+
+    if (
+      !response.ok ||
+      result?.status !== 'success'
+    ) {
+      throw new Error(
+        result?.message ||
+        `Flutterwave request failed (HTTP ${response.status})`
+      );
+    }
+
+    return result.data;
+  }
+
+  async initializePayment({
+    email,
+    amountMinor,
+    currencyCode,
+    reference,
+    callbackUrl,
+    metadata = {},
+  }) {
+    email = requireText(email, 'Customer email');
+    reference = requireText(reference, 'Payment reference');
+    currencyCode = validateCurrencyCode(currencyCode);
+    assertSafeMinorUnits(amountMinor);
+
+    const data = await this.request('POST', '/payments', {
+      tx_ref: reference,
+      amount: fromMinorUnits(amountMinor, 2),
+      currency: currencyCode,
+      redirect_url: callbackUrl,
+      customer: { email },
+      meta: metadata,
+      customizations: {
+        title: 'AURUM Wallet',
+        description: 'Wallet funding',
+      },
+    });
+
+    if (!data?.link) {
+      throw new Error(
+        'Flutterwave did not return a checkout URL'
+      );
+    }
+
+    return {
+      provider: this.providerName,
+      reference,
+      authorizationUrl: data.link,
+      amountMinor,
+      currencyCode,
+      status: 'pending',
+    };
+  }
+
+  async verifyPayment(reference) {
+    reference = requireText(reference, 'Payment reference');
+
+    const data = await this.request(
+      'GET',
+      `/transactions/verify_by_reference?tx_ref=${encodeURIComponent(reference)}`
+    );
+
+    const currencyCode = validateCurrencyCode(data.currency);
+
+    return {
+      provider: this.providerName,
+      reference: data.tx_ref,
+      providerReference: data.id
+        ? String(data.id)
+        : null,
+      amountMinor: toMinorUnits(
+        String(data.amount),
+        2
+      ),
+      currencyCode,
+      status: data.status === 'successful'
+        ? 'success'
+        : data.status,
+      paidAt: data.created_at || null,
+      metadata: data.meta || {},
+    };
+  }
+
+  async createTransferRecipient({
+    name,
+    account_number,
+    bank_code,
+    currency,
+  }) {
+    const data = await this.request('POST', '/beneficiaries', {
+      beneficiary_name: requireText(name, 'Beneficiary name'),
+      account_number: requireText(
+        account_number,
+        'Account number'
+      ),
+      account_bank: requireText(bank_code, 'Bank code'),
+      currency: validateCurrencyCode(currency),
+    });
+
+    return {
+      recipient_code: String(data.id),
+      recipient_id: data.id,
+    };
+  }
+
+  async createTransfer({
+    amountMinor,
+    currencyCode,
+    recipientCode,
+    reference,
+    reason,
+  }) {
+    assertSafeMinorUnits(amountMinor);
+
+    const data = await this.request('POST', '/transfers', {
+      beneficiary: Number(recipientCode),
+      amount: fromMinorUnits(amountMinor, 2),
+      currency: validateCurrencyCode(currencyCode),
+      reference: requireText(reference, 'Transfer reference'),
+      narration: requireText(reason, 'Transfer narration'),
+    });
+
+    return {
+      provider: this.providerName,
+      reference: data.reference || reference,
+      transferCode: String(data.id),
+      amountMinor: toMinorUnits(
+        String(data.amount),
+        2
+      ),
+      currencyCode: validateCurrencyCode(data.currency),
+      status: data.status || 'NEW',
+    };
+  }
+
+  async verifyTransfer(reference) {
+    reference = requireText(reference, 'Transfer reference');
+
+    const data = await this.request(
+      'GET',
+      `/transfers/${encodeURIComponent(reference)}`
+    );
+
+    return {
+      provider: this.providerName,
+      reference: data.reference,
+      transferCode: String(data.id),
+      amountMinor: toMinorUnits(
+        String(data.amount),
+        2
+      ),
+      currencyCode: validateCurrencyCode(data.currency),
+      status: String(data.status || '').toLowerCase(),
+      completedAt: data.complete_message || null,
+    };
+  }
+}
