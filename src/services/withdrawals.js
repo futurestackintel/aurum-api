@@ -55,6 +55,19 @@ export class WithdrawalService {
     );
 
     currencyCode = validateCurrencyCode(currencyCode);
+	      const enabledCurrency = await this.db
+      .prepare(`
+        SELECT currency_code
+        FROM financial_currencies
+        WHERE currency_code = ?
+          AND is_enabled = 1
+      `)
+      .bind(currencyCode)
+      .first();
+
+    if (!enabledCurrency) {
+      throw new Error('This wallet currency is not currently enabled');
+    }
     assertSafeMinorUnits(amountMinor);
 
     if (amountMinor === 0) {
