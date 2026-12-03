@@ -2079,12 +2079,6 @@ document.getElementById('btn-wallet-withdraw').addEventListener('click', async (
   document.getElementById('withdraw-error').style.display = 'none';
   document.getElementById('withdraw-modal').style.display = 'flex';
 
-  await App.loadWalletBankDetails(selectedCurrency);
-});
-
-  document.getElementById('withdraw-error').style.display = 'none';
-  document.getElementById('withdraw-modal').style.display = 'flex';
-
   await App.loadWalletBankDetails();
 });
 
@@ -2427,29 +2421,7 @@ document.getElementById('btn-wallet-export').addEventListener('click', () => {
       btn.disabled = false;
     }
   });
-      document.getElementById('withdraw-modal').style.display = 'none';
-
-      AURUM.showToast(
-        result.status === 'reconciliation_required'
-          ? 'Withdrawal submitted for financial review.'
-          : 'Withdrawal request submitted.',
-        'gold'
-      );
-
-      // Never optimistically change ledger balances.
-      await Promise.all([
-        App.loadWalletBalance(),
-        App.loadWalletTransactions(),
-      ]);
-    } catch (err) {
-      error.textContent = err.message || 'Withdrawal request failed.';
-      error.style.display = 'block';
-    } finally {
-      btn.textContent = 'Request Withdrawal';
-      btn.disabled = false;
-    }
-  });
-
+      
   /* =====================================================
      CHECK FOR PAYSTACK RETURN (deposit confirm OR
      subscription verify — branches on the presence of a
