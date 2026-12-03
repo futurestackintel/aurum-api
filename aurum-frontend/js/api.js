@@ -327,7 +327,9 @@ getDuels:    (limit = 20, offset = 0) =>
 };
 /* --- Tips --- */
 const TipsAPI = {
-  send: (data) => apiRequest('POST', '/api/tips', data),
+  send: (data) => apiRequest('POST', '/api/tips', data, true, {
+    'Idempotency-Key': crypto.randomUUID(),
+  }),
 };
 
 /* --- Admin --- */
