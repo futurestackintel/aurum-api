@@ -1503,20 +1503,33 @@
     }
   }
 
-  // Paystack funding and withdrawal remain NGN-only.
+    // Deposits use the provider assigned to each enabled currency.
+  // Withdrawals remain NGN-only until additional payout routes are enabled.
   const ngnEnabled = currencies.some(x => x.currency_code === 'NGN');
 
-  ['deposit-currency', 'withdraw-currency'].forEach(id => {
-    const select = document.getElementById(id);
-    if (!select) return;
+  const depositSelect = document.getElementById('deposit-currency');
+  if (depositSelect) {
+    depositSelect.innerHTML = currencies.length
+      ? currencies.map(currency =>
+          `<option value="${currency.currency_code}">${currency.currency_code}</option>`
+        ).join('')
+      : '<option value="">No deposit currencies available</option>';
 
-    select.innerHTML = ngnEnabled
+    depositSelect.disabled = currencies.length === 0;
+
+    if (currencies.some(x => x.currency_code === 'NGN')) {
+      depositSelect.value = 'NGN';
+    }
+  }
+
+  const withdrawSelect = document.getElementById('withdraw-currency');
+  if (withdrawSelect) {
+    withdrawSelect.innerHTML = ngnEnabled
       ? '<option value="NGN">NGN</option>'
-      : '<option value="">NGN payment is unavailable</option>';
+      : '<option value="">NGN withdrawals unavailable</option>';
 
-    select.disabled = !ngnEnabled;
-  });
-},
+    withdrawSelect.disabled = !ngnEnabled;
+  }
     updateWalletInBar() {
       const wrap = document.getElementById('appbar-wallet-wrap');
       const div = document.getElementById('appbar-divider');
