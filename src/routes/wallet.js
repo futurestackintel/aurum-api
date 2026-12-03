@@ -15,7 +15,6 @@ import { requireAuth, requireAdmin } from "../middleware/auth.js";
 import { PaymentService } from "../services/payments.js";
 import { DepositService } from "../services/deposits.js";
 import { WithdrawalService } from "../services/withdrawals.js";
-import { buildBalanceDisplay, SUPPORTED_CURRENCIES } from "../services/currency.js";
 import {
   encryptBankAccountNumber,
   decryptBankAccountNumber,
@@ -204,7 +203,7 @@ export async function handleWalletRoutes(pathname, request, env) {
           email: user.email,
           username: user.username,
           display_name: user.display_name,
-          currency_preference: wallet?.currency_preference || "USD",
+          currency_preference: wallet?.currency_preference || "NGN",
         },
         supported_wallet_currencies: currencies.results || [],
         accounts: accounts.map(account => ({
@@ -442,20 +441,31 @@ export async function handleWalletRoutes(pathname, request, env) {
     }
   }
   // ── POST /api/wallet/currency ───────────────────────────────
+    // ── POST /api/wallet/currency ───────────────────────────────
   if (pathname === "/api/wallet/currency" && request.method === "POST") {
     const auth = await requireAuth(request, env);
     if (auth.error) return json({ error: auth.error }, auth.status);
 
-    const body = await request.json();
-    const { currency } = body;
-
-    if (!currency || !SUPPORTED_CURRENCIES.includes(currency)) {
-      return json({
-        error: `currency must be one of: ${SUPPORTED_CURRENCIES.join(", ")}`,
-      }, 400);
-    }
-
     try {
+      const body = await request.json();
+      const currency = String(body.currency || "").trim().toUpperCase();
+
+      const supported = await env.DB
+        .prepare(`
+          SELECT currency_code
+          FROM financial_currencies
+          WHERE is_enabled = 1
+            AND currency_code = ?
+        `)
+        .bind(currency)
+        .first();
+
+      if (!supported) {
+        return json({
+          error: "Please select an enabled wallet currency.",
+        }, 400);
+      }
+
       const user = await env.DB
         .prepare(`SELECT id FROM users WHERE clerk_id = ?`)
         .bind(auth.id)
@@ -464,6 +474,7 @@ export async function handleWalletRoutes(pathname, request, env) {
       if (!user) return json({ error: "User not found" }, 404);
 
       const now = new Date().toISOString();
+
       await env.DB
         .prepare(`
           UPDATE wallets
@@ -476,10 +487,11 @@ export async function handleWalletRoutes(pathname, request, env) {
       return json({ currency_preference: currency });
     } catch (err) {
       console.error("Wallet currency error:", err);
-      return json({ error: "Unable to update currency. Please try again." }, 500);
+      return json({
+        error: "Unable to update currency. Please try again.",
+      }, 500);
     }
   }
-
       // ── GET /api/wallet/transactions ────────────────────────────
   if (pathname === "/api/wallet/transactions" && request.method === "GET") {
     const auth = await requireAuth(request, env);
@@ -852,7 +864,7 @@ export async function handleWalletRoutes(pathname, request, env) {
                total_withdrawn_usd, total_tips_sent_usd,
                total_tips_received_usd, currency_preference,
                created_at, updated_at)
-            VALUES (?, ?, 0, 0, 0, 0, 0, 'USD', ?, ?)
+            VALUES (?, ?, 0, 0, 0, 0, 0, 'NGN', ?, ?)
           `)
           .bind(crypto.randomUUID(), user.id, now, now)
           .run();
