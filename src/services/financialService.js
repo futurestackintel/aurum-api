@@ -34,9 +34,9 @@ function validateActorType(actorType) {
 }
 
 function validateEscrowType(escrowType) {
-  if (!['DUEL', 'CHALLENGE', 'CREW_BATTLE'].includes(escrowType)) {
-    throw new Error('Unsupported escrow type');
-  }
+  if (!['DUEL', 'CHALLENGE', 'CREW_BATTLE', 'POST_STAKE'].includes(escrowType)) {
+  throw new Error('Unsupported escrow type');
+}
 
   return escrowType;
 }
@@ -127,6 +127,7 @@ export class FinancialService {
     requestId = null,
     reference = null,
     metadata = {},
+	atomicStatements = []
   }) {
     ownerType = validateOwnerType(ownerType);
     ownerId = requireText(ownerId, 'Owner ID');
@@ -155,6 +156,7 @@ export class FinancialService {
     });
 
     return this.ledger.postTransaction({
+	  atomicStatements,
       idempotencyScope: `financial-escrow-fund:${escrowType.toLowerCase()}`,
       idempotencyKey,
       sourceModule: 'financial_service',
@@ -650,6 +652,184 @@ export class FinancialService {
           transactionId,
           new Date().toISOString(),
         ),
+      ],
+    });
+  }
+	
+  async returnPostStake({
+    postId,
+    userId,
+    currencyCode,
+    amountMinor,
+    idempotencyKey,
+    actorId = null,
+  }) {
+    currencyCode = validateCurrencyCode(currencyCode);
+    assertSafeMinorUnits(amountMinor);
+
+    if (amountMinor <= 0) throw new Error('Invalid stake refund amount');
+
+    const escrow = await this.getEscrowAccount({
+      escrowType: 'POST_STAKE',
+      escrowId: postId,
+      currencyCode,
+    });
+
+    const recipient = await this.getOwnerAvailableAccount({
+      ownerType: 'user',
+      ownerId: userId,
+      currencyCode,
+    });
+
+    const transactionId = crypto.randomUUID();
+
+    return this.ledger.postTransaction({
+      transactionId,
+      idempotencyScope: 'proof-post-stake-refund',
+      idempotencyKey,
+      sourceModule: 'proof_of_stake',
+      transactionType: 'post_stake_refund',
+      actorType: 'system',
+      actorId,
+      description: 'Return verified proof-post stake',
+      reference: postId,
+      metadata: {
+        post_id: postId,
+        currency_code: currencyCode,
+        amount_minor: amountMinor,
+      },
+      entries: [
+        {
+          accountId: escrow.id,
+          currencyCode,
+          side: 'debit',
+          amountMinor,
+          description: 'Proof-post stake returned from escrow',
+        },
+        {
+          accountId: recipient.id,
+          currencyCode,
+          side: 'credit',
+          amountMinor,
+          description: 'Verified proof-post stake refund',
+        },
+      ],
+      atomicStatements: [
+        this.db.prepare(`
+          INSERT INTO post_stake_ledger_operations
+            (id, post_id, outcome, currency_code, amount_minor, ledger_transaction_id)
+          VALUES (?, ?, 'refund', ?, ?, ?)
+        `).bind(
+          crypto.randomUUID(), postId, currencyCode, amountMinor, transactionId
+        ),
+        this.db.prepare(`
+          UPDATE post_stakes
+          SET status = 'returned', updated_at = ?
+          WHERE post_id = ? AND status IN ('locked', 'appeal_pending')
+        `).bind(new Date().toISOString(), postId),
+      ],
+    });
+  }
+
+  async slashPostStake({
+    postId,
+    currencyCode,
+    amountMinor,
+    flaggerIds,
+    idempotencyKey,
+    actorId = null,
+  }) {
+    currencyCode = validateCurrencyCode(currencyCode);
+    assertSafeMinorUnits(amountMinor);
+
+    if (amountMinor <= 0) throw new Error('Invalid stake slash amount');
+
+    const escrow = await this.getEscrowAccount({
+      escrowType: 'POST_STAKE',
+      escrowId: postId,
+      currencyCode,
+    });
+
+    const uniqueFlaggers = [...new Set(flaggerIds)].filter(Boolean);
+    const proposedFlaggerPool = Math.floor(amountMinor / 2);
+    const perFlagger = uniqueFlaggers.length
+      ? Math.floor(proposedFlaggerPool / uniqueFlaggers.length)
+      : 0;
+
+    const totalFlaggerPayout = perFlagger * uniqueFlaggers.length;
+    const platformShare = amountMinor - totalFlaggerPayout;
+
+    const revenue = await this.accounts.provisionPlatformAccount({
+      accountType: 'fee_revenue',
+      currencyCode,
+    });
+
+    const entries = [{
+      accountId: escrow.id,
+      currencyCode,
+      side: 'debit',
+      amountMinor,
+      description: 'Slashed proof-post stake',
+    }, {
+      accountId: revenue.id,
+      currencyCode,
+      side: 'credit',
+      amountMinor: platformShare,
+      description: 'Platform share of slashed stake',
+    }];
+
+    for (const flaggerId of uniqueFlaggers) {
+      if (!perFlagger) continue;
+
+      const account = await this.getOwnerAvailableAccount({
+        ownerType: 'user',
+        ownerId: flaggerId,
+        currencyCode,
+      });
+
+      entries.push({
+        accountId: account.id,
+        currencyCode,
+        side: 'credit',
+        amountMinor: perFlagger,
+        description: 'Correct fake-post flag reward',
+      });
+    }
+
+    const transactionId = crypto.randomUUID();
+
+    return this.ledger.postTransaction({
+      transactionId,
+      idempotencyScope: 'proof-post-stake-slash',
+      idempotencyKey,
+      sourceModule: 'proof_of_stake',
+      transactionType: 'post_stake_slash',
+      actorType: 'system',
+      actorId,
+      description: 'Slash fake proof-post stake',
+      reference: postId,
+      metadata: {
+        post_id: postId,
+        currency_code: currencyCode,
+        amount_minor: amountMinor,
+        platform_share_minor: platformShare,
+        flagger_reward_each_minor: perFlagger,
+        flagger_count: uniqueFlaggers.length,
+      },
+      entries,
+      atomicStatements: [
+        this.db.prepare(`
+          INSERT INTO post_stake_ledger_operations
+            (id, post_id, outcome, currency_code, amount_minor, ledger_transaction_id)
+          VALUES (?, ?, 'slash', ?, ?, ?)
+        `).bind(
+          crypto.randomUUID(), postId, currencyCode, amountMinor, transactionId
+        ),
+        this.db.prepare(`
+          UPDATE post_stakes
+          SET status = 'slashed', updated_at = ?
+          WHERE post_id = ? AND status = 'appeal_pending'
+        `).bind(new Date().toISOString(), postId),
       ],
     });
   }
