@@ -720,124 +720,207 @@ export async function handleWalletRoutes(pathname, request, env) {
     }
   }
 	
-    // ── POST /api/wallet/bank-details ───────────────────────────
-  if (pathname === "/api/wallet/bank-details" && request.method === "POST") {
+    
+  // ── POST /api/wallet/bank-details ───────────────────────────
+  if (
+    pathname === "/api/wallet/bank-details" &&
+    request.method === "POST"
+  ) {
     const auth = await requireAuth(request, env);
     if (auth.error) return json({ error: auth.error }, auth.status);
 
     try {
       const body = await request.json();
 
-      const bankName = typeof body.bank_name === "string"
-        ? body.bank_name.trim()
-        : "";
+      const currencyCode = String(body.currency_code || "")
+        .trim()
+        .toUpperCase();
 
-      const accountNumber = typeof body.account_number === "string"
-        ? body.account_number.trim()
-        : "";
+      const countryByCurrency = {
+        NGN: "NG",
+        GHS: "GH",
+        KES: "KE",
+        ZAR: "ZA",
+        USD: "US",
+      };
 
-      const accountName = typeof body.account_name === "string"
-        ? body.account_name.trim()
-        : "";
+      const countryCode = countryByCurrency[currencyCode];
 
-      const bankCode = typeof body.bank_code === "string"
-        ? body.bank_code.trim()
-        : "";
+      if (!countryCode) {
+        return json({ error: "Unsupported payout currency." }, 400);
+      }
+
+      const enabledCurrency = await env.DB
+        .prepare(`
+          SELECT currency_code
+          FROM financial_currencies
+          WHERE currency_code = ?
+            AND is_enabled = 1
+        `)
+        .bind(currencyCode)
+        .first();
+
+      if (!enabledCurrency) {
+        return json({ error: "This payout currency is not enabled." }, 400);
+      }
+
+      const bankName = String(body.bank_name || "").trim();
+      const accountNumber = String(body.account_number || "").trim();
+      const accountName = String(body.account_name || "").trim();
+
+      const bankCode = String(
+        currencyCode === "USD"
+          ? body.routing_number || body.bank_code || ""
+          : body.bank_code || ""
+      ).trim();
 
       if (
         bankName.length < 2 ||
         bankName.length > 80 ||
         accountName.length < 2 ||
         accountName.length > 100 ||
-        !/^\d{10}$/.test(accountNumber) ||
-        !/^[A-Za-z0-9_-]{2,20}$/.test(bankCode)
+        !/^[A-Za-z0-9_-]{2,30}$/.test(bankCode)
       ) {
         return json({
-          error: "Enter a valid bank name, 10-digit account number, account name and bank code."
+          error: "Enter a valid bank name, account holder name and bank/routing code.",
+        }, 400);
+      }
+
+      if (
+        (currencyCode === "NGN" && !/^\d{10}$/.test(accountNumber)) ||
+        (currencyCode === "USD" && !/^[A-Za-z0-9-]{4,34}$/.test(accountNumber)) ||
+        (!["NGN", "USD"].includes(currencyCode) &&
+          !/^\d{4,20}$/.test(accountNumber))
+      ) {
+        return json({
+          error: currencyCode === "NGN"
+            ? "Nigerian bank account numbers must contain exactly 10 digits."
+            : "Enter a valid account number for the selected currency.",
+        }, 400);
+      }
+
+      if (currencyCode === "USD" && !/^\d{9}$/.test(bankCode)) {
+        return json({
+          error: "US bank routing numbers must contain exactly 9 digits.",
+        }, 400);
+      }
+
+      const recipientDetails = {
+        first_name: String(body.first_name || "").trim(),
+        last_name: String(body.last_name || "").trim(),
+        email: String(body.email || "").trim(),
+        mobile_number: String(body.mobile_number || "").trim(),
+        recipient_address: String(body.recipient_address || "").trim(),
+      };
+
+      if (
+        currencyCode === "ZAR" &&
+        (
+          !recipientDetails.first_name ||
+          !recipientDetails.last_name ||
+          !recipientDetails.email ||
+          !recipientDetails.mobile_number ||
+          !recipientDetails.recipient_address
+        )
+      ) {
+        return json({
+          error: "South African payouts require first name, last name, email, mobile number and residential address.",
         }, 400);
       }
 
       const user = await env.DB
-        .prepare(`SELECT id FROM users WHERE clerk_id = ?`)
+        .prepare(`
+          SELECT id
+          FROM users
+          WHERE clerk_id = ?
+        `)
         .bind(auth.id)
         .first();
 
       if (!user) return json({ error: "User not found" }, 404);
 
-      const now = new Date().toISOString();
-	  const encryptedAccount = await encryptBankAccountNumber(
+      const encryptedAccount = await encryptBankAccountNumber(
         accountNumber,
         env
       );
 
-      const existing = await env.DB
-        .prepare(`SELECT id FROM user_bank_details WHERE user_id = ?`)
-        .bind(user.id)
-        .first();
+      const encryptedRecipientDetails = await encryptPayoutDetails(
+        currencyCode === "ZAR" ? recipientDetails : {},
+        env
+      );
 
-      if (existing) {
-                await env.DB.prepare(`
-          UPDATE user_bank_details
-          SET bank_name = ?,
-              account_number = '',
-              account_number_ciphertext = ?,
-              account_number_iv = ?,
-              account_number_last4 = ?,
-              account_name = ?,
-              bank_code = ?,
-              updated_at = ?
-          WHERE user_id = ?
-        `).bind(
-          bankName,
-          encryptedAccount.ciphertext,
-          encryptedAccount.iv,
-          encryptedAccount.last4,
-          accountName,
-          bankCode,
-          now,
-          user.id
-        ).run();
-      } else {
-                await env.DB.prepare(`
-          INSERT INTO user_bank_details (
+      const now = new Date().toISOString();
+
+      await env.DB
+        .prepare(`
+          INSERT INTO user_payout_accounts (
             id,
             user_id,
+            currency_code,
+            country_code,
             bank_name,
-            account_number,
+            bank_code,
+            account_name,
             account_number_ciphertext,
             account_number_iv,
             account_number_last4,
-            account_name,
-            bank_code,
+            recipient_details_ciphertext,
+            recipient_details_iv,
+            is_active,
             created_at,
             updated_at
           )
-          VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?)
-        `).bind(
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+          ON CONFLICT(user_id, currency_code)
+          DO UPDATE SET
+            country_code = excluded.country_code,
+            bank_name = excluded.bank_name,
+            bank_code = excluded.bank_code,
+            account_name = excluded.account_name,
+            account_number_ciphertext = excluded.account_number_ciphertext,
+            account_number_iv = excluded.account_number_iv,
+            account_number_last4 = excluded.account_number_last4,
+            recipient_details_ciphertext = excluded.recipient_details_ciphertext,
+            recipient_details_iv = excluded.recipient_details_iv,
+            is_active = 1,
+            updated_at = excluded.updated_at
+        `)
+        .bind(
           crypto.randomUUID(),
           user.id,
+          currencyCode,
+          countryCode,
           bankName,
+          bankCode,
+          accountName,
           encryptedAccount.ciphertext,
           encryptedAccount.iv,
           encryptedAccount.last4,
-          accountName,
-          bankCode,
+          encryptedRecipientDetails.ciphertext,
+          encryptedRecipientDetails.iv,
           now,
           now
-        ).run();
-      }
+        )
+        .run();
 
-      return json({ saved: true });
-    } catch (err) {
-      console.error("Save bank details error:", err);
       return json({
-        error: "Unable to save bank details. Please try again."
+        saved: true,
+        currency_code: currencyCode,
+        country_code: countryCode,
+      });
+    } catch (err) {
+      console.error("Save payout account error:", err);
+      return json({
+        error: "Unable to save payout account. Please try again.",
       }, 500);
     }
   }
 
   // ── GET /api/wallet/bank-details ────────────────────────────
-  if (pathname === "/api/wallet/bank-details" && request.method === "GET") {
+  if (
+    pathname === "/api/wallet/bank-details" &&
+    request.method === "GET"
+  ) {
     const auth = await requireAuth(request, env);
     if (auth.error) return json({ error: auth.error }, auth.status);
 
@@ -853,41 +936,86 @@ export async function handleWalletRoutes(pathname, request, env) {
 
       if (!user) return json({ error: "User not found" }, 404);
 
-      const details = await env.DB
+      const url = new URL(request.url);
+      const currencyCode = String(
+        url.searchParams.get("currency") || "NGN"
+      ).trim().toUpperCase();
+
+      const countryByCurrency = {
+        NGN: "NG",
+        GHS: "GH",
+        KES: "KE",
+        ZAR: "ZA",
+        USD: "US",
+      };
+
+      if (!countryByCurrency[currencyCode]) {
+        return json({ error: "Unsupported payout currency." }, 400);
+      }
+
+      let details = await env.DB
         .prepare(`
           SELECT
+            currency_code,
+            country_code,
             bank_name,
             account_name,
             bank_code,
             updated_at,
-            CASE
-              WHEN account_number_last4 IS NOT NULL
-              THEN '••••' || account_number_last4
-              WHEN account_number IS NOT NULL
-                AND LENGTH(account_number) >= 4
-              THEN '••••' || SUBSTR(account_number, -4)
-              ELSE NULL
-            END AS account_number,
-            CASE
-              WHEN account_number_ciphertext IS NULL
-                OR account_number_iv IS NULL
-              THEN 1
-              ELSE 0
-            END AS needs_reentry
-          FROM user_bank_details
+            '••••' || account_number_last4 AS account_number,
+            0 AS needs_reentry
+          FROM user_payout_accounts
           WHERE user_id = ?
+            AND currency_code = ?
+            AND is_active = 1
         `)
-        .bind(user.id)
+        .bind(user.id, currencyCode)
         .first();
 
-      return json({ bank_details: details ?? null });
-    } catch (err) {
-      console.error("Get bank details error:", err);
+      // Older encrypted NGN accounts remain readable until
+      // the payout-account migration has been applied.
+      if (!details && currencyCode === "NGN") {
+        details = await env.DB
+          .prepare(`
+            SELECT
+              'NGN' AS currency_code,
+              'NG' AS country_code,
+              bank_name,
+              account_name,
+              bank_code,
+              updated_at,
+              CASE
+                WHEN account_number_last4 IS NOT NULL
+                THEN '••••' || account_number_last4
+                WHEN account_number IS NOT NULL
+                  AND LENGTH(account_number) >= 4
+                THEN '••••' || SUBSTR(account_number, -4)
+                ELSE NULL
+              END AS account_number,
+              CASE
+                WHEN account_number_ciphertext IS NULL
+                  OR account_number_iv IS NULL
+                THEN 1
+                ELSE 0
+              END AS needs_reentry
+            FROM user_bank_details
+            WHERE user_id = ?
+          `)
+          .bind(user.id)
+          .first();
+      }
+
       return json({
-        error: "Unable to fetch bank details. Please try again."
+        bank_details: details || null,
+      });
+    } catch (err) {
+      console.error("Get payout account error:", err);
+      return json({
+        error: "Unable to fetch payout account. Please try again.",
       }, 500);
     }
   }
+
 	
   
   // ── POST /api/admin/wallet/migrate ──────────────────────────
