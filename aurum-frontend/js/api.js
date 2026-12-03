@@ -535,8 +535,11 @@ const WalletAPI = {
     );
   },
 
-  getBankDetails: () =>
-    apiRequest('GET', '/api/wallet/bank-details'),
+    getBankDetails: (currency = 'NGN') =>
+    apiRequest(
+      'GET',
+      `/api/wallet/bank-details?currency=${encodeURIComponent(currency)}`
+    ),
 
   saveBankDetails: (data) =>
     apiRequest('POST', '/api/wallet/bank-details', data),
