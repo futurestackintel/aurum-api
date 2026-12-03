@@ -997,17 +997,45 @@
       </div>
     </div>
 
-    <div id="wallet-panel-payments" class="wallet-panel" style="display:none;">
-      <h2>Saved withdrawal account</h2>
-      <p class="wallet-description">Manage the bank account used for withdrawals.</p>
-      <div id="wallet-bank-summary" class="wallet-bank-summary">Loading bank details...</div>
-      <div class="wallet-form-grid">
-        <input class="input" id="wallet-bank-name" placeholder="Bank name">
-        <input class="input" id="wallet-bank-code" placeholder="Bank code (if required)">
-        <input class="input" id="wallet-bank-account" placeholder="Account number" inputmode="numeric">
-        <input class="input" id="wallet-bank-holder" placeholder="Account name">
-        <button class="btn btn-primary" id="btn-wallet-save-bank">Save Withdrawal Account</button>
+        <div id="wallet-panel-payments" class="wallet-panel" style="display:none;">
+      <h2>Withdrawal accounts</h2>
+      <p class="wallet-description">
+        Save a separate payout account for each currency you hold. Your account details are encrypted.
+      </p>
+
+      <div id="wallet-bank-summary" class="wallet-bank-summary">
+        Loading payout account...
       </div>
+
+      <div class="wallet-form-grid">
+        <label class="input-label" for="wallet-bank-currency">Payout currency</label>
+        <select class="input" id="wallet-bank-currency"></select>
+
+        <label class="input-label" for="wallet-bank-country">Account country</label>
+        <select class="input" id="wallet-bank-country">
+          <option value="NG">Nigeria</option>
+          <option value="GH">Ghana</option>
+          <option value="KE">Kenya</option>
+          <option value="ZA">South Africa</option>
+          <option value="US">United States</option>
+        </select>
+
+        <input class="input" id="wallet-bank-name" placeholder="Bank name">
+        <input class="input" id="wallet-bank-code" placeholder="Bank code">
+        <input class="input" id="wallet-bank-account" placeholder="Account number" autocomplete="off">
+        <input class="input" id="wallet-bank-holder" placeholder="Account holder's full name">
+
+        <input class="input" id="wallet-bank-first-name" placeholder="First name (ZAR)">
+        <input class="input" id="wallet-bank-last-name" placeholder="Last name (ZAR)">
+        <input class="input" id="wallet-bank-email" type="email" placeholder="Email address (ZAR)">
+        <input class="input" id="wallet-bank-mobile" placeholder="Mobile number (ZAR)">
+        <input class="input" id="wallet-bank-address" placeholder="Residential address (ZAR)">
+
+        <button class="btn btn-primary" id="btn-wallet-save-bank">
+          Save Withdrawal Account
+        </button>
+      </div>
+
       <p id="wallet-bank-error" class="wallet-error" style="display:none;"></p>
     </div>
 
@@ -1522,28 +1550,38 @@
     }
   }
 
-  const withdrawSelect = document.getElementById('withdraw-currency');
+    const withdrawSelect = document.getElementById('withdraw-currency');
+
   if (withdrawSelect) {
-    withdrawSelect.innerHTML = ngnEnabled
-      ? '<option value="NGN">NGN</option>'
-      : '<option value="">NGN withdrawals unavailable</option>';
+    withdrawSelect.innerHTML = currencies.length
+      ? currencies.map(currency =>
+          `<option value="${currency.currency_code}">${currency.currency_code}</option>`
+        ).join('')
+      : '<option value="">No withdrawal currencies available</option>';
 
-    withdrawSelect.disabled = !ngnEnabled;
+    withdrawSelect.disabled = currencies.length === 0;
+
+    if (currencies.some(x => x.currency_code === this.walletCurrency)) {
+      withdrawSelect.value = this.walletCurrency;
+    } else if (currencies.some(x => x.currency_code === 'NGN')) {
+      withdrawSelect.value = 'NGN';
+    }
   }
-    updateWalletInBar() {
-      const wrap = document.getElementById('appbar-wallet-wrap');
-      const div = document.getElementById('appbar-divider');
-      const amount = document.getElementById('user-wallet');
-      const selected = this.walletBalanceFor(this.walletPreferredCurrency);
-      if (wrap) wrap.style.display = 'flex';
-      if (div) div.style.display = 'block';
-      if (amount) amount.textContent = this.walletMoney(
-        selected.available_minor,
-        selected.minor_unit_exponent,
-        selected.currency_code
-      );
-    },
 
+  const payoutCurrencySelect =
+    document.getElementById('wallet-bank-currency');
+
+  if (payoutCurrencySelect) {
+    payoutCurrencySelect.innerHTML = currencies.length
+      ? currencies.map(currency =>
+          `<option value="${currency.currency_code}">${currency.currency_code}</option>`
+        ).join('')
+      : '<option value="">No payout currencies available</option>';
+
+    if (currencies.some(x => x.currency_code === this.walletCurrency)) {
+      payoutCurrencySelect.value = this.walletCurrency;
+    }
+  }
     async openWalletModal() {
   this.navigate('wallet');
 },
@@ -1596,38 +1634,74 @@
       }
     },
 
-    async loadWalletBankDetails() {
+        async loadWalletBankDetails(currency = this.walletCurrency) {
       try {
-        const data = await AURUM.WalletAPI.getBankDetails();
+        const data = await AURUM.WalletAPI.getBankDetails(currency);
         this.walletBankDetails = data.bank_details || null;
-		if (this.walletBankDetails?.needs_reentry) {
-  this.walletBankDetails.account_number = '';
-}
-        const summary = document.getElementById('wallet-bank-summary');
 
-        if (this.walletBankDetails) {
-          const bank = this.walletBankDetails;
-          const masked = String(bank.account_number || '').replace(/\d(?=\d{4})/g, '•');
+        const summary = document.getElementById('wallet-bank-summary');
+        const currencySelect = document.getElementById('wallet-bank-currency');
+        const countrySelect = document.getElementById('wallet-bank-country');
+
+        if (currencySelect) currencySelect.value = currency;
+
+        const countryByCurrency = {
+          NGN: 'NG',
+          GHS: 'GH',
+          KES: 'KE',
+          ZAR: 'ZA',
+          USD: 'US',
+        };
+
+        const bank = this.walletBankDetails;
+
+        if (bank) {
           if (summary) {
-  summary.textContent = bank.needs_reentry
-    ? `${bank.bank_name} · Bank details need to be re-saved`
-    : `${bank.bank_name} · ${masked} · ${bank.account_name}`;
-}
+            summary.textContent =
+              `${bank.currency_code} · ${bank.country_code} · ${bank.bank_name} · ${bank.account_number} · ${bank.account_name}`;
+          }
+
           document.getElementById('wallet-bank-name').value = bank.bank_name || '';
-          document.getElementById('wallet-bank-account').value = bank.account_number || '';
-          document.getElementById('wallet-bank-holder').value = bank.account_name || '';
           document.getElementById('wallet-bank-code').value = bank.bank_code || '';
-          const preview = document.getElementById('withdraw-bank-preview');
-          if (preview) preview.textContent = `Withdrawal account: ${bank.bank_name} · ${masked}`;
-        } else if (summary) {
-          summary.textContent = 'No withdrawal account saved yet.';
+          document.getElementById('wallet-bank-account').value = '';
+          document.getElementById('wallet-bank-holder').value = bank.account_name || '';
+
+          if (countrySelect) {
+            countrySelect.value = bank.country_code || countryByCurrency[currency] || 'NG';
+          }
+        } else {
+          if (summary) {
+            summary.textContent = `No ${currency} payout account saved yet.`;
+          }
+
+          document.getElementById('wallet-bank-name').value = '';
+          document.getElementById('wallet-bank-code').value = '';
+          document.getElementById('wallet-bank-account').value = '';
+          document.getElementById('wallet-bank-holder').value = '';
+
+          if (countrySelect) {
+            countrySelect.value = countryByCurrency[currency] || 'NG';
+          }
+        }
+
+        document.getElementById('wallet-bank-first-name').value = '';
+        document.getElementById('wallet-bank-last-name').value = '';
+        document.getElementById('wallet-bank-email').value = '';
+        document.getElementById('wallet-bank-mobile').value = '';
+        document.getElementById('wallet-bank-address').value = '';
+
+        const preview = document.getElementById('withdraw-bank-preview');
+
+        if (preview) {
+          preview.textContent = bank
+            ? `Payout account: ${bank.bank_name} · ${bank.account_number}`
+            : `No ${currency} payout account saved.`;
         }
       } catch (err) {
         const summary = document.getElementById('wallet-bank-summary');
-        if (summary) summary.textContent = 'Could not load bank details.';
+        if (summary) summary.textContent = 'Could not load payout account.';
       }
     },
-
     /* -----------------------------------------
        SHOW / HIDE
     ----------------------------------------- */
@@ -1984,19 +2058,29 @@ document.getElementById('btn-wallet-deposit').addEventListener('click', () => {
 
 document.getElementById('btn-wallet-withdraw').addEventListener('click', async () => {
   const currency = document.getElementById('withdraw-currency');
-  if (currency) currency.value = 'NGN';
 
-  const balance = App.walletBalanceFor('NGN');
-  const info = App.walletCurrencyInfo('NGN');
-  const wBal = document.getElementById('withdraw-modal-balance');
+  const selectedCurrency =
+    App.walletAccounts.some(x => x.currency_code === App.walletCurrency)
+      ? App.walletCurrency
+      : 'NGN';
 
-  if (wBal) {
-    wBal.textContent = App.walletMoney(
+  if (currency) currency.value = selectedCurrency;
+
+  const balance = App.walletBalanceFor(selectedCurrency);
+  const info = App.walletCurrencyInfo(selectedCurrency);
+
+  document.getElementById('withdraw-modal-balance').textContent =
+    App.walletMoney(
       balance.available_minor,
       info.minor_unit_exponent,
-      'NGN'
+      selectedCurrency
     );
-  }
+
+  document.getElementById('withdraw-error').style.display = 'none';
+  document.getElementById('withdraw-modal').style.display = 'flex';
+
+  await App.loadWalletBankDetails(selectedCurrency);
+});
 
   document.getElementById('withdraw-error').style.display = 'none';
   document.getElementById('withdraw-modal').style.display = 'flex';
@@ -2021,27 +2105,65 @@ document.getElementById('btn-wallet-transactions').addEventListener('click', asy
   await App.loadWalletTransactions();
 });
 
-// Save withdrawal bank details
 document.getElementById('btn-wallet-save-bank').addEventListener('click', async () => {
   const error = document.getElementById('wallet-bank-error');
   error.style.display = 'none';
 
+  const currency = document.getElementById('wallet-bank-currency').value;
+
+  const countryByCurrency = {
+    NGN: 'NG',
+    GHS: 'GH',
+    KES: 'KE',
+    ZAR: 'ZA',
+    USD: 'US',
+  };
+
   try {
     await AURUM.WalletAPI.saveBankDetails({
+      currency_code: currency,
+      country_code: countryByCurrency[currency],
       bank_name: document.getElementById('wallet-bank-name').value.trim(),
+      bank_code: document.getElementById('wallet-bank-code').value.trim(),
+      routing_number: currency === 'USD'
+        ? document.getElementById('wallet-bank-code').value.trim()
+        : undefined,
       account_number: document.getElementById('wallet-bank-account').value.trim(),
       account_name: document.getElementById('wallet-bank-holder').value.trim(),
-      bank_code: document.getElementById('wallet-bank-code').value.trim() || undefined,
+      first_name: document.getElementById('wallet-bank-first-name').value.trim(),
+      last_name: document.getElementById('wallet-bank-last-name').value.trim(),
+      email: document.getElementById('wallet-bank-email').value.trim(),
+      mobile_number: document.getElementById('wallet-bank-mobile').value.trim(),
+      recipient_address: document.getElementById('wallet-bank-address').value.trim(),
     });
 
-    AURUM.showToast('Withdrawal account saved.', 'gold');
-    await App.loadWalletBankDetails();
+    AURUM.showToast(`${currency} withdrawal account saved.`, 'gold');
+    await App.loadWalletBankDetails(currency);
   } catch (err) {
-    error.textContent = err.message || 'Could not save bank details.';
+    error.textContent = err.message || 'Could not save payout account.';
     error.style.display = 'block';
   }
 });
 
+	  document.getElementById('wallet-bank-currency').addEventListener('change', async e => {
+  await App.loadWalletBankDetails(e.target.value);
+});
+
+document.getElementById('withdraw-currency').addEventListener('change', async e => {
+  const currency = e.target.value;
+  const balance = App.walletBalanceFor(currency);
+  const info = App.walletCurrencyInfo(currency);
+
+  document.getElementById('withdraw-modal-balance').textContent =
+    App.walletMoney(
+      balance.available_minor,
+      info.minor_unit_exponent,
+      currency
+    );
+
+  await App.loadWalletBankDetails(currency);
+});
+	  
 // Save preferred wallet currency
 document.getElementById('btn-wallet-save-preference').addEventListener('click', async () => {
   const currency = document.getElementById('wallet-preferred-currency').value;
@@ -2188,26 +2310,34 @@ document.getElementById('btn-wallet-export').addEventListener('click', () => {
 
   // Withdrawal fee preview
   document.getElementById('withdraw-amount').addEventListener('input', e => {
-    const preview = document.getElementById('withdraw-fee-preview');
-    const amount = e.target.value;
+  const preview = document.getElementById('withdraw-fee-preview');
+  const amount = e.target.value;
+  const currency = document.getElementById('withdraw-currency').value;
 
-    if (!amount || Number(amount) <= 0) {
-      preview.textContent = '';
-      return;
-    }
+  if (!amount || Number(amount) <= 0 || !currency) {
+    preview.textContent = '';
+    return;
+  }
 
-    try {
-      const gross = App.walletMinor(amount, 2);
-      const fee = Number((BigInt(gross) * 500n + 9999n) / 10000n);
-      const net = gross - fee;
+  try {
+    const info = App.walletCurrencyInfo(currency);
+    const exponent = Number(info.minor_unit_exponent);
+    const gross = App.walletMinor(amount, exponent);
 
-      preview.textContent =
-        `Withdrawal fee: ${App.walletMoney(fee, 2, 'NGN')} · You receive: ${App.walletMoney(net, 2, 'NGN')}`;
-    } catch (err) {
-      preview.textContent = err.message;
-    }
-  });
+    // 2% AURUM withdrawal fee, rounded up to the currency's
+    // smallest unit, matching the backend fee calculation.
+    const scale = 10n ** BigInt(exponent);
+    const fee = Number(
+      (BigInt(gross) * 200n + 9999n) / 10000n
+    );
+    const net = gross - fee;
 
+    preview.textContent =
+      `Withdrawal fee: ${App.walletMoney(fee, exponent, currency)} · You receive: ${App.walletMoney(net, exponent, currency)}`;
+  } catch (err) {
+    preview.textContent = err.message;
+  }
+});
   document.getElementById('btn-withdraw-confirm').addEventListener('click', async () => {
     const amountInput = document.getElementById('withdraw-amount');
     const error = document.getElementById('withdraw-error');
