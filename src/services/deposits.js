@@ -60,13 +60,16 @@ export class DepositService {
     if (amountMinor === 0) {
       throw new Error('Deposit amount must be greater than zero');
     }
-		    this.payments.assertCurrencySupported(
-      currencyCode,
-      'deposit',
-      this.provider
-    );
+		    const provider = this.payments.getProviderForCurrency(currencyCode);
 
-    const feeMinor = calculateFeeMinor(amountMinor, 500);
+this.payments.assertCurrencySupported(
+  currencyCode,
+  'deposit',
+  provider
+);
+
+// AURUM wallet funding fee: 2%.
+const feeMinor = calculateFeeMinor(amountMinor, 200);
     const providerAmountMinor = addMinorUnits(
       amountMinor,
       feeMinor
@@ -85,7 +88,7 @@ export class DepositService {
       userId,
       amountMinor,
       currencyCode,
-      provider: this.provider,
+      provider,
     });
 
     const existing = await this.db
@@ -163,7 +166,7 @@ export class DepositService {
           amountMinor,
           providerAmountMinor,
           currencyCode,
-          this.provider,
+          provider,
           scope,
           idempotencyKey,
           fingerprint,
@@ -230,7 +233,7 @@ export class DepositService {
 
     try {
       const result = await this.payments.initializePayment({
-        provider: this.provider,
+        provider,
         email,
         amountMinor: providerAmountMinor,
         currencyCode,
@@ -263,6 +266,7 @@ await this.db
   .bind(
     JSON.stringify({
       request_id: requestId,
+	  provider,
       authorization_url: result.authorizationUrl,
       principal_amount_minor: amountMinor,
       fee_minor: feeMinor,
@@ -311,16 +315,14 @@ return {
     reference = requireText(reference, 'Payment reference');
 
     const operation = await this.db
-      .prepare(`
-        SELECT *
-        FROM financial_payment_operations
-        WHERE provider = ?
-          AND provider_reference = ?
-          AND operation_type = 'deposit'
-      `)
-      .bind(this.provider, reference)
-      .first();
-
+  .prepare(`
+    SELECT *
+    FROM financial_payment_operations
+    WHERE provider_reference = ?
+      AND operation_type = 'deposit'
+  `)
+  .bind(reference)
+  .first();
     if (!operation) {
       throw new Error('Deposit operation not found');
     }
@@ -346,9 +348,9 @@ return {
     }
 
     const payment = await this.payments.verifyPayment(
-      reference,
-      this.provider
-    );
+  reference,
+  operation.provider
+);
 
     if (payment.status !== 'success') {
       throw new Error('Provider payment has not succeeded');
@@ -395,7 +397,7 @@ return {
 
     const providerAccount =
       await this.accounts.provisionProviderClearingAccount({
-        provider: this.provider,
+        provider: operation.provider,
         currencyCode: operation.currency_code,
       });
 
