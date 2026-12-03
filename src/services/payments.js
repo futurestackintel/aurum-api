@@ -197,26 +197,26 @@ return {
 }
 
 async createTransferRecipient({
-name,
-account_number,
-bank_code,
-currency = 'NGN',
-}) {
-const provider = this.getProvider();
-
-if (typeof provider.createTransferRecipient !== 'function') {
-  throw new Error('Selected provider does not support transfer recipients');
-}
-
-return provider.createTransferRecipient({
+  provider,
   name,
   account_number,
   bank_code,
   currency,
-});
+}) {
+  const selectedProvider = this.getProvider(provider);
 
+  if (typeof selectedProvider.createTransferRecipient !== 'function') {
+    throw new Error('Selected provider does not support transfer recipients');
+  }
+
+  return selectedProvider.createTransferRecipient({
+    name,
+    account_number,
+    bank_code,
+    currency,
+  });
 }
-
+	
 async initiateWithdrawal({
 amount,
 recipientCode,
