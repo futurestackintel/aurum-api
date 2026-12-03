@@ -76,7 +76,18 @@ window.LedgerPage = {
 
           <section class="social-composer card" style="padding:16px;margin-bottom:16px;">
             <textarea id="social-post-content" class="input" maxlength="5000" rows="3" placeholder="Share an update or start a discussion…"></textarea>
-            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
+            <div class="input-group" style="margin-top:10px;">
+			  <label class="input-label" for="social-tip-currency">
+			    Currency accepted for tips
+			  </label>
+			  <select class="input" id="social-tip-currency">
+			    <option value="">Loading supported currencies...</option>
+			  </select>
+			  <small style="color:var(--color-text-muted);">
+			    People can tip this post only in the currency you select.
+			  </small>
+			</div>
+			<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
               <button class="btn btn-primary btn-sm" id="social-post-submit">Post</button>
             </div>
           </section>
@@ -161,6 +172,17 @@ window.LedgerPage = {
             <div class="input-group">
               <label class="input-label">Evidence (link)</label>
               <input class="input" type="url" id="fp-evidence" placeholder="https://... (certificate, screenshot, proof)" />
+			  <div class="input-group">
+				  <label class="input-label" for="fp-tip-currency">
+				    Currency accepted for tips
+				  </label>
+				  <select class="input" id="fp-tip-currency">
+				    <option value="">Loading supported currencies...</option>
+				  </select>
+				  <small style="color:var(--color-text-muted);">
+				    This is separate from the USD-denominated proof stake.
+				  </small>
+				</div>
               <p class="input-hint">Optional — a link to proof of your achievement.</p>
             </div>
 
@@ -196,6 +218,7 @@ window.LedgerPage = {
       this.loadPosts(false);
     }));
     this.container.querySelector('#social-post-submit')?.addEventListener('click', () => this.submitSocialPost());
+	  this.loadTipCurrencies();
   },
 
   bindEvents() {
@@ -303,27 +326,93 @@ window.LedgerPage = {
     if (modal) modal.style.display = 'flex';
   },
 
-  async submitSocialPost() {
-    const input = document.getElementById('social-post-content');
-    const button = document.getElementById('social-post-submit');
-    const content = input?.value.trim();
-    if (!content) return AURUM.showToast('Write something before posting.', 'error');
-    button.disabled = true;
-    try {
-      await AURUM.LedgerAPI.createSocialPost({ content });
-      input.value = '';
-      AURUM.showToast('Your update is live.', 'gold');
-      this.feedMode = 'all';
-      this.loadPosts(false);
-    } catch (error) {
-      AURUM.showToast(error.message || 'Could not publish your post.', 'error');
-    } finally { button.disabled = false; }
-  },
+	async loadTipCurrencies() {
+  const socialSelect = document.getElementById('social-tip-currency');
+  const proofSelect = document.getElementById('fp-tip-currency');
 
-  closeFullPostSheet() {
-    const modal = document.getElementById('full-post-modal');
-    if (modal) modal.style.display = 'none';
-  },
+  try {
+    const account = await AURUM.WalletAPI.getAccount();
+    const currencies = account.supported_wallet_currencies || [];
+
+    this.tipCurrencyMap = new Map(
+      currencies.map(currency => [
+        currency.currency_code,
+        Number(currency.minor_unit_exponent),
+      ])
+    );
+
+    const options = currencies.map(currency => `
+      <option value="${this.escapeHTML(currency.currency_code)}">
+        ${this.escapeHTML(currency.currency_code)}
+      </option>
+    `).join('');
+
+    const placeholder = '<option value="">Select currency</option>';
+
+    if (socialSelect) {
+      socialSelect.innerHTML = placeholder + options;
+      if (currencies.some(c => c.currency_code === 'NGN')) {
+        socialSelect.value = 'NGN';
+      } else if (currencies.length) {
+        socialSelect.value = currencies[0].currency_code;
+      }
+    }
+
+    if (proofSelect) {
+      proofSelect.innerHTML = placeholder + options;
+      if (currencies.some(c => c.currency_code === 'NGN')) {
+        proofSelect.value = 'NGN';
+      } else if (currencies.length) {
+        proofSelect.value = currencies[0].currency_code;
+      }
+    }
+
+    if (!currencies.length) {
+      AURUM.showToast('No supported wallet currencies are currently enabled.', 'error');
+    }
+  } catch (error) {
+    if (socialSelect) {
+      socialSelect.innerHTML = '<option value="">Currencies unavailable</option>';
+    }
+    if (proofSelect) {
+      proofSelect.innerHTML = '<option value="">Currencies unavailable</option>';
+    }
+    AURUM.showToast('Could not load supported currencies. Please try again.', 'error');
+  }
+},
+
+  async submitSocialPost() {
+  const input = document.getElementById('social-post-content');
+  const button = document.getElementById('social-post-submit');
+  const currency = document.getElementById('social-tip-currency')?.value;
+  const content = input?.value.trim();
+
+  if (!content) {
+    return AURUM.showToast('Write something before posting.', 'error');
+  }
+
+  if (!currency || !this.tipCurrencyMap?.has(currency)) {
+    return AURUM.showToast('Choose a supported tip currency.', 'error');
+  }
+
+  button.disabled = true;
+
+  try {
+    await AURUM.LedgerAPI.createSocialPost({
+      content,
+      tip_currency_code: currency,
+    });
+
+    input.value = '';
+    AURUM.showToast('Your update is live.', 'gold');
+    this.feedMode = 'all';
+    this.loadPosts(false);
+  } catch (error) {
+    AURUM.showToast(error.message || 'Could not publish your post.', 'error');
+  } finally {
+    button.disabled = false;
+  }
+},
 
   async submitFullPost() {
     const title       = document.getElementById('fp-title')?.value.trim();
@@ -332,12 +421,16 @@ window.LedgerPage = {
     const evidence    = document.getElementById('fp-evidence')?.value.trim();
     const stake       = document.getElementById('fp-stake')?.value;
     const btn         = document.getElementById('btn-fp-submit');
-
+	const tipCurrency = document.getElementById('fp-tip-currency')?.value;
     if (!description) {
       AURUM.showToast('Add a description of your win.', 'error');
       return;
     }
-
+	  
+if (!tipCurrency || !this.tipCurrencyMap?.has(tipCurrency)) {
+  return AURUM.showToast('Choose a supported currency for tips.', 'error');
+}
+	  
     btn.textContent = 'Posting...';
     btn.disabled    = true;
 
@@ -346,6 +439,7 @@ window.LedgerPage = {
         content: description,
         stake_amount: parseFloat(stake),
         title: title || undefined,
+		tip_currency_code: tipCurrency,
         achievement_category: category || undefined,
         media_urls: evidence || undefined,
       });
@@ -396,24 +490,66 @@ window.LedgerPage = {
           btn.style.color           = 'var(--color-gold)';
         }
 
-        try {
-          await AURUM.TipsAPI.send({
-            post_id:     postId,
-            receiver_id: receiverId,
-            amount_usd:  1,
-          });
-          AURUM.showToast('Tip sent!', 'gold');
-        } catch (err) {
-          if (counterEl) {
-            counterEl.textContent   = formatAurum(prev);
-            counterEl.dataset.total = prev;
-            btn.style.color         = '';
-          }
-          AURUM.showToast(err.message || 'Tip failed.', 'error');
-        }
-      });
-    });
+        /* ---- Tip buttons ---- */
+document.querySelectorAll('.btn-tip').forEach(btn => {
+  if (btn.dataset.bound) return;
+  btn.dataset.bound = '1';
 
+  btn.addEventListener('click', async () => {
+    const postId = btn.dataset.postId;
+    const receiverId = btn.dataset.receiverId;
+    const currencyCode = btn.dataset.currency;
+    const exponent = this.tipCurrencyMap?.get(currencyCode);
+
+    if (!receiverId) {
+      AURUM.showToast('Could not identify post author for tip.', 'error');
+      return;
+    }
+
+    if (!Number.isInteger(exponent) || exponent < 0 || exponent > 3) {
+      AURUM.showToast('Tip currency information is unavailable. Reload and try again.', 'error');
+      return;
+    }
+
+    const majorUnitFactor = 10 ** exponent;
+    const amountInput = prompt(
+      `Enter tip amount in ${currencyCode}:`
+    );
+
+    if (amountInput === null) return;
+
+    const amount = Number(amountInput.trim());
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      AURUM.showToast('Enter a valid positive tip amount.', 'error');
+      return;
+    }
+
+    const amountMinor = Math.round(amount * majorUnitFactor);
+
+    if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+      AURUM.showToast('Tip amount is invalid or too large.', 'error');
+      return;
+    }
+
+    btn.disabled = true;
+
+    try {
+      await AURUM.TipsAPI.send({
+        post_id: postId,
+        receiver_id: receiverId,
+        currency_code: currencyCode,
+        amount_minor: amountMinor,
+      });
+
+      AURUM.showToast(`Tip sent in ${currencyCode}!`, 'gold');
+    } catch (error) {
+      AURUM.showToast(error.message || 'Tip failed.', 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+});
     /* ---- Cheer (Gold Button on posts) ---- */
     document.querySelectorAll('.btn-cheer').forEach(btn => {
       if (btn.dataset.bound) return;
@@ -908,21 +1044,20 @@ window.LedgerPage = {
 
         <div class="post-actions">
 
-          <button class="btn-tip post-action-btn" data-post-id="${this.escapeHTML(post.id)}"
-            data-receiver-id="${this.escapeHTML(post.user_id || '')}"
-            ${tipsEnabled ? '' : 'disabled'}
-            title="${tipsEnabled ? 'Send a tip' : 'This post was ruled fake — tipping disabled'}">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-              stroke="currentColor" stroke-width="2">
-              <path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>
-            </svg>
-            <span class="post-action-value mono"
-              data-tips="${this.escapeHTML(post.id)}"
-              data-total="${post.tips_received || 0}">
-              ${formatAurum(post.tips_received || 0)}
-            </span>
-          </button>
-
+          <button class="btn-tip post-action-btn"
+  data-post-id="${this.escapeHTML(post.id)}"
+  data-receiver-id="${this.escapeHTML(post.user_id || '')}"
+  data-currency="${this.escapeHTML(post.tip_currency_code || 'USD')}"
+  ${tipsEnabled ? '' : 'disabled'}
+  title="${tipsEnabled ? 'Send a tip in ' + this.escapeHTML(post.tip_currency_code || 'USD') : 'This post was ruled fake — tipping disabled'}">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" stroke-width="2">
+    <path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>
+  </svg>
+  <span class="post-action-value">
+    Tip · ${this.escapeHTML(post.tip_currency_code || 'USD')}
+  </span>
+</button>
           <button class="btn-cheer post-action-btn ${post.user_cheered ? 'cheered' : ''}"
             data-post-id="${this.escapeHTML(post.id)}"
             ${post.user_cheered ? 'disabled' : ''}>
