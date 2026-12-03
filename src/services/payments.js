@@ -1,319 +1,324 @@
 // ============================================================
 // AURUM Payment Service
 // Provider-independent payment orchestration.
-// Provider-specific API operations belong in adapters.
+// NGN: Paystack
+// USD, GHS, KES, ZAR: Flutterwave
 // ============================================================
 
-import { PaystackAdapter } from "./paystackAdapter.js";
+import { PaystackAdapter } from './paystackAdapter.js';
+import { FlutterwaveAdapter } from './flutterwaveAdapter.js';
+
+const PROVIDER_BY_CURRENCY = Object.freeze({
+NGN: 'paystack',
+USD: 'flutterwave',
+GHS: 'flutterwave',
+KES: 'flutterwave',
+ZAR: 'flutterwave',
+});
 
 export class PaymentService {
-  constructor(env, options = {}) {
-	  this.env = env;
-    this.adapters = options.adapters || {
-      paystack: new PaystackAdapter(env.PAYSTACK_SECRET_KEY),
-    };
+constructor(env, options = {}) {
+this.env = env;
 
-    this.defaultProvider = env.PAYMENT_PROVIDER || "paystack";
-    this.currency = env.PAYMENT_CURRENCY || env.PAYSTACK_CURRENCY || "NGN";
+this.adapters = options.adapters || {
+  paystack: new PaystackAdapter(env.PAYSTACK_SECRET_KEY),
+  flutterwave: new FlutterwaveAdapter(env.FLUTTERWAVE_SECRET_KEY),
+};
 
-    // Preserved for legacy callers during migration.
-    this.PLATFORM_FEE_PERCENT = 0.05;
-    this.usdToNgnRate = parseFloat(env.USD_TO_NGN_RATE) || 1600;
-  }
+this.defaultProvider = 'paystack';
+this.currency = 'NGN';
 
-  getProvider(providerName = this.defaultProvider) {
-    const provider = this.adapters[providerName];
+// Legacy compatibility only.
+this.PLATFORM_FEE_PERCENT = 0.02;
+this.usdToNgnRate = null;
 
-    if (!provider) {
-      throw new Error(`Unsupported payment provider: ${providerName}`);
-    }
+}
 
-    return provider;
-  }
+getProvider(providerName = this.defaultProvider) {
+const provider = this.adapters[providerName];
 
-	  assertCurrencySupported(currencyCode, operationType, providerName = this.defaultProvider) {
-    currencyCode = String(currencyCode || '').toUpperCase();
+if (!provider) {
+  throw new Error(`Unsupported payment provider: ${providerName}`);
+}
 
-    if (!['deposit', 'withdrawal'].includes(operationType)) {
-      throw new Error('Invalid payment operation type');
-    }
+return provider;
 
-    const provider = this.getProvider(providerName);
+}
 
-    if (providerName === 'paystack') {
-      const envKey = operationType === 'deposit'
-        ? 'PAYSTACK_DEPOSIT_CURRENCIES'
-        : 'PAYSTACK_WITHDRAWAL_CURRENCIES';
+getProviderForCurrency(currencyCode) {
+const currency = String(currencyCode || '').toUpperCase();
+const providerName = PROVIDER_BY_CURRENCY[currency];
 
-      const configured = this.env?.[envKey];
+if (!providerName) {
+  throw new Error(`No payment provider configured for ${currency}`);
+}
 
-      const allowedCurrencies = (
-        typeof configured === 'string' && configured.trim()
-          ? configured
-          : 'NGN'
-      )
-        .split(',')
-        .map(value => value.trim().toUpperCase())
-        .filter(Boolean);
+return providerName;
 
-      if (!allowedCurrencies.includes(currencyCode)) {
-        throw new Error(
-          `Paystack ${operationType} is not enabled for ${currencyCode}`
-        );
-      }
+}
 
-      return true;
-    }
+assertCurrencySupported(currencyCode, operationType, providerName = null) {
+const currency = String(currencyCode || '').toUpperCase();
 
-    throw new Error(
-      `Currency capability has not been configured for provider: ${providerName}`
-    );
-		}
+if (!['deposit', 'withdrawal'].includes(operationType)) {
+  throw new Error('Invalid payment operation type');
+}
 
-  // ----------------------------------------------------------
-  // Provider-independent payment operations
-  // ----------------------------------------------------------
+const selectedProvider =
+  providerName || this.getProviderForCurrency(currency);
 
-  async initializePayment({
-    provider,
-    email,
-    amountMinor,
-    currencyCode,
+if (selectedProvider !== this.getProviderForCurrency(currency)) {
+  throw new Error(
+    `${currency} must use ${this.getProviderForCurrency(currency)}`
+  );
+}
+
+this.getProvider(selectedProvider);
+
+const envKey = selectedProvider === 'paystack'
+  ? `PAYSTACK_${operationType.toUpperCase()}_CURRENCIES`
+  : `FLUTTERWAVE_${operationType.toUpperCase()}_CURRENCIES`;
+
+const defaultCurrencies = selectedProvider === 'paystack'
+  ? 'NGN'
+  : 'USD,GHS,KES,ZAR';
+
+const configured = this.env?.[envKey];
+
+const allowedCurrencies = (
+  typeof configured === 'string' && configured.trim()
+    ? configured
+    : defaultCurrencies
+)
+  .split(',')
+  .map(value => value.trim().toUpperCase())
+  .filter(Boolean);
+
+if (!allowedCurrencies.includes(currency)) {
+  throw new Error(
+    `${selectedProvider} ${operationType} is not enabled for ${currency}`
+  );
+}
+
+return true;
+
+}
+
+async initializePayment({
+provider,
+email,
+amountMinor,
+currencyCode,
+reference,
+callbackUrl,
+metadata,
+}) {
+return this.getProvider(provider).initializePayment({
+email,
+amountMinor,
+currencyCode,
+reference,
+callbackUrl,
+metadata,
+});
+}
+
+async verifyPayment(reference, provider) {
+return this.getProvider(provider).verifyPayment(reference);
+}
+
+async createTransfer({
+provider,
+amountMinor,
+currencyCode,
+recipientCode,
+reference,
+reason,
+}) {
+return this.getProvider(provider).createTransfer({
+amountMinor,
+currencyCode,
+recipientCode,
+reference,
+reason,
+});
+}
+
+async verifyTransfer(reference, provider) {
+return this.getProvider(provider).verifyTransfer(reference);
+}
+
+toChargeAmount(amount) {
+return amount;
+}
+
+async createCustomer({ email, firstName, lastName, userId }) {
+const provider = this.getProvider();
+
+if (typeof provider.createCustomer !== 'function') {
+  throw new Error('Selected provider does not support customer creation');
+}
+
+return provider.createCustomer({
+  email,
+  first_name: firstName,
+  last_name: lastName,
+  metadata: { aurum_user_id: userId },
+});
+
+}
+
+async initializeWalletDeposit({
+email,
+amount,
+userId,
+callbackUrl,
+}) {
+const reference = "wallet_${userId}_${Date.now()}";
+
+const result = await this.getProvider().initializePayment({
+  email,
+  amountMinor: Math.round(amount * 100),
+  currencyCode: this.currency,
+  reference,
+  callbackUrl,
+  metadata: {
+    type: 'wallet_deposit',
+    user_id: userId,
     reference,
-    callbackUrl,
-    metadata,
-  }) {
-    return this.getProvider(provider).initializePayment({
-      email,
-      amountMinor,
-      currencyCode,
-      reference,
-      callbackUrl,
-      metadata,
-    });
-  }
+  },
+});
 
-  async verifyPayment(reference, provider) {
-    return this.getProvider(provider).verifyPayment(reference);
-  }
+return {
+  authorization_url: result.authorizationUrl,
+  reference: result.reference || reference,
+};
 
-  async createTransfer({
-    provider,
-    amountMinor,
-    currencyCode,
-    recipientCode,
-    reference,
-    reason,
-  }) {
-    return this.getProvider(provider).createTransfer({
-      amountMinor,
-      currencyCode,
-      recipientCode,
-      reference,
-      reason,
-    });
-  }
+}
 
-  async verifyTransfer(reference, provider) {
-    return this.getProvider(provider).verifyTransfer(reference);
-  }
+async createTransferRecipient({
+name,
+account_number,
+bank_code,
+currency = 'NGN',
+}) {
+const provider = this.getProvider();
 
-  // ----------------------------------------------------------
-  // Legacy compatibility helpers
-  // ----------------------------------------------------------
+if (typeof provider.createTransferRecipient !== 'function') {
+  throw new Error('Selected provider does not support transfer recipients');
+}
 
-  toChargeAmount(usdAmount) {
-    if (this.currency === "USD") {
-      return usdAmount;
-    }
+return provider.createTransferRecipient({
+  name,
+  account_number,
+  bank_code,
+  currency,
+});
 
-    return Math.round(usdAmount * this.usdToNgnRate * 100) / 100;
-  }
+}
 
-  async createCustomer({ email, firstName, lastName, userId }) {
-    const provider = this.getProvider();
+async initiateWithdrawal({
+amount,
+recipientCode,
+userId,
+}) {
+const provider = this.getProvider();
 
-    if (typeof provider.createCustomer !== "function") {
-      throw new Error("Selected payment provider does not support customer creation");
-    }
+if (typeof provider.createTransfer !== 'function') {
+  throw new Error('Selected provider does not support transfers');
+}
 
-    return provider.createCustomer({
-      email,
-      first_name: firstName,
-      last_name: lastName,
-      metadata: { aurum_user_id: userId },
-    });
-  }
+if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
+  throw new Error('Withdrawal amount must be positive');
+}
 
-  async initializeWalletDeposit({
-    email,
-    amount,
-    userId,
-    callbackUrl,
-  }) {
-    const reference = `wallet_${userId}_${Date.now()}`;
+return provider.createTransfer({
+  amountMinor: Math.round(amount * 100),
+  currencyCode: this.currency,
+  recipientCode,
+  reference: `withdrawal_${userId}_${Date.now()}`,
+  reason: `AURUM wallet withdrawal for user ${userId}`,
+});
 
-    const result = await this.getProvider().initializePayment({
-      email,
-      amountMinor: Math.round(this.toChargeAmount(amount) * 100),
-      currencyCode: this.currency,
-      reference,
-      callbackUrl,
-      metadata: {
-        type: "wallet_deposit",
-        user_id: userId,
-        reference,
-        usd_amount: amount,
-      },
-    });
+}
 
-    return {
-      authorization_url: result.authorizationUrl,
-      reference: result.reference || reference,
-    };
-  }
+async initializeSubscriptionPayment({
+email,
+amount,
+tier,
+userId,
+callbackUrl,
+}) {
+const reference = "sub_${tier}_${userId}_${Date.now()}";
 
-  async createTransferRecipient({
-    name,
-    account_number,
-    bank_code,
-    currency = "NGN",
-  }) {
-    const provider = this.getProvider();
-
-    if (typeof provider.createTransferRecipient !== "function") {
-      throw new Error("Selected payment provider does not support transfer recipients");
-    }
-
-    return provider.createTransferRecipient({
-      name,
-      account_number,
-      bank_code,
-      currency,
-    });
-  }
-
-    async initiateWithdrawal({
-    amount,
-    recipientCode,
-    userId,
-  }) {
-    const provider = this.getProvider();
-
-    if (typeof provider.createTransfer !== 'function') {
-      throw new Error(
-        'Selected payment provider does not support transfers'
-      );
-    }
-
-    if (
-      typeof amount !== 'number' ||
-      !Number.isFinite(amount) ||
-      amount <= 0
-    ) {
-      throw new Error('Withdrawal amount must be positive');
-    }
-
-    const amountMinor = Math.round(amount * 100);
-
-    return provider.createTransfer({
-      amountMinor,
-      currencyCode: this.currency,
-      recipientCode,
-      reference: `withdrawal_${userId}_${Date.now()}`,
-      reason: `AURUM wallet withdrawal for user ${userId}`,
-    });
-  }
-
-  async initializeSubscriptionPayment({
-    email,
-    amount,
+const result = await this.getProvider().initializePayment({
+  email,
+  amountMinor: Math.round(amount * 100),
+  currencyCode: this.currency,
+  reference,
+  callbackUrl,
+  metadata: {
+    type: 'subscription',
     tier,
-    userId,
-    callbackUrl,
-  }) {
-    const reference = `sub_${tier}_${userId}_${Date.now()}`;
+    user_id: userId,
+    reference,
+  },
+});
 
-    const result = await this.getProvider().initializePayment({
-      email,
-      amountMinor: Math.round(this.toChargeAmount(amount) * 100),
-      currencyCode: this.currency,
-      reference,
-      callbackUrl,
-      metadata: {
-        type: "subscription",
-        tier,
-        user_id: userId,
-        reference,
-        usd_amount: amount,
-      },
-    });
+return {
+  authorization_url: result.authorizationUrl,
+  reference: result.reference || reference,
+  tier,
+};
 
-    return {
-      authorization_url: result.authorizationUrl,
-      reference: result.reference || reference,
-      tier,
-    };
-  }
+}
 
-  async initializeChallengePayment({
-    email,
-    amount,
-    challengeId,
-    userId,
-    callbackUrl,
-  }) {
-    const reference = `challenge_${userId}_${challengeId}_${Date.now()}`;
+async initializeChallengePayment({
+email,
+amount,
+challengeId,
+userId,
+callbackUrl,
+}) {
+const reference = "challenge_${userId}_${challengeId}_${Date.now()}";
 
-    const result = await this.getProvider().initializePayment({
-      email,
-      amountMinor: Math.round(this.toChargeAmount(amount) * 100),
-      currencyCode: this.currency,
-      reference,
-      callbackUrl,
-      metadata: {
-        type: "challenge_entry",
-        challenge_id: challengeId,
-        user_id: userId,
-        reference,
-        usd_amount: amount,
-      },
-    });
+const result = await this.getProvider().initializePayment({
+  email,
+  amountMinor: Math.round(amount * 100),
+  currencyCode: this.currency,
+  reference,
+  callbackUrl,
+  metadata: {
+    type: 'challenge_entry',
+    challenge_id: challengeId,
+    user_id: userId,
+    reference,
+  },
+});
 
-    return {
-      authorization_url: result.authorizationUrl,
-      reference: result.reference || reference,
-    };
-  }
+return {
+  authorization_url: result.authorizationUrl,
+  reference: result.reference || reference,
+};
 
-  async payoutWinner({
-    amount,
-    recipientCode,
-    challengeId,
-  }) {
-    const fee = parseFloat(
-      (amount * this.PLATFORM_FEE_PERCENT).toFixed(2)
-    );
+}
 
-    const payout = amount - fee;
+async payoutWinner({ amount, recipientCode, challengeId }) {
+return this.initiateWithdrawal({
+amount,
+recipientCode,
+userId: "challenge_${challengeId}",
+});
+}
 
-    return this.initiateWithdrawal({
-      amount: payout,
-      recipientCode,
-      userId: `challenge_${challengeId}`,
-    });
-  }
+calculateFee(amount) {
+return Number((amount * 0.02).toFixed(2));
+}
 
-  calculateFee(amount) {
-    return parseFloat(
-      (amount * this.PLATFORM_FEE_PERCENT).toFixed(2)
-    );
-  }
-
-  getSubscriptionPlans() {
-    return {
-      contender: "PLN_pro_contender",
-      sovereign: "PLN_sovereign",
-    };
-  }
+getSubscriptionPlans() {
+return {
+contender: 'PLN_pro_contender',
+sovereign: 'PLN_sovereign',
+};
+}
 }
