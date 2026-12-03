@@ -128,22 +128,23 @@ return this.getProvider(provider).verifyPayment(reference);
 }
 
 async createTransfer({
-provider,
-amountMinor,
-currencyCode,
-recipientCode,
-reference,
-reason,
+  provider,
+  amountMinor,
+  currencyCode,
+  recipientCode,
+  recipientDetails,
+  reference,
+  reason,
 }) {
-return this.getProvider(provider).createTransfer({
-amountMinor,
-currencyCode,
-recipientCode,
-reference,
-reason,
-});
+  return this.getProvider(provider).createTransfer({
+    amountMinor,
+    currencyCode,
+    recipientCode,
+    recipientDetails,
+    reference,
+    reason,
+  });
 }
-
 async verifyTransfer(reference, provider) {
 return this.getProvider(provider).verifyTransfer(reference);
 }
@@ -201,6 +202,7 @@ async createTransferRecipient({
   name,
   account_number,
   bank_code,
+  bank_name,
   currency,
 }) {
   const selectedProvider = this.getProvider(provider);
@@ -213,6 +215,7 @@ async createTransferRecipient({
     name,
     account_number,
     bank_code,
+    bank_name,
     currency,
   });
 }
