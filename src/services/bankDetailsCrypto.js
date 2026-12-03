@@ -81,3 +81,50 @@ export async function decryptBankAccountNumber(
 
   return new TextDecoder().decode(decrypted);
 }
+
+export async function encryptPayoutDetails(details, env) {
+  if (
+    !details ||
+    typeof details !== 'object' ||
+    Array.isArray(details)
+  ) {
+    throw new Error('Payout details must be an object');
+  }
+
+  const key = await getEncryptionKey(env);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+
+  const encrypted = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    new TextEncoder().encode(JSON.stringify(details))
+  );
+
+  return {
+    ciphertext: toBase64(new Uint8Array(encrypted)),
+    iv: toBase64(iv),
+  };
+}
+
+export async function decryptPayoutDetails(ciphertext, iv, env) {
+  if (!ciphertext || !iv) return {};
+
+  const key = await getEncryptionKey(env);
+
+  const decrypted = await crypto.subtle.decrypt(
+    {
+      name: 'AES-GCM',
+      iv: fromBase64(iv),
+    },
+    key,
+    fromBase64(ciphertext)
+  );
+
+  const value = JSON.parse(new TextDecoder().decode(decrypted));
+
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('Stored payout details are invalid');
+  }
+
+  return value;
+}
