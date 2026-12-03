@@ -174,31 +174,35 @@ window.LedgerPage = {
               <input class="input" type="url" id="fp-evidence" placeholder="https://... (certificate, screenshot, proof)" />
 			  <div class="input-group">
 				  <label class="input-label" for="fp-tip-currency">
-				    Currency accepted for tips
-				  </label>
+  Proof stake and tip currency
+</label>>
 				  <select class="input" id="fp-tip-currency">
 				    <option value="">Loading supported currencies...</option>
 				  </select>
 				  <small style="color:var(--color-text-muted);">
-				    This is separate from the USD-denominated proof stake.
-				  </small>
+  Your proof stake and all tips on this post will use this currency.
+</small>
 				</div>
               <p class="input-hint">Optional — a link to proof of your achievement.</p>
             </div>
 
             <div class="input-group">
-              <label class="input-label">Stake</label>
-              <select class="input" id="fp-stake">
-                <option value="5">$5</option>
-                <option value="10">$10</option>
-                <option value="25">$25</option>
-                <option value="50">$50</option>
-                <option value="100">$100</option>
-                <option value="250">$250</option>
-                <option value="500">$500</option>
-                <option value="1000">$1,000</option>
-              </select>
-            </div>
+  <label class="input-label" for="fp-stake">
+    Proof stake amount
+  </label>
+  <input
+    class="input"
+    id="fp-stake"
+    type="number"
+    min="5"
+    step="any"
+    value="5"
+    placeholder="Enter stake amount"
+  />
+  <small style="color:var(--color-text-muted);">
+    Minimum 5 units of the selected currency. Your stake and post tips use the same currency.
+  </small>
+</div>
 
             <div style="display:flex;gap:var(--space-3);margin-top:var(--space-2);">
               <button class="btn btn-ghost btn-full" id="btn-fp-cancel">Cancel</button>
@@ -415,52 +419,67 @@ window.LedgerPage = {
 },
 
   async submitFullPost() {
-    const title       = document.getElementById('fp-title')?.value.trim();
-    const category    = document.getElementById('fp-category')?.value;
-    const description = document.getElementById('fp-description')?.value.trim();
-    const evidence    = document.getElementById('fp-evidence')?.value.trim();
-    const stake       = document.getElementById('fp-stake')?.value;
-    const btn         = document.getElementById('btn-fp-submit');
-	const tipCurrency = document.getElementById('fp-tip-currency')?.value;
-    if (!description) {
-      AURUM.showToast('Add a description of your win.', 'error');
-      return;
-    }
-	  
-if (!tipCurrency || !this.tipCurrencyMap?.has(tipCurrency)) {
-  return AURUM.showToast('Choose a supported currency for tips.', 'error');
-}
-	  
-    btn.textContent = 'Posting...';
-    btn.disabled    = true;
+  const title = document.getElementById('fp-title')?.value.trim();
+  const category = document.getElementById('fp-category')?.value;
+  const description = document.getElementById('fp-description')?.value.trim();
+  const evidence = document.getElementById('fp-evidence')?.value.trim();
+  const stakeAmount = Number(document.getElementById('fp-stake')?.value);
+  const currencyCode = document.getElementById('fp-tip-currency')?.value;
+  const button = document.getElementById('btn-fp-submit');
 
-    try {
-      await AURUM.LedgerAPI.createPost({
-        content: description,
-        stake_amount: parseFloat(stake),
-        title: title || undefined,
-		tip_currency_code: tipCurrency,
-        achievement_category: category || undefined,
-        media_urls: evidence || undefined,
-      });
+  if (!description) {
+    return AURUM.showToast('Add a description of your win.', 'error');
+  }
 
-      /* Reset fields */
-      document.getElementById('fp-title').value = '';
-      document.getElementById('fp-category').value = '';
-      document.getElementById('fp-description').value = '';
-      document.getElementById('fp-evidence').value = '';
+  if (!currencyCode || !this.tipCurrencyMap?.has(currencyCode)) {
+    return AURUM.showToast('Choose a supported post currency.', 'error');
+  }
 
-      AURUM.showToast('Win posted. Stake locked.', 'gold');
-      this.closeFullPostSheet();
-      this.loadPosts(false);
-    } catch (err) {
-      AURUM.showToast(err.message || 'Post failed.', 'error');
-    } finally {
-      btn.textContent = 'Post Win';
-      btn.disabled    = false;
-    }
-  },
+  if (!Number.isFinite(stakeAmount) || stakeAmount < 5) {
+    return AURUM.showToast('The minimum proof stake is 5 currency units.', 'error');
+  }
 
+  const exponent = this.tipCurrencyMap.get(currencyCode);
+  const amountMinor = Math.round(stakeAmount * (10 ** exponent));
+
+  if (
+    !Number.isSafeInteger(amountMinor) ||
+    amountMinor <= 0 ||
+    Math.abs(amountMinor / (10 ** exponent) - stakeAmount) > 0.00000001
+  ) {
+    return AURUM.showToast('Enter a valid amount for this currency.', 'error');
+  }
+
+  button.textContent = 'Posting...';
+  button.disabled = true;
+
+  try {
+    await AURUM.LedgerAPI.createPost({
+      content: description,
+      amount_minor: amountMinor,
+      currency_code: currencyCode,
+      tip_currency_code: currencyCode,
+      title: title || undefined,
+      achievement_category: category || undefined,
+      media_urls: evidence || undefined,
+    });
+
+    document.getElementById('fp-title').value = '';
+    document.getElementById('fp-category').value = '';
+    document.getElementById('fp-description').value = '';
+    document.getElementById('fp-evidence').value = '';
+    document.getElementById('fp-stake').value = '5';
+
+    AURUM.showToast('Win posted. Stake locked in escrow.', 'gold');
+    this.closeFullPostSheet();
+    this.loadPosts(false);
+  } catch (error) {
+    AURUM.showToast(error.message || 'Post failed.', 'error');
+  } finally {
+    button.textContent = 'Post Win';
+    button.disabled = false;
+  }
+},
   bindPostEvents() {
     document.querySelectorAll('.btn-post-profile').forEach(btn => {
       if (btn.dataset.bound) return;
@@ -468,29 +487,6 @@ if (!tipCurrency || !this.tipCurrencyMap?.has(tipCurrency)) {
       btn.addEventListener('click', () => App.openPublicProfile(btn.dataset.username));
     });
     /* ---- Tip buttons ---- */
-    document.querySelectorAll('.btn-tip').forEach(btn => {
-      if (btn.dataset.bound) return;
-      btn.dataset.bound = '1';
-
-      btn.addEventListener('click', async () => {
-        const postId     = btn.dataset.postId;
-        const receiverId = btn.dataset.receiverId;
-        const counterEl  = document.querySelector(`[data-tips="${postId}"]`);
-        const prev       = parseFloat(counterEl?.dataset.total || '0');
-
-        if (!receiverId) {
-          AURUM.showToast('Could not identify post author for tip.', 'error');
-          return;
-        }
-
-        if (counterEl) {
-          const optimistic = prev + 1;
-          counterEl.textContent     = formatAurum(optimistic);
-          counterEl.dataset.total   = optimistic;
-          btn.style.color           = 'var(--color-gold)';
-        }
-
-        /* ---- Tip buttons ---- */
 document.querySelectorAll('.btn-tip').forEach(btn => {
   if (btn.dataset.bound) return;
   btn.dataset.bound = '1';
@@ -511,10 +507,7 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
       return;
     }
 
-    const majorUnitFactor = 10 ** exponent;
-    const amountInput = prompt(
-      `Enter tip amount in ${currencyCode}:`
-    );
+    const amountInput = prompt(`Enter tip amount in ${currencyCode}:`);
 
     if (amountInput === null) return;
 
@@ -525,7 +518,7 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
       return;
     }
 
-    const amountMinor = Math.round(amount * majorUnitFactor);
+    const amountMinor = Math.round(amount * (10 ** exponent));
 
     if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
       AURUM.showToast('Tip amount is invalid or too large.', 'error');
@@ -550,7 +543,7 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
     }
   });
 });
-    /* ---- Cheer (Gold Button on posts) ---- */
+	  /* ---- Cheer (Gold Button on posts) ---- */
     document.querySelectorAll('.btn-cheer').forEach(btn => {
       if (btn.dataset.bound) return;
       btn.dataset.bound = '1';
@@ -1006,7 +999,15 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
           <span class="post-action-value mono" data-comment-count="${this.escapeHTML(post.id)}">${commentCount}</span>
         </button>
       `;
+const stakeExponent = Number(post.stake_currency_exponent ?? 2);
 
+const stakeDisplay = post.legacy_usd_record === 1
+  ? `$${Number(post.stake_amount_usd ?? 0).toFixed(2)}`
+  : `${this.escapeHTML(post.stake_currency_code || 'USD')} ${
+      (Number(post.stake_amount_minor || 0) / (10 ** stakeExponent))
+        .toFixed(stakeExponent)
+    }`;
+	  
     return `
       <div class="post-card card fade-in">
         <div class="post-header">
@@ -1029,7 +1030,7 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
           </div>
           ${isSocial ? '<div class="post-stake" style="border-color:var(--color-text-muted);"><span class="post-stake-label">Social post · no stake</span></div>' : `<div class="post-stake" style="border-color:${stakeColor};">
             <span class="post-stake-amount mono" style="color:${stakeColor};">
-              ₳${post.stake_amount_usd || (post.stake_amount_cents / 100) || 5}
+              ${stakeDisplay}
             </span>
             <span class="post-stake-label">stake</span>
           </div>`}
