@@ -173,11 +173,11 @@ window.LedgerPage = {
               <label class="input-label">Evidence (link)</label>
               <input class="input" type="url" id="fp-evidence" placeholder="https://... (certificate, screenshot, proof)" />
 			  <div class="input-group">
-				  <label class="input-label" for="fp-tip-currency">
-  Proof stake and tip currency
-</label>>
-				  <select class="input" id="fp-tip-currency">
-				    <option value="">Loading supported currencies...</option>
+  <label class="input-label" for="fp-tip-currency">
+    Proof stake and tip currency
+  </label>
+  <select class="input" id="fp-tip-currency">
+    <option value="">Loading supported currencies...</option>
 				  </select>
 				  <small style="color:var(--color-text-muted);">
   Your proof stake and all tips on this post will use this currency.
