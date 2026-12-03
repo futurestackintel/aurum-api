@@ -131,19 +131,18 @@ export class FlutterwaveAdapter {
     };
   }
 
-  async createTransferRecipient({
+    async createTransferRecipient({
     name,
     account_number,
     bank_code,
+    bank_name,
     currency,
   }) {
     const data = await this.request('POST', '/beneficiaries', {
       beneficiary_name: requireText(name, 'Beneficiary name'),
-      account_number: requireText(
-        account_number,
-        'Account number'
-      ),
+      account_number: requireText(account_number, 'Account number'),
       account_bank: requireText(bank_code, 'Bank code'),
+      bank_name: bank_name ? requireText(bank_name, 'Bank name') : undefined,
       currency: validateCurrencyCode(currency),
     });
 
@@ -157,32 +156,57 @@ export class FlutterwaveAdapter {
     amountMinor,
     currencyCode,
     recipientCode,
+    recipientDetails = {},
     reference,
     reason,
   }) {
     assertSafeMinorUnits(amountMinor);
 
-    const data = await this.request('POST', '/transfers', {
+    const details = recipientDetails || {};
+
+    const body = {
       beneficiary: Number(recipientCode),
+      account_bank: requireText(
+        details.bank_code,
+        'Recipient bank code'
+      ),
+      account_number: requireText(
+        details.account_number,
+        'Recipient account number'
+      ),
+      beneficiary_name: requireText(
+        details.account_name,
+        'Beneficiary name'
+      ),
       amount: fromMinorUnits(amountMinor, 2),
       currency: validateCurrencyCode(currencyCode),
       reference: requireText(reference, 'Transfer reference'),
       narration: requireText(reason, 'Transfer narration'),
-    });
+    };
+
+    // Flutterwave requires these additional fields for ZAR bank payouts.
+    if (currencyCode === 'ZAR') {
+      body.first_name = requireText(details.first_name, 'Beneficiary first name');
+      body.last_name = requireText(details.last_name, 'Beneficiary last name');
+      body.email = requireText(details.email, 'Beneficiary email');
+      body.mobile_number = requireText(details.mobile_number, 'Beneficiary mobile number');
+      body.recipient_address = requireText(
+        details.recipient_address,
+        'Beneficiary residential address'
+      );
+    }
+
+    const data = await this.request('POST', '/transfers', body);
 
     return {
       provider: this.providerName,
       reference: data.reference || reference,
       transferCode: String(data.id),
-      amountMinor: toMinorUnits(
-        String(data.amount),
-        2
-      ),
+      amountMinor: toMinorUnits(String(data.amount), 2),
       currencyCode: validateCurrencyCode(data.currency),
       status: data.status || 'NEW',
     };
   }
-
     async verifyTransfer(transferId) {
     transferId = requireText(transferId, 'Flutterwave transfer ID');
 
