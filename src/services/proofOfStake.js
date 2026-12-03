@@ -70,7 +70,24 @@ export async function createPost(clerkId, body, db) {
   if (!dbUser) return { error: 'User not found. Please complete registration.' };
 
   const userId = dbUser.id;
+const tipCurrencyCode = typeof body.tip_currency_code === 'string'
+  ? body.tip_currency_code.trim().toUpperCase()
+  : '';
 
+if (!/^[A-Z]{3}$/.test(tipCurrencyCode)) {
+  return { error: 'Choose a valid currency for tips on this post.' };
+}
+
+const enabledTipCurrency = await db.prepare(`
+  SELECT currency_code
+  FROM financial_currencies
+  WHERE currency_code = ?
+    AND is_enabled = 1
+`).bind(tipCurrencyCode).first();
+
+if (!enabledTipCurrency) {
+  return { error: 'This tipping currency is not currently supported.' };
+}
   // Validate content
   if (!content || content.trim().length === 0) {
     return { error: 'Post content is required' };
@@ -135,18 +152,18 @@ export async function createPost(clerkId, body, db) {
   // stake_amount stored as cents, tips_received_cents starts at 0
   const stakeAmountCents = Math.round(stake_amount * 100);
 
-  await db
+    await db
     .prepare(`
       INSERT INTO posts
         (id, user_id, content, media_urls, title, achievement_category,
-         stake_amount_cents, tips_received_cents, moderation_status,
-         created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'active', ?, ?)
+         stake_amount_cents, tips_received_cents, tip_currency_code,
+         moderation_status, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 'active', ?, ?)
     `)
     .bind(
       postId, userId, content.trim(), media_urls ?? null,
       title?.trim() || null, achievement_category ?? null,
-      stakeAmountCents, now, now
+      stakeAmountCents, tipCurrencyCode, now, now
     )
     .run();
   // Insert into post_stakes — stake status tracked here, not on posts table
@@ -166,6 +183,7 @@ export async function createPost(clerkId, body, db) {
       league:               user.league,
       verified:             !!badge,
       title:                title?.trim() || null,
+			tip_currency_code: 		tipCurrencyCode,
       achievement_category: achievement_category ?? null,
       content:              content.trim(),
       media_urls:           media_urls ?? null,
@@ -687,7 +705,7 @@ export async function getLedgerPosts(limit, offset, db, viewerId = null, viewerL
   const { results } = await db
     .prepare(`
       WITH ledger_rows AS (
-        SELECT p.id, p.user_id, p.title, p.post_type, p.achievement_category, p.content, p.media_urls,
+        SELECT p.id, p.user_id, p.title, p.post_type, p.tip_currency_code, p.achievement_category, p.content, p.media_urls,
           p.tips_received_cents, p.created_at, p.comment_count,
           ps.amount_usd AS stake_amount_usd, ps.status AS stake_status,
           u.username AS author_username, u.league AS author_league, u.avatar_url AS author_avatar,
@@ -709,7 +727,7 @@ export async function getLedgerPosts(limit, offset, db, viewerId = null, viewerL
           ))
       )
       SELECT id, CASE WHEN identity_hidden = 1 THEN NULL ELSE user_id END AS user_id,
-        title, post_type, achievement_category, content, media_urls,
+        title, post_type, tip_currency_code, achievement_category, content, media_urls,
         tips_received_cents, created_at, stake_amount_usd, stake_status,
         CASE WHEN identity_hidden = 1 THEN 'Anonymous' ELSE author_username END AS username,
         CASE WHEN identity_hidden = 1 OR hide_league = 1 THEN NULL ELSE author_league END AS league,
