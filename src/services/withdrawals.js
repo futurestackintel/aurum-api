@@ -803,13 +803,29 @@ this.payments.assertCurrencySupported(
       throw new Error('User held-wallet account is unavailable');
     }
 
+        const operation = await this.db
+      .prepare(`
+        SELECT
+          metadata_json,
+          provider_amount_minor,
+          provider
+        FROM financial_payment_operations
+        WHERE id = ?
+      `)
+      .bind(operationId)
+      .first();
+
+    if (!operation?.provider) {
+      throw new Error('Withdrawal payment provider is missing');
+    }
+
     const providerAccount =
       await this.accounts.provisionProviderClearingAccount({
-        provider: this.provider,
+        provider: operation.provider,
         currencyCode,
       });
 
-    if (providerAccount.status !== 'active') {
+    if (!providerAccount || providerAccount.status !== 'active') {
       throw new Error('Provider clearing account is unavailable');
     }
 
