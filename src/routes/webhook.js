@@ -227,12 +227,272 @@ eventId = existing.id;
   }
 				}
 
+async function processFlutterwaveDepositWebhook({
+  event,
+  rawBody,
+  env,
+  DepositServiceClass = DepositService,
+}) {
+  const data = event.data || {};
+  const reference = data.tx_ref || data.reference;
+
+  if (
+    event.event !== 'charge.completed' ||
+    data.status !== 'successful' ||
+    !reference
+  ) {
+    return { ignored: true };
+  }
+
+  const operation = await env.DB
+    .prepare(`
+      SELECT *
+      FROM financial_payment_operations
+      WHERE provider = 'flutterwave'
+        AND provider_reference = ?
+        AND operation_type = 'deposit'
+    `)
+    .bind(reference)
+    .first();
+
+  if (!operation) {
+    throw new Error('Matching Flutterwave deposit operation not found');
+  }
+
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(rawBody)
+  );
+
+  const fingerprint = Array.from(new Uint8Array(digest))
+    .map(byte => byte.toString(16).padStart(2, '0'))
+    .join('');
+
+  const providerEventId = data.id ? String(data.id) : null;
+  let eventId = crypto.randomUUID();
+
+  const payload = {
+    event: event.event,
+    data: {
+      id: providerEventId,
+      tx_ref: reference,
+      amount: data.amount,
+      currency: data.currency,
+      status: data.status,
+    },
+  };
+
+  try {
+    await env.DB
+      .prepare(`
+        INSERT INTO financial_provider_events (
+          id,
+          provider,
+          event_type,
+          provider_event_id,
+          provider_reference,
+          event_fingerprint,
+          signature_verified,
+          processing_status,
+          payment_operation_id,
+          payload_json
+        )
+        VALUES (
+          ?, 'flutterwave', ?, ?, ?, ?, 1,
+          'received', ?, ?
+        )
+      `)
+      .bind(
+        eventId,
+        event.event,
+        providerEventId,
+        reference,
+        fingerprint,
+        operation.id,
+        JSON.stringify(payload)
+      )
+      .run();
+  } catch (error) {
+    const existing = await env.DB
+      .prepare(`
+        SELECT
+          id,
+          processing_status,
+          event_type,
+          provider_event_id,
+          provider_reference,
+          payment_operation_id,
+          event_fingerprint
+        FROM financial_provider_events
+        WHERE provider = 'flutterwave'
+          AND (
+            event_fingerprint = ?
+            OR (
+              ? IS NOT NULL
+              AND provider_event_id = ?
+            )
+          )
+        LIMIT 1
+      `)
+      .bind(fingerprint, providerEventId, providerEventId)
+      .first();
+
+    if (!existing) throw error;
+
+    const identityMatches =
+      existing.event_type === event.event &&
+      existing.provider_event_id === providerEventId &&
+      existing.provider_reference === reference &&
+      existing.payment_operation_id === operation.id &&
+      existing.event_fingerprint === fingerprint;
+
+    if (!identityMatches) {
+      throw new Error(
+        'Flutterwave event identity conflict; reconciliation required'
+      );
+    }
+
+    if (existing.processing_status !== 'failed') {
+      return {
+        duplicate: true,
+        status: existing.processing_status,
+      };
+    }
+
+    eventId = existing.id;
+  }
+
+  const claim = await env.DB
+    .prepare(`
+      UPDATE financial_provider_events
+      SET
+        processing_status = 'processing',
+        attempt_count = attempt_count + 1
+      WHERE id = ?
+        AND processing_status IN ('received', 'failed')
+        AND signature_verified = 1
+    `)
+    .bind(eventId)
+    .run();
+
+  if (claim.meta?.changes !== 1) {
+    return { duplicate: true, status: 'processing' };
+  }
+
+  try {
+    const deposits = new DepositServiceClass(env);
+
+    // confirmDeposit independently verifies the transaction
+    // with Flutterwave before posting any wallet credit.
+    await deposits.confirmDeposit({
+      userId: operation.user_id,
+      reference,
+      requestId: `flutterwave-webhook:${eventId}`,
+    });
+
+    await env.DB
+      .prepare(`
+        UPDATE financial_provider_events
+        SET
+          processing_status = 'processed',
+          processed_at = ?,
+          last_error = NULL
+        WHERE id = ?
+          AND processing_status = 'processing'
+      `)
+      .bind(new Date().toISOString(), eventId)
+      .run();
+
+    return { processed: true };
+  } catch (error) {
+    await env.DB
+      .prepare(`
+        UPDATE financial_provider_events
+        SET
+          processing_status = 'failed',
+          last_error = ?
+        WHERE id = ?
+          AND processing_status = 'processing'
+      `)
+      .bind(
+        String(error.message || 'Flutterwave deposit processing failed')
+          .slice(0, 500),
+        eventId
+      )
+      .run();
+
+    throw error;
+  }
+}
+
 export async function handleWebhookRoutes(
   pathname,
   request,
   env,
   { DepositServiceClass = DepositService } = {}
 ) {
+	if (pathname === '/webhook/flutterwave' && request.method === 'POST') {
+  const signature = request.headers.get('verif-hash');
+  const secretHash = env.FLUTTERWAVE_SECRET_HASH;
+
+  if (
+    typeof secretHash !== 'string' ||
+    !secretHash ||
+    typeof signature !== 'string' ||
+    signature !== secretHash
+  ) {
+    return new Response(
+      JSON.stringify({ error: 'Invalid Flutterwave signature' }),
+      {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+  }
+
+  const rawBody = await request.text();
+
+  let event;
+
+  try {
+    event = JSON.parse(rawBody);
+  } catch {
+    return new Response(
+      JSON.stringify({ error: 'Invalid JSON' }),
+      {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+  }
+
+  try {
+    await processFlutterwaveDepositWebhook({
+      event,
+      rawBody,
+      env,
+      DepositServiceClass,
+    });
+
+    return new Response(
+      JSON.stringify({ received: true }),
+      {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+  } catch (error) {
+    console.error('Flutterwave webhook processing error:', error);
+
+    return new Response(
+      JSON.stringify({ error: 'Flutterwave webhook processing failed' }),
+      {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+  }
+}
   if (pathname === '/webhook/paystack' && request.method === 'POST') {
 
     // ── Signature verification ────────────────────────────
