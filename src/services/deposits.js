@@ -36,7 +36,6 @@ export class DepositService {
     this.ledger = new LedgerService(this.db);
     this.accounts = new AccountProvisioningService(this.db);
     this.payments = options.payments || new PaymentService(env);
-    this.provider = env.PAYMENT_PROVIDER || 'paystack';
   }
 
   async initializeDeposit({
