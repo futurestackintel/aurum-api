@@ -152,6 +152,7 @@ export class FlutterwaveAdapter {
     };
   }
 
+  
   async createTransfer({
     amountMinor,
     currencyCode,
@@ -163,6 +164,7 @@ export class FlutterwaveAdapter {
     assertSafeMinorUnits(amountMinor);
 
     const details = recipientDetails || {};
+    const currency = validateCurrencyCode(currencyCode);
 
     const body = {
       beneficiary: Number(recipientCode),
@@ -179,21 +181,39 @@ export class FlutterwaveAdapter {
         'Beneficiary name'
       ),
       amount: fromMinorUnits(amountMinor, 2),
-      currency: validateCurrencyCode(currencyCode),
+      currency,
       reference: requireText(reference, 'Transfer reference'),
       narration: requireText(reason, 'Transfer narration'),
     };
 
-    // Flutterwave requires these additional fields for ZAR bank payouts.
-    if (currencyCode === 'ZAR') {
-      body.first_name = requireText(details.first_name, 'Beneficiary first name');
-      body.last_name = requireText(details.last_name, 'Beneficiary last name');
-      body.email = requireText(details.email, 'Beneficiary email');
-      body.mobile_number = requireText(details.mobile_number, 'Beneficiary mobile number');
-      body.recipient_address = requireText(
-        details.recipient_address,
-        'Beneficiary residential address'
-      );
+    // Flutterwave requires ZAR beneficiary details inside meta.
+    if (currency === 'ZAR') {
+      body.meta = [{
+        first_name: requireText(
+          details.first_name,
+          'Beneficiary first name'
+        ),
+        last_name: requireText(
+          details.last_name,
+          'Beneficiary last name'
+        ),
+        email: requireText(
+          details.email,
+          'Beneficiary email'
+        ),
+        mobile_number: requireText(
+          details.mobile_number,
+          'Beneficiary mobile number'
+        ),
+        beneficiary_mobile_number: requireText(
+          details.mobile_number,
+          'Beneficiary mobile number'
+        ),
+        recipient_address: requireText(
+          details.recipient_address,
+          'Beneficiary residential address'
+        ),
+      }];
     }
 
     const data = await this.request('POST', '/transfers', body);
@@ -207,6 +227,7 @@ export class FlutterwaveAdapter {
       status: data.status || 'NEW',
     };
   }
+
     async verifyTransfer(transferId) {
     transferId = requireText(transferId, 'Flutterwave transfer ID');
 
