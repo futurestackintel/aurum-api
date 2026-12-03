@@ -829,15 +829,7 @@ this.payments.assertCurrencySupported(
       throw new Error('Provider clearing account is unavailable');
     }
 
-		    const operation = await this.db
-      .prepare(`
-        SELECT metadata_json, provider_amount_minor, provider
-FROM financial_payment_operations
-WHERE id = ?
-      `)
-      .bind(operationId)
-      .first();
-
+		    
     let withdrawalMetadata = {};
 
     try {
