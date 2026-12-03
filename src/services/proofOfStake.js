@@ -6,7 +6,7 @@
 // Appeal window: 48 hours. Cron finalises slash after deadline.
 // Score updated on both outcomes.
 // ============================================================
-
+import { FinancialService } from './financialService.js';
 import { addScoreEvent } from './aurumScore.js';
 
 const POST_ELIGIBILITY_SQL = `
@@ -59,142 +59,203 @@ const VALID_FLAG_REASONS = ['fake_claim', 'no_evidence', 'misleading', 'spam'];
  * Returns post in the exact shape the frontend expects.
  */
 export async function createPost(clerkId, body, db) {
-  const { content, stake_amount, media_urls, title, achievement_category } = body;
+  const {
+    content,
+    media_urls,
+    title,
+    achievement_category,
+  } = body;
 
-  // Resolve Clerk ID to internal DB user ID
-  const dbUser = await db
-    .prepare(`SELECT id FROM users WHERE clerk_id = ?`)
-    .bind(clerkId)
-    .first();
+  if (typeof content !== 'string' || !content.trim()) {
+    return { error: 'Post content is required.' };
+  }
 
-  if (!dbUser) return { error: 'User not found. Please complete registration.' };
+  const dbUser = await db.prepare(`
+    SELECT id
+    FROM users
+    WHERE clerk_id = ?
+      AND account_deleted = 0
+      AND deleted_at IS NULL
+      AND is_suspended = 0
+  `).bind(clerkId).first();
+
+  if (!dbUser) {
+    return { error: 'User not found. Please complete registration.' };
+  }
 
   const userId = dbUser.id;
-const tipCurrencyCode = typeof body.tip_currency_code === 'string'
-  ? body.tip_currency_code.trim().toUpperCase()
-  : '';
 
-if (!/^[A-Z]{3}$/.test(tipCurrencyCode)) {
-  return { error: 'Choose a valid currency for tips on this post.' };
-}
+  const currencyCode = typeof body.currency_code === 'string'
+    ? body.currency_code.trim().toUpperCase()
+    : typeof body.tip_currency_code === 'string'
+      ? body.tip_currency_code.trim().toUpperCase()
+      : '';
 
-const enabledTipCurrency = await db.prepare(`
-  SELECT currency_code
-  FROM financial_currencies
-  WHERE currency_code = ?
-    AND is_enabled = 1
-`).bind(tipCurrencyCode).first();
-
-if (!enabledTipCurrency) {
-  return { error: 'This tipping currency is not currently supported.' };
-}
-  // Validate content
-  if (!content || content.trim().length === 0) {
-    return { error: 'Post content is required' };
+  if (!/^[A-Z]{3}$/.test(currencyCode)) {
+    return { error: 'Choose a supported currency for this post.' };
   }
 
-  // Validate stake
-  if (!stake_amount || stake_amount < 5) {
-    return { error: 'Minimum stake is $5' };
+  if (
+    body.tip_currency_code &&
+    body.tip_currency_code.trim().toUpperCase() !== currencyCode
+  ) {
+    return {
+      error: 'The proof stake and post tips must use the same currency.',
+    };
   }
 
-  // Check wallet balance before locking stake
-  const wallet = await db
-    .prepare(`SELECT id, balance_usd FROM wallets WHERE user_id = ?`)
-    .bind(userId)
-    .first();
+  const currency = await db.prepare(`
+    SELECT currency_code, minor_unit_exponent
+    FROM financial_currencies
+    WHERE currency_code = ?
+      AND is_enabled = 1
+  `).bind(currencyCode).first();
 
-  if (!wallet) {
-    return { error: 'Wallet not found. Please contact support.' };
+  if (!currency) {
+    return { error: 'This currency is not currently supported.' };
   }
 
-  if (wallet.balance_usd < stake_amount) {
-    return { error: 'Insufficient Aurum Balance to stake this amount.' };
+  const exponent = Number(currency.minor_unit_exponent);
+  const amountMinor = Number(body.amount_minor);
+
+  if (
+    !Number.isInteger(exponent) ||
+    exponent < 0 ||
+    exponent > 3
+  ) {
+    return { error: 'Invalid currency configuration.' };
   }
 
-  const now    = new Date().toISOString();
+  const minimumMinor = 5 * (10 ** exponent);
+
+  if (
+    !Number.isSafeInteger(amountMinor) ||
+    amountMinor < minimumMinor
+  ) {
+    return {
+      error: `The minimum proof stake is 5 ${currencyCode}.`,
+    };
+  }
+
+  const user = await db.prepare(`
+    SELECT username, league, aurum_score
+    FROM users
+    WHERE id = ?
+  `).bind(userId).first();
+
+  if (!user) return { error: 'User not found.' };
+
+  const badge = await db.prepare(`
+    SELECT badge_type
+    FROM badges
+    WHERE user_id = ?
+    LIMIT 1
+  `).bind(userId).first();
+
+  const now = new Date().toISOString();
   const postId = crypto.randomUUID();
+  const stakeId = crypto.randomUUID();
+  const fundingTransactionId = crypto.randomUUID();
 
-  // Get user info for response shape
-  const user = await db
-    .prepare(`SELECT username, league, aurum_score FROM users WHERE id = ?`)
-    .bind(userId)
-    .first();
+  const financial = new FinancialService(db);
 
-  if (!user) return { error: 'User not found' };
+  await financial.fundEscrow({
+    ownerType: 'user',
+    ownerId: userId,
+    escrowType: 'POST_STAKE',
+    escrowId: postId,
+    currencyCode,
+    amountMinor,
+    transactionId: fundingTransactionId,
+    idempotencyKey: `post-stake-funding:${postId}`,
+    actorType: 'member',
+    actorId: userId,
+    reference: postId,
+    metadata: {
+      post_id: postId,
+      stake_id: stakeId,
+      purpose: 'proof_post_stake',
+    },
+    atomicStatements: [
+      db.prepare(`
+        INSERT INTO posts (
+          id,
+          user_id,
+          content,
+          media_urls,
+          title,
+          achievement_category,
+          stake_amount_cents,
+          tips_received_cents,
+          tip_currency_code,
+          stake_currency_code,
+          moderation_status,
+          created_at,
+          updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, ?, 'active', ?, ?)
+      `).bind(
+        postId,
+        userId,
+        content.trim(),
+        media_urls ?? null,
+        title?.trim() || null,
+        achievement_category ?? null,
+        currencyCode,
+        currencyCode,
+        now,
+        now
+      ),
 
-  // Check if user has any verified badges
-  const badge = await db
-    .prepare(`SELECT badge_type FROM badges WHERE user_id = ? LIMIT 1`)
-    .bind(userId)
-    .first();
-
-  // Deduct stake from wallet balance
-  const newBalance = wallet.balance_usd - stake_amount;
-
-  await db
-    .prepare(`UPDATE wallets SET balance_usd = ?, updated_at = ? WHERE user_id = ?`)
-    .bind(newBalance, now, userId)
-    .run();
-
-  // Record wallet transaction for the stake lock
-  await db
-    .prepare(`
-      INSERT INTO wallet_transactions
-        (id, wallet_id, user_id, type, amount_usd,
-         balance_after_usd, description, created_at)
-      VALUES (?, ?, ?, 'stake_lock', ?, ?, 'Stake locked for Ledger post', ?)
-    `)
-    .bind(crypto.randomUUID(), wallet.id, userId, stake_amount, newBalance, now)
-    .run();
-
-  // Insert post using correct column names
-  // stake_amount stored as cents, tips_received_cents starts at 0
-  const stakeAmountCents = Math.round(stake_amount * 100);
-
-    await db
-    .prepare(`
-      INSERT INTO posts
-        (id, user_id, content, media_urls, title, achievement_category,
-         stake_amount_cents, tips_received_cents, tip_currency_code,
-         moderation_status, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 'active', ?, ?)
-    `)
-    .bind(
-      postId, userId, content.trim(), media_urls ?? null,
-      title?.trim() || null, achievement_category ?? null,
-      stakeAmountCents, tipCurrencyCode, now, now
-    )
-    .run();
-  // Insert into post_stakes — stake status tracked here, not on posts table
-  await db
-    .prepare(`
-      INSERT INTO post_stakes
-        (id, post_id, user_id, amount_usd, status, created_at, updated_at)
-      VALUES (?, ?, ?, ?, 'locked', ?, ?)
-    `)
-    .bind(crypto.randomUUID(), postId, userId, stake_amount, now, now)
-    .run();
+      db.prepare(`
+        INSERT INTO post_stakes (
+          id,
+          post_id,
+          user_id,
+          amount_usd,
+          status,
+          created_at,
+          updated_at,
+          currency_code,
+          amount_minor,
+          funding_transaction_id,
+          legacy_usd_record
+        )
+        VALUES (?, ?, ?, 0, 'locked', ?, ?, ?, ?, ?, 0)
+      `).bind(
+        stakeId,
+        postId,
+        userId,
+        now,
+        now,
+        currencyCode,
+        amountMinor,
+        fundingTransactionId
+      ),
+    ],
+  });
 
   return {
     post: {
-      id:                   postId,
-      username:             user.username,
-      league:               user.league,
-      verified:             !!badge,
-      title:                title?.trim() || null,
-			tip_currency_code: 		tipCurrencyCode,
+      id: postId,
+      username: user.username,
+      league: user.league,
+      verified: !!badge,
+      title: title?.trim() || null,
       achievement_category: achievement_category ?? null,
-      content:              content.trim(),
-      media_urls:           media_urls ?? null,
-      stake_amount:         stake_amount,
-      stake_status:         'locked',
-      tips_received:        0,
-      created_at:           now,
+      content: content.trim(),
+      media_urls: media_urls ?? null,
+      tip_currency_code: currencyCode,
+      stake_currency_code: currencyCode,
+      stake_amount_minor: amountMinor,
+      stake_currency_exponent: exponent,
+      stake_amount: amountMinor / (10 ** exponent),
+      stake_status: 'locked',
+      tips_received: 0,
+      created_at: now,
     },
   };
 }
-
 // ── COMMUNITY FLAGGING ───────────────────────────────────────
 
 /**
@@ -297,39 +358,75 @@ export async function deletePost(postId, userId, db) {
   if (post.user_id !== userId) return { error: 'You can only delete your own posts' };
   if (post.deleted_at) return { error: 'Post has already been deleted' };
 
-  const stake = await db
-    .prepare(`SELECT status, amount_usd FROM post_stakes WHERE post_id = ?`)
-    .bind(postId)
-    .first();
-
+const stake = await db.prepare(`
+  SELECT
+    status,
+    amount_usd,
+    amount_minor,
+    currency_code,
+    legacy_usd_record,
+    user_id
+  FROM post_stakes
+  WHERE post_id = ?
+`).bind(postId).first();
+	
   if (stake && ['appeal_pending', 'slashed'].includes(stake.status)) {
     return { error: 'This post has an active or resolved moderation case and cannot be deleted directly. Contact support.' };
   }
 
   const now = new Date().toISOString();
-  let stakeReturned = 0;
 
-  if (stake && stake.status === 'locked') {
-    await _returnStakeToWallet(userId, stake.amount_usd, postId, db, now);
-    await db
-      .prepare(`UPDATE post_stakes SET status = 'returned', updated_at = ? WHERE post_id = ?`)
-      .bind(now, postId)
-      .run();
+const deleteStatement = db.prepare(`
+  UPDATE posts
+  SET deleted_at = ?, moderation_status = 'removed', updated_at = ?
+  WHERE id = ?
+`).bind(now, now, postId);
+
+let stakeReturned = 0;
+
+if (stake && stake.status === 'locked') {
+  if (stake.legacy_usd_record === 1) {
+    await _returnStakeToWallet(
+      userId,
+      stake.amount_usd,
+      postId,
+      db,
+      now
+    );
+
+    await db.prepare(`
+      UPDATE post_stakes
+      SET status = 'returned', updated_at = ?
+      WHERE post_id = ?
+    `).bind(now, postId).run();
+
+    await deleteStatement.run();
+
     stakeReturned = stake.amount_usd;
+  } else {
+    const financial = new FinancialService(db);
+
+    await financial.returnPostStake({
+      postId,
+      userId,
+      currencyCode: stake.currency_code,
+      amountMinor: stake.amount_minor,
+      idempotencyKey: `post-stake-refund:${postId}`,
+      atomicStatementsAfterPosting: [deleteStatement],
+    });
+
+    stakeReturned = stake.amount_minor;
   }
-
-  await db
-    .prepare(`
-      UPDATE posts
-      SET deleted_at = ?, moderation_status = 'removed', updated_at = ?
-      WHERE id = ?
-    `)
-    .bind(now, now, postId)
-    .run();
-
-  return { deleted: true, post_id: postId, stake_returned: stakeReturned };
+} else {
+  await deleteStatement.run();
 }
 
+return {
+  deleted: true,
+  post_id: postId,
+  stake_returned: stakeReturned,
+  stake_currency_code: stake?.currency_code ?? 'USD',
+};
 // ── MODERATION RESOLUTION ────────────────────────────────────
 
 /**
@@ -351,10 +448,20 @@ export async function resolvePost(postId, verdict, moderatorId, db) {
   if (!post) return { error: 'Post not found' };
 
   // All stake state lives in post_stakes
-  const stake = await db
-    .prepare(`SELECT id, amount_usd, status FROM post_stakes WHERE post_id = ?`)
-    .bind(postId)
-    .first();
+  const stake = await db.prepare(`
+  SELECT
+    ps.id,
+    ps.amount_usd,
+    ps.amount_minor,
+    ps.currency_code,
+    ps.legacy_usd_record,
+    ps.status,
+    fc.minor_unit_exponent
+  FROM post_stakes ps
+  LEFT JOIN financial_currencies fc
+    ON fc.currency_code = ps.currency_code
+  WHERE ps.post_id = ?
+`).bind(postId).first();
 
   if (!stake) return { error: 'Stake record not found' };
 
@@ -366,8 +473,26 @@ export async function resolvePost(postId, verdict, moderatorId, db) {
 
   if (verdict === 'verified') {
     // Return stake to wallet
-    await _returnStakeToWallet(post.user_id, stake.amount_usd, postId, db, now);
+    if (stake.legacy_usd_record === 1) {
+  await _returnStakeToWallet(
+    post.user_id,
+    stake.amount_usd,
+    postId,
+    db,
+    now
+  );
 
+  await db.prepare(`
+    UPDATE post_stakes
+    SET status = 'returned', updated_at = ?
+    WHERE post_id = ?
+  `).bind(now, postId).run();
+} else {
+  await _returnLedgerStake(postId, {
+    ...stake,
+    user_id: post.user_id,
+  }, db);
+}
     // Update post_stakes status — NOT posts table
     await db
       .prepare(`UPDATE post_stakes SET status = 'returned', updated_at = ? WHERE post_id = ?`)
@@ -387,17 +512,6 @@ export async function resolvePost(postId, verdict, moderatorId, db) {
     // Set appeal_pending in post_stakes — NOT slashed yet
     const appealDeadline = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
 
-    await db
-      .prepare(`
-        UPDATE post_stakes
-        SET status = 'appeal_pending',
-            appeal_deadline = ?,
-            appeal_status = 'open',
-            updated_at = ?
-        WHERE post_id = ?
-      `)
-      .bind(appealDeadline, now, postId)
-      .run();
 
     // Score penalty applied immediately on verdict
     await addScoreEvent(
@@ -515,10 +629,18 @@ export async function resolveAppeal(postId, decision, moderatorId, db) {
   if (!post) return { error: 'Post not found' };
 
   // All reads from post_stakes
-  const stake = await db
-    .prepare(`SELECT id, amount_usd, status, appeal_status FROM post_stakes WHERE post_id = ?`)
-    .bind(postId)
-    .first();
+  const stake = await db.prepare(`
+  SELECT
+    ps.id,
+    ps.amount_usd,
+    ps.amount_minor,
+    ps.currency_code,
+    ps.legacy_usd_record,
+    ps.status,
+    ps.appeal_status
+  FROM post_stakes ps
+  WHERE ps.post_id = ?
+`).bind(postId).first();
 
   if (!stake) return { error: 'Stake record not found' };
 
@@ -529,41 +651,53 @@ export async function resolveAppeal(postId, decision, moderatorId, db) {
   const now = new Date().toISOString();
 
   if (decision === 'upheld') {
-    await _returnStakeToWallet(post.user_id, stake.amount_usd, postId, db, now);
+  if (stake.legacy_usd_record === 1) {
+    await _returnStakeToWallet(
+      post.user_id,
+      stake.amount_usd,
+      postId,
+      db,
+      now
+    );
 
-    // All writes to post_stakes
-    await db
-      .prepare(`
-        UPDATE post_stakes
-        SET status = 'returned', appeal_status = 'upheld', updated_at = ?
-        WHERE post_id = ?
-      `)
-      .bind(now, postId)
-      .run();
-
+    await db.prepare(`
+      UPDATE post_stakes
+      SET status = 'returned',
+          appeal_status = 'upheld',
+          updated_at = ?
+      WHERE post_id = ?
+    `).bind(now, postId).run();
   } else {
-    await _finaliseSlash(postId, post.user_id, stake.amount_usd, db, now);
+    await _returnLedgerStake(postId, {
+      ...stake,
+      user_id: post.user_id,
+    }, db);
 
-    // appeal_status update also in post_stakes
-    await db
-      .prepare(`
-        UPDATE post_stakes
-        SET appeal_status = 'rejected', updated_at = ?
-        WHERE post_id = ?
-      `)
-      .bind(now, postId)
-      .run();
+    await db.prepare(`
+      UPDATE post_stakes
+      SET appeal_status = 'upheld', updated_at = ?
+      WHERE post_id = ?
+    `).bind(now, postId).run();
+  }
+} else {
+  if (stake.legacy_usd_record === 1) {
+    await _finaliseSlash(
+      postId,
+      post.user_id,
+      stake.amount_usd,
+      db,
+      now
+    );
+  } else {
+    await _slashLedgerStake(postId, stake, db);
   }
 
-  await db
-    .prepare(`
-      INSERT INTO moderation_log
-        (id, post_id, moderator_id, verdict, created_at)
-      VALUES (?, ?, ?, ?, ?)
-    `)
-    .bind(crypto.randomUUID(), postId, moderatorId, `appeal_${decision}`, now)
-    .run();
-
+  await db.prepare(`
+    UPDATE post_stakes
+    SET appeal_status = 'rejected', updated_at = ?
+    WHERE post_id = ?
+  `).bind(now, postId).run();
+}
   return { resolved: true, post_id: postId, decision };
 }
 
@@ -578,22 +712,90 @@ export async function finaliseExpiredAppeals(db) {
   const now = new Date().toISOString();
 
   // Query post_stakes — not posts table
-  const { results } = await db
-    .prepare(`
-      SELECT ps.post_id, ps.user_id, ps.amount_usd
-      FROM post_stakes ps
-      WHERE ps.status = 'appeal_pending'
-        AND ps.appeal_status = 'open'
-        AND ps.appeal_deadline < ?
-    `)
-    .bind(now)
-    .all();
-
+  const { results } = await db.prepare(`
+  SELECT
+    ps.post_id,
+    ps.user_id,
+    ps.amount_usd,
+    ps.amount_minor,
+    ps.currency_code,
+    ps.legacy_usd_record
+  FROM post_stakes ps
+  WHERE ps.status = 'appeal_pending'
+    AND ps.appeal_status = 'open'
+    AND ps.appeal_deadline < ?
+`).bind(now).all();
+	
   for (const row of results) {
-    await _finaliseSlash(row.post_id, row.user_id, row.amount_usd, db, now);
+  if (row.legacy_usd_record === 1) {
+    await _finaliseSlash(
+      row.post_id,
+      row.user_id,
+      row.amount_usd,
+      db,
+      now
+    );
+  } else {
+    await _slashLedgerStake(row.post_id, row, db);
   }
+}
 
-  return { finalised: results.length };
+async function _returnLedgerStake(postId, stake, db) {
+  const financial = new FinancialService(db);
+
+  return financial.returnPostStake({
+    postId,
+    userId: stake.user_id,
+    currencyCode: stake.currency_code,
+    amountMinor: stake.amount_minor,
+    idempotencyKey: `post-stake-refund:${postId}`,
+  });
+}
+
+async function _slashLedgerStake(postId, stake, db) {
+  const { results: flags } = await db.prepare(`
+    SELECT DISTINCT flagged_by
+    FROM post_flags
+    WHERE post_id = ?
+  `).bind(postId).all();
+
+  const financial = new FinancialService(db);
+
+  return financial.slashPostStake({
+    postId,
+    currencyCode: stake.currency_code,
+    amountMinor: stake.amount_minor,
+    flaggerIds: flags.map(flag => flag.flagged_by),
+    idempotencyKey: `post-stake-slash:${postId}`,
+  });
+}async function _returnLedgerStake(postId, stake, db) {
+  const financial = new FinancialService(db);
+
+  return financial.returnPostStake({
+    postId,
+    userId: stake.user_id,
+    currencyCode: stake.currency_code,
+    amountMinor: stake.amount_minor,
+    idempotencyKey: `post-stake-refund:${postId}`,
+  });
+}
+
+async function _slashLedgerStake(postId, stake, db) {
+  const { results: flags } = await db.prepare(`
+    SELECT DISTINCT flagged_by
+    FROM post_flags
+    WHERE post_id = ?
+  `).bind(postId).all();
+
+  const financial = new FinancialService(db);
+
+  return financial.slashPostStake({
+    postId,
+    currencyCode: stake.currency_code,
+    amountMinor: stake.amount_minor,
+    flaggerIds: flags.map(flag => flag.flagged_by),
+    idempotencyKey: `post-stake-slash:${postId}`,
+  });
 }
 
 // ── INTERNAL HELPERS ─────────────────────────────────────────
@@ -707,7 +909,14 @@ export async function getLedgerPosts(limit, offset, db, viewerId = null, viewerL
       WITH ledger_rows AS (
         SELECT p.id, p.user_id, p.title, p.post_type, p.tip_currency_code, p.achievement_category, p.content, p.media_urls,
           p.tips_received_cents, p.created_at, p.comment_count,
-          ps.amount_usd AS stake_amount_usd, ps.status AS stake_status,
+           ps.status AS stake_status, ps.amount_minor AS stake_amount_minor,
+ps.currency_code AS stake_currency_code,
+stake_currency.minor_unit_exponent AS stake_currency_exponent,
+ps.legacy_usd_record,
+CASE
+  WHEN ps.legacy_usd_record = 1 THEN ps.amount_usd
+  ELSE NULL
+END AS stake_amount_usd,
           u.username AS author_username, u.league AS author_league, u.avatar_url AS author_avatar,
           u.stealth_mode, u.hide_league, u.is_verified,
           CASE WHEN
@@ -718,6 +927,8 @@ export async function getLedgerPosts(limit, offset, db, viewerId = null, viewerL
         FROM posts p
         JOIN users u ON u.id = p.user_id
         LEFT JOIN post_stakes ps ON ps.post_id = p.id
+		LEFT JOIN financial_currencies stake_currency
+  ON stake_currency.currency_code = ps.currency_code
         WHERE ${POST_ELIGIBILITY_SQL}
           AND (COALESCE(u.profile_visibility, 'members') != 'private' OR u.id = ?)
           AND (? != 'proof' OR p.post_type = 'proof')
@@ -728,7 +939,11 @@ export async function getLedgerPosts(limit, offset, db, viewerId = null, viewerL
       )
       SELECT id, CASE WHEN identity_hidden = 1 THEN NULL ELSE user_id END AS user_id,
         title, post_type, tip_currency_code, achievement_category, content, media_urls,
-        tips_received_cents, created_at, stake_amount_usd, stake_status,
+        tips_received_cents, created_at, stake_status, stake_amount_minor,
+stake_currency_code,
+stake_currency_exponent,
+legacy_usd_record,
+stake_amount_usd,
         CASE WHEN identity_hidden = 1 THEN 'Anonymous' ELSE author_username END AS username,
         CASE WHEN identity_hidden = 1 OR hide_league = 1 THEN NULL ELSE author_league END AS league,
         CASE WHEN identity_hidden = 1 THEN NULL ELSE author_avatar END AS avatar_url,
@@ -755,7 +970,14 @@ export async function getPublicLedgerPost(postId, db, viewerId = null, viewerLea
     WITH post_row AS (
       SELECT p.id, p.user_id, p.title, p.post_type, p.achievement_category, p.content, p.media_urls,
         p.tips_received_cents, p.created_at, p.comment_count,
-        ps.amount_usd AS stake_amount_usd, ps.status AS stake_status,
+         ps.status AS stake_status, ps.amount_minor AS stake_amount_minor,
+ps.currency_code AS stake_currency_code,
+stake_currency.minor_unit_exponent AS stake_currency_exponent,
+ps.legacy_usd_record,
+CASE
+  WHEN ps.legacy_usd_record = 1 THEN ps.amount_usd
+  ELSE NULL
+END AS stake_amount_usd,
         u.username AS author_username, u.league AS author_league, u.avatar_url AS author_avatar,
         u.hide_league, u.stealth_mode, u.is_verified,
         CASE WHEN
@@ -765,12 +987,18 @@ export async function getPublicLedgerPost(postId, db, viewerId = null, viewerLea
         THEN 1 ELSE 0 END AS identity_hidden
       FROM posts p JOIN users u ON u.id = p.user_id
       LEFT JOIN post_stakes ps ON ps.post_id = p.id
+	  LEFT JOIN financial_currencies stake_currency
+  ON stake_currency.currency_code = ps.currency_code
       WHERE p.id = ? AND ${POST_ELIGIBILITY_SQL}
         AND (COALESCE(u.profile_visibility, 'members') != 'private' OR u.id = ?)
     )
     SELECT id, CASE WHEN identity_hidden = 1 THEN NULL ELSE user_id END AS user_id,
       title, post_type, achievement_category, content, media_urls,
-      tips_received_cents, created_at, stake_amount_usd, stake_status,
+      tips_received_cents, created_at, stake_status, stake_amount_minor,
+stake_currency_code,
+stake_currency_exponent,
+legacy_usd_record,
+stake_amount_usd,
       CASE WHEN identity_hidden = 1 THEN 'Anonymous' ELSE author_username END AS username,
       CASE WHEN identity_hidden = 1 OR hide_league = 1 THEN NULL ELSE author_league END AS league,
       CASE WHEN identity_hidden = 1 THEN NULL ELSE author_avatar END AS avatar_url,
