@@ -70,7 +70,7 @@ export class WithdrawalService {
       this.provider
     );
 
-    const feeMinor = calculateFeeMinor(amountMinor, 500);
+    const feeMinor = calculateFeeMinor(amountMinor, 200);
     const providerAmountMinor = subtractMinorUnits(
       amountMinor,
       feeMinor
