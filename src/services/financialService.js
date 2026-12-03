@@ -126,6 +126,7 @@ export class FinancialService {
     actorId = null,
     requestId = null,
     reference = null,
+	transactionId = null,
     metadata = {},
 	atomicStatements = []
   }) {
@@ -156,6 +157,7 @@ export class FinancialService {
     });
 
     return this.ledger.postTransaction({
+      transactionId,
 	  atomicStatements,
       idempotencyScope: `financial-escrow-fund:${escrowType.toLowerCase()}`,
       idempotencyKey,
@@ -663,6 +665,7 @@ export class FinancialService {
     amountMinor,
     idempotencyKey,
     actorId = null,
+	atomicStatementsAfterPosting = [],
   }) {
     currencyCode = validateCurrencyCode(currencyCode);
     assertSafeMinorUnits(amountMinor);
@@ -684,6 +687,7 @@ export class FinancialService {
     const transactionId = crypto.randomUUID();
 
     return this.ledger.postTransaction({
+	  atomicStatementsAfterPosting,
       transactionId,
       idempotencyScope: 'proof-post-stake-refund',
       idempotencyKey,
@@ -738,6 +742,7 @@ export class FinancialService {
     flaggerIds,
     idempotencyKey,
     actorId = null,
+	atomicStatementsAfterPosting = [],
   }) {
     currencyCode = validateCurrencyCode(currencyCode);
     assertSafeMinorUnits(amountMinor);
@@ -799,6 +804,7 @@ export class FinancialService {
     const transactionId = crypto.randomUUID();
 
     return this.ledger.postTransaction({
+	  atomicStatementsAfterPosting,
       transactionId,
       idempotencyScope: 'proof-post-stake-slash',
       idempotencyKey,
