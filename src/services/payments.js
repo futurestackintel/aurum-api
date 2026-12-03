@@ -249,7 +249,7 @@ tier,
 userId,
 callbackUrl,
 }) {
-const reference = "sub_${tier}_${userId}_${Date.now()}";
+const reference = `sub_${tier}_${userId}_${Date.now()}`;
 
 const result = await this.getProvider().initializePayment({
   email,
@@ -280,7 +280,7 @@ challengeId,
 userId,
 callbackUrl,
 }) {
-const reference = "challenge_${userId}_${challengeId}_${Date.now()}";
+const reference = `challenge_${userId}_${challengeId}_${Date.now()}`;
 
 const result = await this.getProvider().initializePayment({
   email,
@@ -307,7 +307,7 @@ async payoutWinner({ amount, recipientCode, challengeId }) {
 return this.initiateWithdrawal({
 amount,
 recipientCode,
-userId: "challenge_${challengeId}",
+userId: `challenge_${challengeId}`,
 });
 }
 
