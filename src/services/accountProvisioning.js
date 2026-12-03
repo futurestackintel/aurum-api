@@ -202,9 +202,10 @@ escrowId,
 currencyCode,
 }) {
 const supportedTypes = [
-'DUEL',
-'CHALLENGE',
-'CREW_BATTLE',
+  'DUEL',
+  'CHALLENGE',
+  'CREW_BATTLE',
+  'POST_STAKE',
 ];
 
 if (!supportedTypes.includes(escrowType)) {
