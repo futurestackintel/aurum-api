@@ -1012,7 +1012,7 @@
         <select class="input" id="wallet-bank-currency"></select>
 
         <label class="input-label" for="wallet-bank-country">Account country</label>
-        <select class="input" id="wallet-bank-country">
+        <select class="input" id="wallet-bank-country" disabled>
           <option value="NG">Nigeria</option>
           <option value="GH">Ghana</option>
           <option value="KE">Kenya</option>
@@ -1144,7 +1144,7 @@
         <div id="withdraw-fee-preview" style="font-size:var(--text-sm);color:var(--color-text-muted);"></div>
         <div id="withdraw-bank-preview" style="font-size:var(--text-sm);color:var(--color-text-muted);"></div>
         <p style="font-size:var(--text-xs);color:var(--color-text-muted);">
-          A 5% withdrawal fee is deducted from the requested amount. Save your bank account under Payment Methods before requesting a withdrawal.
+          A 2% AURUM withdrawal fee is deducted from the requested amount. Save the payout account for the selected currency under Payment Methods before requesting a withdrawal.
         </p>
         <p id="withdraw-error" style="display:none;color:var(--color-danger);font-size:var(--text-sm);"></p>
         <div style="display:flex;gap:var(--space-3);">
@@ -2089,8 +2089,16 @@ document.getElementById('btn-wallet-withdraw').addEventListener('click', async (
 });
 
 document.querySelectorAll('.wallet-tab').forEach(button => {
-  button.addEventListener('click', () => {
+  button.addEventListener('click', async () => {
     App.showWalletTab(button.dataset.walletTab);
+
+    if (button.dataset.walletTab === 'payments') {
+      const currency =
+        document.getElementById('wallet-bank-currency')?.value ||
+        App.walletCurrency;
+
+      await App.loadWalletBankDetails(currency);
+    }
   });
 });
 
@@ -2326,7 +2334,6 @@ document.getElementById('btn-wallet-export').addEventListener('click', () => {
 
     // 2% AURUM withdrawal fee, rounded up to the currency's
     // smallest unit, matching the backend fee calculation.
-    const scale = 10n ** BigInt(exponent);
     const fee = Number(
       (BigInt(gross) * 200n + 9999n) / 10000n
     );
@@ -2338,35 +2345,51 @@ document.getElementById('btn-wallet-export').addEventListener('click', () => {
     preview.textContent = err.message;
   }
 });
-  document.getElementById('btn-withdraw-confirm').addEventListener('click', async () => {
+    document.getElementById('btn-withdraw-confirm').addEventListener('click', async () => {
     const amountInput = document.getElementById('withdraw-amount');
     const error = document.getElementById('withdraw-error');
     const btn = document.getElementById('btn-withdraw-confirm');
+    const currencyCode = document.getElementById('withdraw-currency').value;
 
     error.style.display = 'none';
 
     let amountMinor;
+    let info;
 
     try {
-      amountMinor = App.walletMinor(amountInput.value, 2);
+      if (!currencyCode) {
+        throw new Error('Select a withdrawal currency.');
+      }
+
+      info = App.walletCurrencyInfo(currencyCode);
+
+      amountMinor = App.walletMinor(
+        amountInput.value,
+        Number(info.minor_unit_exponent)
+      );
     } catch (err) {
       error.textContent = err.message || 'Enter a valid withdrawal amount.';
       error.style.display = 'block';
       return;
     }
 
-    const balance = App.walletBalanceFor('NGN');
+    const balance = App.walletBalanceFor(currencyCode);
 
     if (amountMinor > balance.available_minor) {
-      error.textContent = 'Insufficient available balance.';
+      error.textContent = `Insufficient ${currencyCode} available balance.`;
       error.style.display = 'block';
       return;
     }
 
     const bankDetails = App.walletBankDetails;
 
-    if (!bankDetails || !bankDetails.account_number) {
-      error.textContent = 'Please save your withdrawal bank account first.';
+    if (
+      !bankDetails ||
+      bankDetails.currency_code !== currencyCode ||
+      !bankDetails.account_number
+    ) {
+      error.textContent =
+        `Please save a ${currencyCode} withdrawal account first.`;
       error.style.display = 'block';
       return;
     }
@@ -2377,9 +2400,33 @@ document.getElementById('btn-wallet-export').addEventListener('click', () => {
     try {
       const result = await AURUM.WalletAPI.withdraw({
         amount_minor: amountMinor,
-        currency_code: 'NGN',
+        currency_code: currencyCode,
       });
 
+      document.getElementById('withdraw-modal').style.display = 'none';
+
+      AURUM.showToast(
+        result.status === 'reconciliation_required'
+          ? 'Withdrawal submitted for financial review.'
+          : 'Withdrawal request submitted.',
+        'gold'
+      );
+
+      // Refresh the actual currency used for this withdrawal.
+      App.walletCurrency = currencyCode;
+
+      await Promise.all([
+        App.loadWalletBalance(),
+        App.loadWalletTransactions(),
+      ]);
+    } catch (err) {
+      error.textContent = err.message || 'Withdrawal request failed.';
+      error.style.display = 'block';
+    } finally {
+      btn.textContent = 'Request Withdrawal';
+      btn.disabled = false;
+    }
+  });
       document.getElementById('withdraw-modal').style.display = 'none';
 
       AURUM.showToast(
