@@ -36,7 +36,6 @@ export class WithdrawalService {
     this.ledger = new LedgerService(this.db);
     this.accounts = new AccountProvisioningService(this.db);
     this.payments = options.payments || new PaymentService(env);
-    this.provider = this.payments.getProviderForCurrency('NGN');
   }
 
   async initiateWithdrawal({
@@ -74,13 +73,17 @@ export class WithdrawalService {
       throw new Error('Withdrawal amount must be greater than zero');
     }
 
-    if (currencyCode !== 'NGN') {
-      throw new Error('Bank withdrawals currently support NGN only');
-    }
+const provider = this.payments.getProviderForCurrency(currencyCode);
+
+this.payments.assertCurrencySupported(
+  currencyCode,
+  'withdrawal',
+  provider
+);
 	 this.payments.assertCurrencySupported(
       currencyCode,
       'withdrawal',
-      this.provider
+      provider,
     );
 
     const feeMinor = calculateFeeMinor(amountMinor, 200);
@@ -120,7 +123,7 @@ export class WithdrawalService {
       userId,
       amountMinor,
       currencyCode,
-      provider: this.provider,
+      provider,
       accountNumber,
       bankCode,
       accountName,
@@ -191,7 +194,7 @@ export class WithdrawalService {
           amountMinor,
 		  providerAmountMinor,
           currencyCode,
-          this.provider,
+          provider,
           scope,
           idempotencyKey,
           fingerprint,
@@ -333,11 +336,12 @@ export class WithdrawalService {
       // --------------------------------------------------------
 
       const recipient = await this.payments.createTransferRecipient({
-        name: accountName,
-        account_number: accountNumber,
-        bank_code: bankCode,
-        currency: currencyCode,
-      });
+		  provider,
+		  name: accountName,
+		  account_number: accountNumber,
+		  bank_code: bankCode,
+		  currency: currencyCode,
+		});
 
       const recipientCode = recipient?.recipient_code;
 
@@ -415,7 +419,7 @@ export class WithdrawalService {
 
       try {
         transfer = await this.payments.createTransfer({
-          provider: this.provider,
+          provider,
           amountMinor: providerAmountMinor,
           currencyCode,
           recipientCode,
@@ -492,9 +496,11 @@ export class WithdrawalService {
 
       try {
         verification = await this.payments.verifyTransfer(
-          reference,
-          this.provider
-        );
+  provider === 'flutterwave'
+    ? transfer.transferCode
+    : reference,
+  provider
+);
       } catch (error) {
         await this.markReconciliationRequired(
           operationId,
@@ -809,9 +815,9 @@ export class WithdrawalService {
 
 		    const operation = await this.db
       .prepare(`
-        SELECT metadata_json, provider_amount_minor
-        FROM financial_payment_operations
-        WHERE id = ?
+        SELECT metadata_json, provider_amount_minor, provider
+FROM financial_payment_operations
+WHERE id = ?
       `)
       .bind(operationId)
       .first();
@@ -851,7 +857,7 @@ export class WithdrawalService {
       reference,
       metadata: {
         payment_operation_id: operationId,
-        provider: this.provider,
+        provider: operation.provider,
       },
             entries: [
         {
