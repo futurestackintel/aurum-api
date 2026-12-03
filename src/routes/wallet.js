@@ -18,6 +18,8 @@ import { WithdrawalService } from "../services/withdrawals.js";
 import {
   encryptBankAccountNumber,
   decryptBankAccountNumber,
+  encryptPayoutDetails,
+  decryptPayoutDetails,
 } from "../services/bankDetailsCrypto.js";
 // ── Helpers ──────────────────────────────────────────────────
 
@@ -330,21 +332,61 @@ export async function handleWalletRoutes(pathname, request, env) {
         return json({ error: "User not found" }, 404);
       }
 
-      // Withdrawals must use previously saved bank details.
-      // Never accept payout account details directly from this request.
-      const bankDetails = await env.DB
+            // Withdrawals must use the saved account for the exact
+      // settlement currency. Never accept payout details from
+      // the withdrawal request itself.
+      const currencyCode = String(body.currency_code || '')
+        .trim()
+        .toUpperCase();
+
+      let bankDetails = await env.DB
         .prepare(`
           SELECT
+            currency_code,
+            country_code,
             bank_name,
+            bank_code,
+            account_name,
             account_number_ciphertext,
             account_number_iv,
-            account_name,
-            bank_code
-          FROM user_bank_details
+            recipient_details_ciphertext,
+            recipient_details_iv
+          FROM user_payout_accounts
           WHERE user_id = ?
+            AND currency_code = ?
+            AND is_active = 1
         `)
-        .bind(user.id)
+        .bind(user.id, currencyCode)
         .first();
+
+      // Compatibility fallback for an older NGN account that
+      // could not be migrated because it had no encrypted value.
+      if (!bankDetails && currencyCode === 'NGN') {
+        const legacy = await env.DB
+          .prepare(`
+            SELECT
+              bank_name,
+              bank_code,
+              account_name,
+              account_number_ciphertext,
+              account_number_iv
+            FROM user_bank_details
+            WHERE user_id = ?
+          `)
+          .bind(user.id)
+          .first();
+
+        if (
+          legacy?.account_number_ciphertext &&
+          legacy?.account_number_iv
+        ) {
+          bankDetails = {
+            ...legacy,
+            currency_code: 'NGN',
+            country_code: 'NG',
+          };
+        }
+      }
 
       if (
         !bankDetails ||
@@ -354,7 +396,7 @@ export async function handleWalletRoutes(pathname, request, env) {
         !bankDetails.bank_code
       ) {
         return json({
-          error: "Please re-save your bank details before withdrawing.",
+          error: `Please save a withdrawal account for ${currencyCode} first.`,
         }, 400);
       }
 
@@ -365,6 +407,16 @@ export async function handleWalletRoutes(pathname, request, env) {
           env
         );
 
+      const recipientDetails = await decryptPayoutDetails(
+        bankDetails.recipient_details_ciphertext,
+        bankDetails.recipient_details_iv,
+        env
+      );
+
+      bankDetails = {
+        ...bankDetails,
+        ...recipientDetails,
+      };
       const withdrawals = new WithdrawalService(env);
 
       const result = await withdrawals.initiateWithdrawal({
