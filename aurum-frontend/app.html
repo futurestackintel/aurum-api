@@ -1531,8 +1531,7 @@
     }
   }
 
-    // Deposits use the provider assigned to each enabled currency.
-  // Withdrawals remain NGN-only until additional payout routes are enabled.
+    // Deposits and withdrawals use the provider assigned to each enabled currency.
   const ngnEnabled = currencies.some(x => x.currency_code === 'NGN');
 
   const depositSelect = document.getElementById('deposit-currency');
