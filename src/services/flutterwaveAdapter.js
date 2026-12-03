@@ -153,6 +153,7 @@ export class FlutterwaveAdapter {
   }
 
   
+  
   async createTransfer({
     amountMinor,
     currencyCode,
@@ -186,9 +187,8 @@ export class FlutterwaveAdapter {
       narration: requireText(reason, 'Transfer narration'),
     };
 
-    // Flutterwave requires ZAR beneficiary details inside meta.
-    if (currency === 'ZAR') {
-      body.meta = [{
+    if (currency === 'USD' || currency === 'ZAR') {
+      const meta = {
         first_name: requireText(
           details.first_name,
           'Beneficiary first name'
@@ -196,10 +196,6 @@ export class FlutterwaveAdapter {
         last_name: requireText(
           details.last_name,
           'Beneficiary last name'
-        ),
-        email: requireText(
-          details.email,
-          'Beneficiary email'
         ),
         mobile_number: requireText(
           details.mobile_number,
@@ -209,11 +205,47 @@ export class FlutterwaveAdapter {
           details.mobile_number,
           'Beneficiary mobile number'
         ),
-        recipient_address: requireText(
+      };
+
+      if (currency === 'ZAR') {
+        meta.email = requireText(
+          details.email,
+          'Beneficiary email'
+        );
+        meta.recipient_address = requireText(
           details.recipient_address,
           'Beneficiary residential address'
-        ),
-      }];
+        );
+      }
+
+      if (currency === 'USD') {
+        meta.sender = requireText(
+          details.account_name,
+          'Sender full name'
+        );
+        meta.sender_address = requireText(
+          details.sender_address,
+          'Sender residential address'
+        );
+        meta.sender_city = requireText(
+          details.sender_city,
+          'Sender city'
+        );
+        meta.sender_country = requireText(
+          details.sender_country,
+          'Sender country'
+        );
+        meta.sender_id_number = requireText(
+          details.sender_id_number,
+          'Sender identification number'
+        );
+        meta.sender_id_type = requireText(
+          details.sender_id_type,
+          'Sender identification type'
+        );
+      }
+
+      body.meta = [meta];
     }
 
     const data = await this.request('POST', '/transfers', body);
