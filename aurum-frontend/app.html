@@ -2050,14 +2050,6 @@
 
 document.getElementById('btn-wallet-deposit').addEventListener('click', () => {
   const currency = document.getElementById('deposit-currency');
-  if (currency) currency.value = 'NGN';
-
-  document.getElementById('deposit-error').style.display = 'none';
-  document.getElementById('deposit-modal').style.display = 'flex';
-});
-
-document.getElementById('btn-wallet-withdraw').addEventListener('click', async () => {
-  const currency = document.getElementById('withdraw-currency');
 
   const selectedCurrency =
     App.walletAccounts.some(x => x.currency_code === App.walletCurrency)
@@ -2066,16 +2058,14 @@ document.getElementById('btn-wallet-withdraw').addEventListener('click', async (
 
   if (currency) currency.value = selectedCurrency;
 
-  const balance = App.walletBalanceFor(selectedCurrency);
-  const info = App.walletCurrencyInfo(selectedCurrency);
+  document.getElementById('deposit-error').style.display = 'none';
+  document.getElementById('deposit-modal').style.display = 'flex';
 
-  document.getElementById('withdraw-modal-balance').textContent =
-    App.walletMoney(
-      balance.available_minor,
-      info.minor_unit_exponent,
-      selectedCurrency
-    );
-
+  document.getElementById('deposit-amount').dispatchEvent(
+    new Event('input', { bubbles: true })
+  );
+});
+	  
   document.getElementById('withdraw-error').style.display = 'none';
   document.getElementById('withdraw-modal').style.display = 'flex';
 
@@ -2235,67 +2225,92 @@ document.getElementById('btn-wallet-export').addEventListener('click', () => {
   });
 
   // Deposit fee preview
-  document.getElementById('deposit-amount').addEventListener('input', e => {
-    const preview = document.getElementById('deposit-fee-preview');
-    const amount = e.target.value;
+  // Deposit fee preview
+document.getElementById('deposit-amount').addEventListener('input', e => {
+  const preview = document.getElementById('deposit-fee-preview');
+  const amount = e.target.value;
+  const currency = document.getElementById('deposit-currency').value;
 
-    if (!amount || Number(amount) <= 0) {
-      preview.textContent = '';
-      return;
+  if (!amount || Number(amount) <= 0 || !currency) {
+    preview.textContent = '';
+    return;
+  }
+
+  try {
+    const info = App.walletCurrencyInfo(currency);
+    const exponent = Number(info.minor_unit_exponent);
+    const minor = App.walletMinor(amount, exponent);
+
+    // 2% AURUM funding fee, rounded up to the smallest currency unit.
+    const fee = Number(
+      (BigInt(minor) * 200n + 9999n) / 10000n
+    );
+
+    const total = minor + fee;
+
+    preview.textContent =
+      `Funding fee: ${App.walletMoney(fee, exponent, currency)} · Total payment: ${App.walletMoney(total, exponent, currency)}`;
+  } catch (err) {
+    preview.textContent = err.message;
+  }
+});
+
+document.getElementById('deposit-currency').addEventListener('change', () => {
+  document.getElementById('deposit-amount').dispatchEvent(
+    new Event('input', { bubbles: true })
+  );
+});
+
+document.getElementById('btn-deposit-confirm').addEventListener('click', async () => {
+  const amountInput = document.getElementById('deposit-amount');
+  const currencyCode = document.getElementById('deposit-currency').value;
+  const error = document.getElementById('deposit-error');
+  const btn = document.getElementById('btn-deposit-confirm');
+
+  error.style.display = 'none';
+
+  let amountMinor;
+
+  try {
+    if (!currencyCode) {
+      throw new Error('Select a funding currency.');
     }
 
-    try {
-      const minor = App.walletMinor(amount, 2);
-      const fee = Number((BigInt(minor) * 500n + 9999n) / 10000n);
-      const total = minor + fee;
+    const info = App.walletCurrencyInfo(currencyCode);
 
-      preview.textContent =
-        `Funding fee: ${App.walletMoney(fee, 2, 'NGN')} · Total payment: ${App.walletMoney(total, 2, 'NGN')}`;
-    } catch (err) {
-      preview.textContent = err.message;
+    amountMinor = App.walletMinor(
+      amountInput.value,
+      Number(info.minor_unit_exponent)
+    );
+  } catch (err) {
+    error.textContent = err.message || 'Enter a valid deposit amount.';
+    error.style.display = 'block';
+    return;
+  }
+
+  btn.textContent = 'Redirecting...';
+  btn.disabled = true;
+
+  try {
+    const data = await AURUM.WalletAPI.deposit({
+      amount_minor: amountMinor,
+      currency_code: currencyCode,
+    });
+
+    if (data.authorization_url) {
+      window.location.href = data.authorization_url;
+    } else {
+      throw new Error('Payment authorization URL was not returned.');
     }
-  });
-
-  document.getElementById('btn-deposit-confirm').addEventListener('click', async () => {
-    const amountInput = document.getElementById('deposit-amount');
-    const error = document.getElementById('deposit-error');
-    const btn = document.getElementById('btn-deposit-confirm');
-
-    error.style.display = 'none';
-
-    let amountMinor;
-
-    try {
-      amountMinor = App.walletMinor(amountInput.value, 2);
-    } catch (err) {
-      error.textContent = err.message || 'Enter a valid deposit amount.';
-      error.style.display = 'block';
-      return;
-    }
-
-    btn.textContent = 'Redirecting...';
-    btn.disabled = true;
-
-    try {
-      const data = await AURUM.WalletAPI.deposit({
-        amount_minor: amountMinor,
-        currency_code: 'NGN',
-      });
-
-      if (data.authorization_url) {
-        window.location.href = data.authorization_url;
-      } else {
-        throw new Error('Payment authorization URL was not returned.');
-      }
-    } catch (err) {
-      error.textContent = err.message || 'Deposit initialization failed.';
-      error.style.display = 'block';
-    } finally {
-      btn.textContent = 'Continue';
-      btn.disabled = false;
-    }
-  });
-
+  } catch (err) {
+    error.textContent = err.message || 'Deposit initialization failed.';
+    error.style.display = 'block';
+  } finally {
+    btn.textContent = 'Continue';
+    btn.disabled = false;
+  }
+});
+  
   /* =====================================================
      WITHDRAW MODAL
   ===================================================== */
