@@ -1,10 +1,28 @@
-
 -- AURUM 0078: Multi-currency proof stakes backed by the financial ledger.
 -- Existing USD records are grandfathered; their historical obligations
 -- are not falsely represented as ledger-funded balances.
 
-ALTER TABLE post_stakes ADD COLUMN currency_code TEXT NOT NULL DEFAULT 'USD'
-  REFERENCES financial_currencies(currency_code);
+ALTER TABLE post_stakes ADD COLUMN currency_code TEXT NOT NULL DEFAULT 'USD';
+
+CREATE TRIGGER validate_post_stake_currency_insert
+BEFORE INSERT ON post_stakes
+WHEN NOT EXISTS (
+  SELECT 1 FROM financial_currencies
+  WHERE currency_code = NEW.currency_code
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Unsupported post stake currency');
+END;
+
+CREATE TRIGGER validate_post_stake_currency_update
+BEFORE UPDATE OF currency_code ON post_stakes
+WHEN NOT EXISTS (
+  SELECT 1 FROM financial_currencies
+  WHERE currency_code = NEW.currency_code
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Unsupported post stake currency');
+END;
 
 ALTER TABLE post_stakes ADD COLUMN amount_minor INTEGER NOT NULL DEFAULT 0
   CHECK (amount_minor >= 0);
