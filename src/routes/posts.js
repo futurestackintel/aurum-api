@@ -71,18 +71,63 @@ export async function handlePostRoutes(path, method, request, env) {
       if (typeof body.content !== 'string' || !body.content.trim()) return jsonResponse({ error: 'Post content is required' }, 400);
       if (body.content.trim().length > 5000) return jsonResponse({ error: 'Post must be 5000 characters or fewer' }, 400);
       if (body.visibility !== undefined && !['public', 'members_only'].includes(body.visibility)) return jsonResponse({ error: 'Invalid visibility' }, 400);
+		const tipCurrencyCode = typeof body.tip_currency_code === 'string'
+  ? body.tip_currency_code.trim().toUpperCase()
+  : '';
+
+if (!/^[A-Z]{3}$/.test(tipCurrencyCode)) {
+  return jsonResponse({
+    error: 'Choose a valid currency for tips on this post.'
+  }, 400);
+}
+
+const enabledCurrency = await db.prepare(`
+  SELECT currency_code
+  FROM financial_currencies
+  WHERE currency_code = ?
+    AND is_enabled = 1
+`).bind(tipCurrencyCode).first();
+
+if (!enabledCurrency) {
+  return jsonResponse({
+    error: 'This tipping currency is not currently supported.'
+  }, 400);
+}
       const author = await db.prepare(`SELECT id, username, display_name, avatar_url FROM users
         WHERE clerk_id = ? AND account_deleted = 0 AND deleted_at IS NULL AND is_suspended = 0`).bind(user.id).first();
       if (!author) return jsonResponse({ error: 'User not found' }, 404);
       const id = crypto.randomUUID();
       const now = new Date().toISOString();
       const title = typeof body.title === 'string' ? body.title.trim().slice(0, 200) || null : null;
-      await db.prepare(`INSERT INTO posts (id, user_id, title, content, post_type, visibility, moderation_status, created_at, updated_at)
-        VALUES (?, ?, ?, ?, 'social', ?, 'active', ?, ?)`)
-        .bind(id, author.id, title, body.content.trim(), body.visibility || 'public', now, now).run();
+      await db.prepare(`
+  INSERT INTO posts (
+    id,
+    user_id,
+    title,
+    content,
+    post_type,
+    visibility,
+    moderation_status,
+    tip_currency_code,
+    created_at,
+    updated_at
+  )
+  VALUES (?, ?, ?, ?, 'social', ?, 'active', ?, ?, ?)
+`)
+.bind(
+  id,
+  author.id,
+  title,
+  body.content.trim(),
+  body.visibility || 'public',
+  tipCurrencyCode,
+  now,
+  now
+)
+.run();
       return jsonResponse({ post: { id, user_id: author.id, username: author.username, display_name: author.display_name,
         avatar_url: author.avatar_url, title, content: body.content.trim(), post_type: 'social', stake_amount_usd: null,
-        stake_status: 'none', visibility: body.visibility || 'public', created_at: now } }, 201);
+        stake_status: 'none', visibility: body.visibility || 'public', tip_currency_code: tipCurrencyCode, created_at: now } }, 201);
     } catch (err) {
       console.error('Create social post error:', err);
       return jsonResponse({ error: 'Unable to create post. Please try again.' }, 500);
