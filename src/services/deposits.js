@@ -139,7 +139,6 @@ const feeMinor = calculateFeeMinor(amountMinor, 200);
     const operationId = crypto.randomUUID();
     const reference = `aurum_deposit_${operationId}`;
 
-    await this.db
         try {
       await this.db
         .prepare(`
@@ -435,7 +434,7 @@ return {
       reference,
       metadata: {
         payment_operation_id: operation.id,
-        provider: this.provider,
+        provider: operation.provider,
         provider_reference: reference,
       },
             entries: [
