@@ -469,6 +469,7 @@ return {
         ON cfo.entry_id = ce.id
        AND cfo.operation_type = 'entry_funding'
       WHERE ce.challenge_id = ?
+	  AND cfo.id IS NOT NULL
       ORDER BY ce.id ASC
     `).bind(challengeId).all();
 
