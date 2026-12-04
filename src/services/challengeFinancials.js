@@ -143,7 +143,7 @@ if (
 
 // The authoritative pool must equal successfully posted
 // entry-funding operations. Never settle an unverified pool.
-const funding = await this.db.prepare(`
+const entryFunding = await this.db.prepare(`
   SELECT
     COUNT(*) AS operation_count,
     COALESCE(SUM(amount_minor), 0) AS total_minor
@@ -152,20 +152,34 @@ const funding = await this.db.prepare(`
     AND operation_type = 'entry_funding'
     AND currency_code = ?
     AND status = 'posted'
-`).bind(
-  challengeId,
-  currencyCode
-).first();
+`).bind(challengeId, currencyCode).first();
+
+const sponsorFunding = await this.db.prepare(`
+  SELECT
+    COUNT(*) AS operation_count,
+    COALESCE(SUM(amount_minor), 0) AS total_minor
+  FROM challenge_sponsorship_contributions
+  WHERE challenge_id = ?
+    AND currency_code = ?
+    AND status = 'posted'
+`).bind(challengeId, currencyCode).first();
+
+const verifiedFundingTotal =
+  Number(entryFunding?.total_minor || 0) +
+  Number(sponsorFunding?.total_minor || 0);
+
+const verifiedOperationCount =
+  Number(entryFunding?.operation_count || 0) +
+  Number(sponsorFunding?.operation_count || 0);
 
 if (
-  funding.total_minor !== poolMinor ||
-  funding.operation_count < 1
+  verifiedFundingTotal !== poolMinor ||
+  verifiedOperationCount < 1
 ) {
   throw new Error(
-    'Challenge funding total does not reconcile with its posted ledger operations'
+    'Challenge funding total does not reconcile with posted entry and sponsorship ledger operations'
   );
 }
-
 const idempotencyKey =
   `challenge:${challengeId}:winner-settlement:v1`;
 
@@ -280,6 +294,7 @@ const result = await this.financial.settleEscrow({
   grossAmountMinor: poolMinor,
   recipientType: 'user',
   recipientId: winnerId,
+  platformFeeBps: 1000,
   idempotencyKey,
   actorType: 'system',
   actorId: 'system',
@@ -457,6 +472,24 @@ return {
       ORDER BY ce.id ASC
     `).bind(challengeId).all();
 
+	  const { results: sponsorContributions = [] } =
+  await this.db.prepare(`
+    SELECT
+      id,
+      sponsor_user_id,
+      amount_minor,
+      currency_code,
+      status
+    FROM challenge_sponsorship_contributions
+    WHERE challenge_id = ?
+      AND status = 'posted'
+    ORDER BY id ASC
+  `).bind(challengeId).all();
+
+if (!fundingOperations.length && !sponsorContributions.length) {
+  throw new Error('No funded Challenge entries or sponsorships were found');
+}
+
     if (!fundingOperations.length) {
       throw new Error('No funded Challenge entries were found');
     }
@@ -476,12 +509,24 @@ return {
         );
       }
 
-      verifiedTotal += item.amount_minor;
+for (const item of sponsorContributions) {
+  if (
+    item.status !== 'posted' ||
+    item.currency_code !== currencyCode ||
+    !Number.isSafeInteger(item.amount_minor) ||
+    item.amount_minor <= 0
+  ) {
+    throw new Error(
+      'Challenge sponsorship funding requires reconciliation before refunds'
+    );
+  }
 
-      if (!Number.isSafeInteger(verifiedTotal)) {
-        throw new Error('Challenge refund total exceeds safe limits');
-      }
-    }
+  verifiedTotal += item.amount_minor;
+
+  if (!Number.isSafeInteger(verifiedTotal)) {
+    throw new Error('Challenge refund total exceeds safe limits');
+  }
+}
 
     if (verifiedTotal !== poolMinor) {
       throw new Error(
@@ -518,7 +563,23 @@ return {
         side: 'credit',
         amountMinor: item.amount_minor,
         description: 'Challenge entry refund',
-      });
+      });for (const item of sponsorContributions) {
+  const recipient = await this.financial.getOwnerAvailableAccount({
+    ownerType: 'user',
+    ownerId: item.sponsor_user_id,
+    currencyCode,
+  });
+
+  entries.push({
+    accountId: recipient.id,
+    currencyCode,
+    side: 'credit',
+    amountMinor: item.amount_minor,
+    description: 'Challenge sponsorship contribution refund',
+  });
+}
+
+		
 
       const existing = await this.db.prepare(`
         SELECT id, amount_minor, status, ledger_transaction_id
@@ -642,6 +703,18 @@ return {
       transactionId,
       atomicStatements,
 
+		atomicStatementsAfterPosting: [
+  this.db.prepare(`
+    UPDATE challenge_sponsorship_contributions
+    SET
+      status = 'refunded',
+      refund_ledger_transaction_id = ?,
+      updated_at = ?
+    WHERE challenge_id = ?
+      AND status = 'posted'
+  `).bind(transactionId, now, challengeId),
+],
+		
       atomicStatementsAfterPosting: [
         this.db.prepare(`
           UPDATE challenge_financial_operations
@@ -675,7 +748,8 @@ return {
         currency_code: currencyCode,
         amount_minor: poolMinor,
         reason,
-        refund_count: fundingOperations.length,
+        refund_count:
+  fundingOperations.length + sponsorContributions.length,
       },
 
       entries,
