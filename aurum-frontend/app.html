@@ -1025,12 +1025,24 @@
         <input class="input" id="wallet-bank-account" placeholder="Account number" autocomplete="off">
         <input class="input" id="wallet-bank-holder" placeholder="Account holder's full name">
 
-        <input class="input" id="wallet-bank-first-name" placeholder="First name (ZAR)">
-        <input class="input" id="wallet-bank-last-name" placeholder="Last name (ZAR)">
-        <input class="input" id="wallet-bank-email" type="email" placeholder="Email address (ZAR)">
-        <input class="input" id="wallet-bank-mobile" placeholder="Mobile number (ZAR)">
-        <input class="input" id="wallet-bank-address" placeholder="Residential address (ZAR)">
+        <input class="input" id="wallet-bank-first-name" placeholder="Beneficiary first name (USD / ZAR)">
+<input class="input" id="wallet-bank-last-name" placeholder="Beneficiary last name (USD / ZAR)">
+<input class="input" id="wallet-bank-email" type="email" placeholder="Beneficiary email (ZAR)">
+<input class="input" id="wallet-bank-mobile" placeholder="Beneficiary mobile number (USD / ZAR)">
+<input class="input" id="wallet-bank-address" placeholder="Beneficiary residential address (ZAR)">
 
+<input class="input" id="wallet-bank-sender-address" placeholder="Sender residential address (USD)">
+<input class="input" id="wallet-bank-sender-city" placeholder="Sender city (USD)">
+<input class="input" id="wallet-bank-sender-country" placeholder="Sender country ISO code (e.g. NG)">
+<input class="input" id="wallet-bank-sender-id-number" placeholder="Sender identification number (USD)">
+
+<select class="input" id="wallet-bank-sender-id-type">
+  <option value="">Sender identification type (USD)</option>
+  <option value="PASSPORT">Passport</option>
+  <option value="DRIVING LICENSE">Driving licence</option>
+  <option value="ID CARD">National ID card</option>
+  <option value="VOTER CARD">Voter card</option>
+</select>
         <button class="btn btn-primary" id="btn-wallet-save-bank">
           Save Withdrawal Account
         </button>
@@ -1683,12 +1695,29 @@
           }
         }
 
-        document.getElementById('wallet-bank-first-name').value = '';
-        document.getElementById('wallet-bank-last-name').value = '';
-        document.getElementById('wallet-bank-email').value = '';
-        document.getElementById('wallet-bank-mobile').value = '';
-        document.getElementById('wallet-bank-address').value = '';
+                const recipient = bank?.recipient_details || {};
 
+        document.getElementById('wallet-bank-first-name').value =
+          recipient.first_name || '';
+        document.getElementById('wallet-bank-last-name').value =
+          recipient.last_name || '';
+        document.getElementById('wallet-bank-email').value =
+          recipient.email || '';
+        document.getElementById('wallet-bank-mobile').value =
+          recipient.mobile_number || '';
+        document.getElementById('wallet-bank-address').value =
+          recipient.recipient_address || '';
+
+        document.getElementById('wallet-bank-sender-address').value =
+          recipient.sender_address || '';
+        document.getElementById('wallet-bank-sender-city').value =
+          recipient.sender_city || '';
+        document.getElementById('wallet-bank-sender-country').value =
+          recipient.sender_country || '';
+        document.getElementById('wallet-bank-sender-id-number').value =
+          recipient.sender_id_number || '';
+        document.getElementById('wallet-bank-sender-id-type').value =
+          recipient.sender_id_type || '';
         const preview = document.getElementById('withdraw-bank-preview');
 
         if (preview) {
@@ -2146,6 +2175,11 @@ document.getElementById('btn-wallet-save-bank').addEventListener('click', async 
       email: document.getElementById('wallet-bank-email').value.trim(),
       mobile_number: document.getElementById('wallet-bank-mobile').value.trim(),
       recipient_address: document.getElementById('wallet-bank-address').value.trim(),
+	  sender_address: document.getElementById('wallet-bank-sender-address').value.trim(),
+      sender_city: document.getElementById('wallet-bank-sender-city').value.trim(),
+      sender_country: document.getElementById('wallet-bank-sender-country').value.trim().toUpperCase(),
+      sender_id_number: document.getElementById('wallet-bank-sender-id-number').value.trim(),
+      sender_id_type: document.getElementById('wallet-bank-sender-id-type').value,
     });
 
     AURUM.showToast(`${currency} withdrawal account saved.`, 'gold');
