@@ -5872,6 +5872,9 @@ export async function getChallenges(
           Number(challenge.prize_target_minor || 0),
           exponent
         ),
+		  prize_distribution: normalizePrizeDistribution(
+  JSON.parse(challenge.prize_distribution_json || '[]')
+),
         prize_distribution: normalizePrizeDistribution(
           JSON.parse(challenge.prize_distribution_json || '[]')
         ),
