@@ -5238,13 +5238,6 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
     return { error: 'Challenge was cancelled' };
   }
 
-  if (challenge.status === 'completed') {
-    return {
-      error: 'This challenge has already been resolved.',
-      status: 409,
-    };
-  }
-
   const judgingConfig = await db.prepare(`
     SELECT challenge_id
     FROM challenge_judging_config
@@ -5562,13 +5555,63 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
     ).run();
   };
 
-  // Winner recognition.
-  await recordRecognition(
-    winner.user_id,
-    'winner',
-    'Arena Champion',
-    `Official winner of ${challenge.title}`
-  );
+    // Recognize every officially awarded prize position.
+  const placementRecognition = {
+    1: {
+      type: 'winner',
+      title: 'Arena Champion',
+      notificationType: 'challenge_won',
+      notificationTitle: 'Challenge Won!',
+      notificationBody: `Congratulations! You won "${challenge.title}".`,
+    },
+    2: {
+      type: 'second_place',
+      title: 'Arena Runner-Up',
+      notificationType: 'challenge_second_place',
+      notificationTitle: 'Challenge Runner-Up',
+      notificationBody: `You finished 2nd in "${challenge.title}". Congratulations on your achievement!`,
+    },
+    3: {
+      type: 'third_place',
+      title: 'Arena Third Place',
+      notificationType: 'challenge_third_place',
+      notificationTitle: 'Third Place Achievement',
+      notificationBody: `You finished 3rd in "${challenge.title}". Congratulations on your achievement!`,
+    },
+  };
+
+  for (const prizeWinner of rankedWinners) {
+    const placement = placementRecognition[prizeWinner.place];
+
+    if (!placement) continue;
+
+    await recordRecognition(
+      prizeWinner.userId,
+      placement.type,
+      placement.title,
+      `Official ${prizeWinner.place}${prizeWinner.place === 1 ? 'st' : prizeWinner.place === 2 ? 'nd' : 'rd'}-place achievement in ${challenge.title}`
+    );
+
+    try {
+      await publishNotification(db, {
+        recipientUserId: prizeWinner.userId,
+        type: placement.notificationType,
+        title: placement.notificationTitle,
+        body: placement.notificationBody,
+        actionUrl: `/arena?challenge=${challengeId}`,
+        preference: 'challenge_updates',
+        actorType: 'platform_admin',
+        actorId: moderatorId,
+        resourceType: 'challenge',
+        resourceId: challengeId,
+      });
+    } catch (error) {
+      console.error(
+        `Challenge ${prizeWinner.place}-place notification failed:`,
+        error
+      );
+    }
+  }
 
   // Every eligible submitted participant receives recognition,
   // including the winner.
@@ -5612,41 +5655,38 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
     );
   }
 
-  // Notify winner after finalization.
-  try {
-    await publishNotification(db, {
-      recipientUserId: winner.user_id,
-      type: 'challenge_won',
-      title: 'Challenge Won!',
-      body: `Congratulations! You won "${challenge.title}".`,
-      actionUrl: `/arena?challenge=${challengeId}`,
-      preference: 'challenge_updates',
-      actorType: 'platform_admin',
-      actorId: moderatorId,
-      resourceType: 'challenge',
-      resourceId: challengeId,
-    });
-  } catch (error) {
-    console.error('[challenge-won-notification]', error);
-  }
+    // Placement reputation rewards.
+  for (const prizeWinner of rankedWinners) {
+    const scoreEvent = prizeWinner.place === 1
+      ? 'challenge_win'
+      : 'verified_achievement_post';
 
-  // Winner reputation reward.
-  try {
-    await addScoreEvent(
-      winner.user_id,
-      'challenge_win',
-      null,
-      {
-        event_id: `challenge:${challengeId}:winner:${winner.user_id}`,
-        challenge_id: challengeId,
-        note: `Won Arena challenge: ${challenge.title}`,
-      },
-      db
-    );
-  } catch (error) {
-    console.error('Challenge winner score reward failed:', error);
-  }
+    const scoreAmount = prizeWinner.place === 1
+      ? null
+      : prizeWinner.place === 2
+        ? 20
+        : 15;
 
+    try {
+      await addScoreEvent(
+        prizeWinner.userId,
+        scoreEvent,
+        scoreAmount,
+        {
+          event_id: `challenge:${challengeId}:placement:${prizeWinner.place}:${prizeWinner.userId}`,
+          challenge_id: challengeId,
+          placement: prizeWinner.place,
+          note: `Finished ${prizeWinner.place}${prizeWinner.place === 1 ? 'st' : prizeWinner.place === 2 ? 'nd' : 'rd'} in Arena challenge: ${challenge.title}`,
+        },
+        db
+      );
+    } catch (error) {
+      console.error(
+        `Challenge placement reputation reward failed for place ${prizeWinner.place}:`,
+        error
+      );
+    }
+  }
   // Participant reputation reward.
   // Do not rely on entries.slice(1): the official winner may not
   // be first in the legacy score ordering.
