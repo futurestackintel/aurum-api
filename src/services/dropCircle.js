@@ -40,6 +40,66 @@ async function resolveUserId(clerkId, db) {
   return row?.id ?? null;
 }
 
+
+function normalizePrizeDistribution(value) {
+  if (!Array.isArray(value)) {
+    throw new Error('Prize distribution must be an array');
+  }
+
+  if (value.length === 0) return [];
+
+  if (value.length > 3) {
+    throw new Error('A Challenge can configure up to three prize positions');
+  }
+
+  const seen = new Set();
+
+  const distribution = value.map(item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new Error('Each prize position must be an object');
+    }
+
+    const place = item.place;
+    const shareBps = item.share_bps;
+
+    if (
+      !Number.isInteger(place) ||
+      place < 1 ||
+      place > 3 ||
+      seen.has(place)
+    ) {
+      throw new Error('Prize positions must be unique positions from 1 to 3');
+    }
+
+    if (
+      !Number.isInteger(shareBps) ||
+      shareBps < 1 ||
+      shareBps > 10000
+    ) {
+      throw new Error('Each prize share must be between 1 and 10000 basis points');
+    }
+
+    seen.add(place);
+
+    return {
+      place,
+      share_bps: shareBps,
+    };
+  }).sort((a, b) => a.place - b.place);
+
+  const totalShare = distribution.reduce(
+    (total, item) => total + item.share_bps,
+    0
+  );
+
+  if (totalShare !== 10000) {
+    throw new Error('Prize distribution shares must total exactly 100%');
+  }
+
+  return distribution;
+}
+
+
 // ── STAGE 1: CREATE CHALLENGE (already correct — challenges
 //    table schema matches what's coded here) ──────────────────
 
@@ -60,7 +120,18 @@ export async function createChallenge(clerkId, body, db) {
     verification_method,
     prize_target = '0',
     funding_deadline_at,
+    prize_distribution = [],
   } = body;
+
+	  let prizeDistribution;
+
+  try {
+    prizeDistribution = normalizePrizeDistribution(
+      prize_distribution
+    );
+  } catch (error) {
+    return { error: error.message };
+  }
 
   if (typeof title !== 'string' || !title.trim()) {
     return { error: 'Title is required' };
@@ -314,6 +385,7 @@ export async function createChallenge(clerkId, body, db) {
       prize_target_minor,
       funding_deadline_at,
       funding_status,
+      prize_distribution_json,
       financial_status,
       created_at,
       updated_at
@@ -321,7 +393,7 @@ export async function createChallenge(clerkId, body, db) {
     VALUES (
       ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0,
       'draft', ?, ?, 'pending',
-      ?, ?, 0, ?, ?, ?, 'pending', ?, ?
+     ?, ?, 0, ?, ?, ?, ?, 'pending', ?, ?
     )
   `).bind(
     challengeId,
@@ -342,6 +414,7 @@ export async function createChallenge(clerkId, body, db) {
     entryFeeMinor,
     prizeTargetMinor,
     fundingDeadlineAt,
+    JSON.stringify(prizeDistribution),
     prizeTargetMinor > 0
       ? 'seeking_sponsorship'
       : 'not_required',
@@ -393,6 +466,7 @@ export async function createChallenge(clerkId, body, db) {
         ? 'seeking_sponsorship'
         : 'not_required',
       entries: 0,
+	  prize_distribution: prizeDistribution,
       starts_at: startsAtDate.toISOString(),
       ends_at: endsAtDate.toISOString(),
     },
@@ -515,6 +589,18 @@ if (activeSponsorship) {
     ? challenge.max_participants
     : body.max_entries;
 
+	  let prizeDistribution;
+
+  try {
+    prizeDistribution = body.prize_distribution === undefined
+      ? normalizePrizeDistribution(
+          JSON.parse(challenge.prize_distribution_json || '[]')
+        )
+      : normalizePrizeDistribution(body.prize_distribution);
+  } catch (error) {
+    return { error: error.message };
+  }
+
   if (typeof title !== 'string' || !title.trim()) {
     return { error: 'Title is required' };
   }
@@ -588,6 +674,7 @@ if (activeSponsorship) {
         starts_at = ?,
         ends_at = ?,
         max_participants = ?,
+        prize_distribution_json = ?,
         status = 'draft',
         moderation_status = 'pending',
         updated_at = ?
@@ -626,6 +713,7 @@ if (activeSponsorship) {
     startDate.toISOString(),
     endDate.toISOString(),
     maxEntries,
+    JSON.stringify(prizeDistribution),
     nowISO(),
     challengeId,
     userId,
@@ -5781,6 +5869,7 @@ export async function getChallenges(
         pool_amount: poolAmount,
         prize_target: fromMinorUnits(
           Number(challenge.prize_target_minor || 0),
+		prize_distribution: prizeDistribution,
           exponent
         ),
         submitted_entries: submittedEntries,
