@@ -130,30 +130,64 @@ export async function handleChallengeRoutes(path, method, request, env) {
   }
 
 
+  
   // ── GET /api/challenges ─────────────────────────────────
   if (path === '/api/challenges' && method === 'GET') {
     try {
-      const url    = new URL(request.url);
-      const limit  = parseInt(url.searchParams.get('limit')  ?? '20');
-      const offset = parseInt(url.searchParams.get('offset') ?? '0');
-      const status = url.searchParams.get('status') ?? undefined;
-      const type = url.searchParams.get('type') ?? undefined;
-	  const skill = url.searchParams.get('skill') ?? undefined;
-	  const format = url.searchParams.get('format') ?? undefined;
+      const viewer = await optionalAuth(request, env);
+
+      if (viewer?.error) {
+        return jsonResponse(
+          { error: viewer.error },
+          viewer.status || 401
+        );
+      }
+
+      const url = new URL(request.url);
+
+      const limit = parseInt(
+        url.searchParams.get('limit') ?? '20',
+        10
+      );
+
+      const offset = parseInt(
+        url.searchParams.get('offset') ?? '0',
+        10
+      );
+
+      const status =
+        url.searchParams.get('status') ?? undefined;
+
+      const type =
+        url.searchParams.get('type') ?? undefined;
+
+      const skill =
+        url.searchParams.get('skill') ?? undefined;
+
+      const format =
+        url.searchParams.get('format') ?? undefined;
 
       const challenges = await getChallenges(
-  limit,
-  offset,
-  db,
-  status,
-  type,
-  skill,
-  format
-);
+        limit,
+        offset,
+        db,
+        status,
+        type,
+        skill,
+        format,
+        viewer?.id ?? null
+      );
+
       return jsonResponse({ challenges });
     } catch (err) {
       console.error('Get challenges error:', err);
-      return jsonResponse({ error: 'Unable to load challenges. Please try again.' }, 500);
+
+      return jsonResponse(
+        {
+          error: 'Unable to load challenges. Please try again.',
+        },
+        500
+      );
     }
   }
 
