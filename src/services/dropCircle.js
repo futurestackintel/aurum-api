@@ -5655,38 +5655,25 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
     );
   }
 
-    // Placement reputation rewards.
-  for (const prizeWinner of rankedWinners) {
-    const scoreEvent = prizeWinner.place === 1
-      ? 'challenge_win'
-      : 'verified_achievement_post';
-
-    const scoreAmount = prizeWinner.place === 1
-      ? null
-      : prizeWinner.place === 2
-        ? 20
-        : 15;
-
-    try {
-      await addScoreEvent(
-        prizeWinner.userId,
-        scoreEvent,
-        scoreAmount,
-        {
-          event_id: `challenge:${challengeId}:placement:${prizeWinner.place}:${prizeWinner.userId}`,
-          challenge_id: challengeId,
-          placement: prizeWinner.place,
-          note: `Finished ${prizeWinner.place}${prizeWinner.place === 1 ? 'st' : prizeWinner.place === 2 ? 'nd' : 'rd'} in Arena challenge: ${challenge.title}`,
-        },
-        db
-      );
-    } catch (error) {
-      console.error(
-        `Challenge placement reputation reward failed for place ${prizeWinner.place}:`,
-        error
-      );
-    }
+      // Preserve the existing winner reputation policy.
+  // Second- and third-place achievements are recorded through
+  // placement recognition, without inventing new score values.
+  try {
+    await addScoreEvent(
+      winner.user_id,
+      'challenge_win',
+      null,
+      {
+        event_id: `challenge:${challengeId}:winner:${winner.user_id}`,
+        challenge_id: challengeId,
+        note: `Won Arena challenge: ${challenge.title}`,
+      },
+      db
+    );
+  } catch (error) {
+    console.error('Challenge winner score reward failed:', error);
   }
+	
   // Participant reputation reward.
   // Do not rely on entries.slice(1): the official winner may not
   // be first in the legacy score ordering.
