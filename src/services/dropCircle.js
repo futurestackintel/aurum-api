@@ -3,7 +3,7 @@
 // CRITICAL FIX: challenge_entries columns corrected to match the
 // REAL production schema (confirmed via PRAGMA table_info and a
 // full sqlite_master dump). The code previously wrote to columns
-// that never existed:
+// that never existed:f
 //   entry_amount     -> real column is entry_fee_paid_cents (INTEGER, cents)
 //   achievement_proof -> real columns are achievement_proof_urls (TEXT)
 //                        and proof_description (TEXT), separately
@@ -5875,9 +5875,6 @@ export async function getChallenges(
 		  prize_distribution: normalizePrizeDistribution(
   JSON.parse(challenge.prize_distribution_json || '[]')
 ),
-        prize_distribution: normalizePrizeDistribution(
-          JSON.parse(challenge.prize_distribution_json || '[]')
-        ),
         submitted_entries: submittedEntries,
 
         starts_at: fundingPending && !isCreator
@@ -6058,6 +6055,9 @@ if (internalUserId) {
   Number(challenge.prize_target_minor || 0),
   exponent
 ),
+prize_distribution: normalizePrizeDistribution(
+  JSON.parse(challenge.prize_distribution_json || '[]')
+),		
 funding_status: challenge.funding_status,
 funding_deadline_at: challenge.funding_deadline_at,
 sponsorships,
