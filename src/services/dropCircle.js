@@ -4822,6 +4822,10 @@ const existing = await db.prepare(`
           AND c.status = 'open'
           AND c.moderation_status = 'approved'
           AND c.deleted_at IS NULL
+		  AND (
+  c.prize_target_minor <= 0
+  OR c.funding_status = 'open_for_participation'
+)
           AND c.financial_status IN (
             'pending',
             'funding',
@@ -5884,6 +5888,7 @@ export async function getChallengeById(
 
     if (viewerClerkId) {
       const internalUserId = await resolveUserId(viewerClerkId, db);
+		viewerUserId = internalUserId || null;
 
       isCreator = Boolean(
         internalUserId &&
