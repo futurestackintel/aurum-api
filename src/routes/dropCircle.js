@@ -62,6 +62,13 @@ import {
   optionalAuth,
 } from '../middleware/auth.js';
 import { streakMiddleware }          from '../services/streak.js';
+import {
+  createSponsorshipProposal,
+  acceptSponsorshipProposal,
+  contributeToSponsorship,
+  extendChallengeFundingDeadline,
+  openChallengeForParticipation,
+} from '../services/challengeSponsorships.js';
 
 async function getJudgeCredential(request, env) {
   const user = await optionalAuth(request, env);
@@ -873,6 +880,129 @@ export async function handleChallengeRoutes(path, method, request, env) {
       );
     }
   }
+
+	// ── Stage 5.4: monetary sponsorship ──────────────────────────
+
+const sponsorshipCollectionMatch = path.match(
+  /^\/api\/challenges\/([^/]+)\/sponsorships$/
+);
+
+if (sponsorshipCollectionMatch && method === 'POST') {
+  const user = await requireAuth(request, env);
+  if (user.error) return jsonResponse({ error: user.error }, 401);
+
+  try {
+    const body = await request.json();
+    const result = await createSponsorshipProposal(
+      sponsorshipCollectionMatch[1],
+      user.id,
+      body,
+      db
+    );
+
+    if (result.error) {
+      return jsonResponse({ error: result.error }, 400);
+    }
+
+    return jsonResponse(result, 201);
+  } catch (err) {
+    console.error('Challenge sponsorship proposal error:', err);
+    return jsonResponse(
+      { error: err.message || 'Unable to submit sponsorship proposal.' },
+      400
+    );
+  }
+}
+
+const sponsorshipActionMatch = path.match(
+  /^\/api\/challenges\/([^/]+)\/sponsorships\/([^/]+)\/(accept|contribute)$/
+);
+
+if (sponsorshipActionMatch && method === 'POST') {
+  const user = await requireAuth(request, env);
+  if (user.error) return jsonResponse({ error: user.error }, 401);
+
+  const [, challengeId, sponsorshipId, action] = sponsorshipActionMatch;
+
+  try {
+    if (action === 'accept') {
+      const result = await acceptSponsorshipProposal(
+        challengeId,
+        sponsorshipId,
+        user.id,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
+      return jsonResponse(result);
+    }
+
+    const body = await request.json();
+
+    const result = await contributeToSponsorship({
+      challengeId,
+      sponsorshipId,
+      clerkId: user.id,
+      amount: body.amount,
+      idempotencyKey:
+        request.headers.get('Idempotency-Key') ||
+        body.idempotency_key,
+      db,
+    });
+
+    return jsonResponse(result);
+  } catch (err) {
+    console.error('Challenge sponsorship action error:', err);
+    return jsonResponse(
+      { error: err.message || 'Unable to process sponsorship action.' },
+      400
+    );
+  }
+}
+
+const fundingActionMatch = path.match(
+  /^\/api\/challenges\/([^/]+)\/funding\/(deadline|open)$/
+);
+
+if (fundingActionMatch && method === 'POST') {
+  const user = await requireAuth(request, env);
+  if (user.error) return jsonResponse({ error: user.error }, 401);
+
+  const [, challengeId, action] = fundingActionMatch;
+
+  try {
+    const body = await request.json();
+
+    const result = action === 'deadline'
+      ? await extendChallengeFundingDeadline(
+          challengeId,
+          user.id,
+          body,
+          db
+        )
+      : await openChallengeForParticipation(
+          challengeId,
+          user.id,
+          body,
+          db
+        );
+
+    if (result.error) {
+      return jsonResponse({ error: result.error }, 400);
+    }
+
+    return jsonResponse(result);
+  } catch (err) {
+    console.error('Challenge funding action error:', err);
+    return jsonResponse(
+      { error: err.message || 'Unable to process Challenge funding action.' },
+      400
+    );
+  }
+}
 	
     // ── GET /api/challenges/:id ─────────────────────────────
   const singleMatch = path.match(/^\/api\/challenges\/([^/]+)$/);
