@@ -69,7 +69,7 @@ if (challenge.status === 'cancelled') {
 if (challenge.status === 'completed') {
   if (challenge.financial_status === 'settled') {
     const existing = await this.db.prepare(`
-      SELECT ledger_transaction_id, metadata_json
+      SELECT id, ledger_transaction_id, metadata_json
       FROM challenge_financial_operations
       WHERE challenge_id = ?
         AND operation_type = 'winner_settlement'
@@ -224,6 +224,14 @@ if (existing) {
       winner_id: winnerId,
     };
   }
+
+	const postedMetadata = parseMetadata(existing.metadata_json);
+
+if (postedMetadata.winner_id !== winnerId) {
+  throw new Error(
+    'Winner differs from the recorded Challenge settlement'
+  );
+}
 
   if (existing.status !== 'pending') {
     throw new Error(
