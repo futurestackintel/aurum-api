@@ -201,45 +201,47 @@ export class FinancialService {
    * The fixed 2% platform fee is calculated from the gross settlement.
    * The recipient receives the remaining amount.
    */
+  
   async settleEscrow({
-  escrowType,
-  escrowId,
-  currencyCode,
-  grossAmountMinor,
-  feeableAmountMinor = null,
-  platformFeeBps = PLATFORM_FEE_BPS,
-  recipientType,
-  recipientId,
-  idempotencyKey,
-  actorType = 'system',
-  actorId = null,
-  requestId = null,
-  reference = null,
-  metadata = {},
-}) {
+    escrowType,
+    escrowId,
+    currencyCode,
+    grossAmountMinor,
+    feeableAmountMinor = null,
+    platformFeeBps = PLATFORM_FEE_BPS,
+    recipientType = null,
+    recipientId = null,
+    recipientAllocations = null,
+    idempotencyKey,
+    actorType = 'system',
+    actorId = null,
+    requestId = null,
+    reference = null,
+    metadata = {},
+  }) {
     escrowId = requireText(escrowId, 'Escrow ID');
-    recipientType = validateOwnerType(recipientType);
-    recipientId = requireText(recipientId, 'Recipient ID');
     idempotencyKey = requireText(idempotencyKey, 'Idempotency key');
     currencyCode = validateCurrencyCode(currencyCode);
     assertSafeMinorUnits(grossAmountMinor);
+
     const feeBasisMinor = feeableAmountMinor ?? grossAmountMinor;
     assertSafeMinorUnits(feeBasisMinor);
 
     if (feeBasisMinor > grossAmountMinor) {
       throw new Error('Feeable amount cannot exceed gross settlement amount');
     }
+
     actorType = validateActorType(actorType);
-	escrowType = validateEscrowType(escrowType);
+    escrowType = validateEscrowType(escrowType);
     metadata = validateFinancialMetadata(metadata);
 
-	  if (
-  !Number.isInteger(platformFeeBps) ||
-  platformFeeBps < 0 ||
-  platformFeeBps > BASIS_POINTS
-) {
-  throw new Error('Invalid settlement platform fee');
-}
+    if (
+      !Number.isInteger(platformFeeBps) ||
+      platformFeeBps < 0 ||
+      platformFeeBps > BASIS_POINTS
+    ) {
+      throw new Error('Invalid settlement platform fee');
+    }
 
     if (grossAmountMinor === 0) {
       throw new Error('Settlement amount must be greater than zero');
@@ -251,16 +253,10 @@ export class FinancialService {
       currencyCode,
     });
 
-    const recipient = await this.getOwnerAvailableAccount({
-      ownerType: recipientType,
-      ownerId: recipientId,
-      currencyCode,
-    });
-
-        const feeMinor = Number(
-  (BigInt(feeBasisMinor) * BigInt(platformFeeBps)) /
-  BigInt(BASIS_POINTS)
-);
+    const feeMinor = Number(
+      (BigInt(feeBasisMinor) * BigInt(platformFeeBps)) /
+      BigInt(BASIS_POINTS)
+    );
 
     const recipientAmountMinor = grossAmountMinor - feeMinor;
 
@@ -268,22 +264,156 @@ export class FinancialService {
       throw new Error('Settlement amount is too small after platform fee');
     }
 
-    const entries = [
-      {
-        accountId: escrow.id,
+    let allocations = [];
+
+    if (recipientAllocations !== null) {
+      if (
+        !Array.isArray(recipientAllocations) ||
+        recipientAllocations.length < 1 ||
+        recipientAllocations.length > 3
+      ) {
+        throw new Error('Provide between one and three winner allocations');
+      }
+
+      const seenRecipients = new Set();
+      let totalShareBps = 0;
+
+      allocations = recipientAllocations.map(item => {
+        const type = validateOwnerType(item?.recipientType || 'user');
+        const id = requireText(item?.recipientId, 'Recipient ID');
+        const shareBps = item?.shareBps;
+        const place = item?.place;
+
+        if (
+          !Number.isInteger(shareBps) ||
+          shareBps < 1 ||
+          shareBps > BASIS_POINTS
+        ) {
+          throw new Error('Winner share must be between 1 and 10000 basis points');
+        }
+
+        if (!Number.isInteger(place) || place < 1 || place > 3) {
+          throw new Error('Winner place must be between 1 and 3');
+        }
+
+        const recipientKey = `${type}:${id}`;
+
+        if (seenRecipients.has(recipientKey)) {
+          throw new Error('A participant cannot receive multiple prize positions');
+        }
+
+        seenRecipients.add(recipientKey);
+        totalShareBps += shareBps;
+
+        return {
+          recipientType: type,
+          recipientId: id,
+          shareBps,
+          place,
+        };
+      });
+
+      if (totalShareBps !== BASIS_POINTS) {
+        throw new Error('Winner allocations must total exactly 10000 basis points');
+      }
+
+      // Largest-remainder allocation ensures every minor unit is
+      // distributed without rounding leakage.
+      const calculated = allocations.map(item => {
+        const numerator =
+          BigInt(recipientAmountMinor) * BigInt(item.shareBps);
+
+        return {
+          ...item,
+          amountMinor: Number(numerator / BigInt(BASIS_POINTS)),
+          remainder: numerator % BigInt(BASIS_POINTS),
+        };
+      });
+
+      let distributed = calculated.reduce(
+        (total, item) => total + item.amountMinor,
+        0
+      );
+
+      const remainderOrder = [...calculated].sort((a, b) => {
+        if (a.remainder > b.remainder) return -1;
+        if (a.remainder < b.remainder) return 1;
+        return a.place - b.place;
+      });
+
+      let remaining = recipientAmountMinor - distributed;
+
+      for (const item of remainderOrder) {
+        if (remaining <= 0) break;
+
+        const target = calculated.find(
+          allocation => allocation.place === item.place
+        );
+
+        target.amountMinor += 1;
+        remaining -= 1;
+      }
+
+      if (remaining !== 0) {
+        throw new Error('Winner allocation rounding requires reconciliation');
+      }
+
+      allocations = calculated.map(item => ({
+        recipientType: item.recipientType,
+        recipientId: item.recipientId,
+        shareBps: item.shareBps,
+        place: item.place,
+        amountMinor: item.amountMinor,
+      }));
+
+      if (allocations.some(item => item.amountMinor <= 0)) {
+        throw new Error('The prize pool is too small to fund every configured winner');
+      }
+
+      const verifiedAllocationTotal = allocations.reduce(
+        (total, item) => total + item.amountMinor,
+        0
+      );
+
+      if (verifiedAllocationTotal !== recipientAmountMinor) {
+        throw new Error('Winner allocations do not reconcile with the net prize pool');
+      }
+    } else {
+      recipientType = validateOwnerType(recipientType);
+      recipientId = requireText(recipientId, 'Recipient ID');
+
+      allocations = [{
+        recipientType,
+        recipientId,
+        shareBps: BASIS_POINTS,
+        place: 1,
+        amountMinor: recipientAmountMinor,
+      }];
+    }
+
+    const entries = [{
+      accountId: escrow.id,
+      currencyCode,
+      side: 'debit',
+      amountMinor: grossAmountMinor,
+      description: 'Gross escrow settlement',
+    }];
+
+    for (const allocation of allocations) {
+      const recipient = await this.getOwnerAvailableAccount({
+        ownerType: allocation.recipientType,
+        ownerId: allocation.recipientId,
         currencyCode,
-        side: 'debit',
-        amountMinor: grossAmountMinor,
-        description: 'Gross escrow settlement',
-      },
-      {
+      });
+
+      entries.push({
         accountId: recipient.id,
         currencyCode,
         side: 'credit',
-        amountMinor: recipientAmountMinor,
-        description: 'Net settlement received',
-      },
-    ];
+        amountMinor: allocation.amountMinor,
+        description: `Challenge prize for ${allocation.place}${allocation.place === 1 ? 'st' : allocation.place === 2 ? 'nd' : 'rd'} place`,
+      });
+    }
 
     if (feeMinor > 0) {
       const revenue = await this.accounts.provisionPlatformAccount({
@@ -300,7 +430,7 @@ export class FinancialService {
       });
     }
 
-            const transactionId = crypto.randomUUID();
+    const transactionId = crypto.randomUUID();
 
     return this.ledger.postTransaction({
       transactionId,
@@ -336,8 +466,13 @@ export class FinancialService {
         ...metadata,
         escrow_type: escrowType,
         escrow_id: escrowId,
-        recipient_type: recipientType,
-        recipient_id: recipientId,
+        recipient_type: allocations.length === 1
+          ? allocations[0].recipientType
+          : 'multiple',
+        recipient_id: allocations.length === 1
+          ? allocations[0].recipientId
+          : null,
+        recipient_allocations: allocations,
         currency_code: currencyCode,
         gross_amount_minor: grossAmountMinor,
         fee_basis_minor: feeBasisMinor,
