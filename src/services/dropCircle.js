@@ -22,6 +22,7 @@ import {
 } from './money.js';
 import { ChallengeFinancialService } from './challengeFinancials.js';
 import { publishNotification } from './notificationPublisher.js';
+import { getChallengeSponsorships } from './challengeSponsorships.js';
 
 const PLATFORM_FEE_PERCENT = 5;
 
@@ -56,6 +57,8 @@ export async function createChallenge(clerkId, body, db) {
     rules,
     max_entries,
     verification_method,
+	prize_target,
+	funding_deadline_at,
   } = body;
 
   if (
@@ -157,10 +160,10 @@ export async function createChallenge(clerkId, body, db) {
     currencyCode = validateCurrencyCode(currency_code);
 
     const currency = await db.prepare(`
-      SELECT minor_unit_exponent
-      FROM financial_currencies
-      WHERE currency_code = ?
-    `).bind(currencyCode).first();
+  SELECT minor_unit_exponent, is_enabled
+  FROM financial_currencies
+  WHERE currency_code = ?
+`).bind(currencyCode).first();
 
     if (!currency) {
       return { error: 'Challenge currency is not registered' };
@@ -187,6 +190,51 @@ export async function createChallenge(clerkId, body, db) {
     if (!currency || currency.is_enabled !== 1) {
       return { error: 'Challenge currency is not enabled for payments' };
     }
+	  let prizeTargetMinor = 0;
+let fundingDeadlineAt = null;
+
+try {
+  const targetInput = prize_target ?? '0';
+
+  if (typeof targetInput !== 'string') {
+    return { error: 'Prize target must be a decimal string' };
+  }
+
+  prizeTargetMinor = toMinorUnits(
+    targetInput,
+    currency.minor_unit_exponent
+  );
+
+  if (prizeTargetMinor < 0) {
+    return { error: 'Prize target cannot be negative' };
+  }
+} catch (error) {
+  return { error: error.message };
+}
+
+if (entryFeeMinor > 0 && prizeTargetMinor <= 0) {
+  return {
+    error: 'Paid Challenges must secure a minimum prize pool before participation opens',
+  };
+}
+
+if (prizeTargetMinor > 0) {
+  if (currency.is_enabled !== 1) {
+    return { error: 'Challenge currency is not enabled for sponsorship funding' };
+  }
+
+  const deadline = new Date(funding_deadline_at);
+
+  if (
+    !funding_deadline_at ||
+    Number.isNaN(deadline.getTime()) ||
+    deadline <= new Date()
+  ) {
+    return { error: 'A future sponsorship funding deadline is required' };
+  }
+
+  fundingDeadlineAt = deadline.toISOString();
+}
 
     const rule = await db.prepare(`
       SELECT minimum_entry_minor
@@ -275,15 +323,18 @@ export async function createChallenge(clerkId, body, db) {
       currency_code,
       entry_fee_minor,
       pool_funded_minor,
+	  prize_target_minor,
+	  funding_deadline_at,
+	  funding_status,
       financial_status,
       created_at,
       updated_at
     )
         VALUES (
-      ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0,
-      'draft', ?, ?, 'pending',
-      ?, ?, 0, 'pending', ?, ?
-    )
+  ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0,
+  'draft', ?, ?, 'pending',
+  ?, ?, 0, ?, ?, ?, 'pending', ?, ?
+)
   `).bind(
     challengeId,
     internalUserId,
@@ -301,6 +352,9 @@ export async function createChallenge(clerkId, body, db) {
     endsAtDate.toISOString(),
     currencyCode,
     entryFeeMinor,
+	prizeTargetMinor,
+	fundingDeadlineAt,
+	prizeTargetMinor > 0 ? 'seeking_sponsorship' : 'not_required',
     now,
     now,
   ).run();
@@ -345,6 +399,11 @@ export async function createChallenge(clerkId, body, db) {
       entry_fee_minor: entryFeeMinor,
       entry_fee: fromMinorUnits(
         entryFeeMinor,
+		  prize_target_minor: prizeTargetMinor,
+funding_deadline_at: fundingDeadlineAt,
+funding_status: prizeTargetMinor > 0
+  ? 'seeking_sponsorship'
+  : 'not_required',
         currency.minor_unit_exponent
       ),
       entries: 0,
@@ -4346,7 +4405,7 @@ export async function reviewChallenge(
   }
 
   const challenge = await db.prepare(`
-    SELECT id, status, moderation_status, starts_at, ends_at
+    SELECT id, status, moderation_status, prize_target_minor, funding_deadline_at, starts_at, ends_at
     FROM challenges
     WHERE id = ?
       AND deleted_at IS NULL
@@ -4367,16 +4426,36 @@ export async function reviewChallenge(
       return { error: 'Cannot approve a challenge that has already ended' };
     }
 
-const updateResult = await db.prepare(`
-      UPDATE challenges
-      SET status = 'open',
-          moderation_status = 'approved',
-          updated_at = ?
-      WHERE id = ?
-        AND moderation_status = 'pending'
-        AND deleted_at IS NULL
-    `).bind(nowISO(), challengeId).run();
+	  if (
+  challenge.prize_target_minor > 0 &&
+  (
+    !challenge.funding_deadline_at ||
+    new Date(challenge.funding_deadline_at) <= now
+  )
+) {
+  return {
+    error: 'The sponsorship funding deadline must still be in the future',
+  };
+}
 
+const updateResult = await db.prepare(`
+  UPDATE challenges
+  SET
+    status = CASE
+      WHEN prize_target_minor > 0 THEN 'draft'
+      ELSE 'open'
+    END,
+    funding_status = CASE
+      WHEN prize_target_minor > 0 THEN 'seeking_sponsorship'
+      ELSE 'not_required'
+    END,
+    moderation_status = 'approved',
+    updated_at = ?
+  WHERE id = ?
+    AND moderation_status = 'pending'
+    AND deleted_at IS NULL
+`).bind(nowISO(), challengeId).run();
+	  
     if (updateResult.meta?.changes !== 1) {
       return {
         error: 'This challenge has already been reviewed',
@@ -4384,11 +4463,14 @@ const updateResult = await db.prepare(`
     }
 
     return {
-      reviewed: true,
-      decision: 'approved',
-      challenge_id: challengeId,
-      status: 'open',
-    };
+  reviewed: true,
+  decision: 'approved',
+  challenge_id: challengeId,
+  status: challenge.prize_target_minor > 0 ? 'draft' : 'open',
+  funding_status: challenge.prize_target_minor > 0
+    ? 'seeking_sponsorship'
+    : 'not_required',
+};
   }
 
     const updateResult = await db.prepare(`
@@ -4454,6 +4536,15 @@ export async function joinChallenge(
   if (challenge.status !== 'open') {
     return { error: 'Challenge is not open for entries' };
   }
+
+	if (
+  Number(challenge.prize_target_minor || 0) > 0 &&
+  challenge.funding_status !== 'open_for_participation'
+) {
+  return {
+    error: 'This Challenge is not open for participation until its required prize funding is secured',
+  };
+}
 
   const currentTime = new Date();
   const startsAt = challenge.starts_at
