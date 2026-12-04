@@ -38,323 +38,414 @@ export class ChallengeFinancialService {
 * Uses a stable operation and ledger idempotency key so retries
 * cannot pay the winner twice.
   */
+  
   async settleWinner({
-  challengeId,
-  winnerId,
-  moderatorId,
+    challengeId,
+    winnerId,
+    moderatorId,
+    rankedWinners = null,
   }) {
-  challengeId = requireText(challengeId, 'Challenge ID');
-  winnerId = requireText(winnerId, 'Winner ID');
-  moderatorId = requireText(moderatorId, 'Moderator ID');
+    challengeId = requireText(challengeId, 'Challenge ID');
+    winnerId = requireText(winnerId, 'Winner ID');
+    moderatorId = requireText(moderatorId, 'Moderator ID');
 
-const challenge = await this.db.prepare(`
-  SELECT
-    id,
-    status,
-    financial_status,
-    currency_code,
-    pool_funded_minor
-  FROM challenges
-  WHERE id = ?
-`).bind(challengeId).first();
+    const challenge = await this.db.prepare(`
+      SELECT
+        id,
+        status,
+        financial_status,
+        currency_code,
+        pool_funded_minor,
+        prize_distribution_json
+      FROM challenges
+      WHERE id = ?
+    `).bind(challengeId).first();
 
-if (!challenge) {
-  throw new Error('Challenge not found');
-}
+    if (!challenge) {
+      throw new Error('Challenge not found');
+    }
 
-if (challenge.status === 'cancelled') {
-  throw new Error('Cancelled Challenges cannot be settled');
-}
+    const currencyCode = validateCurrencyCode(challenge.currency_code);
+    const poolMinor = challenge.pool_funded_minor;
 
-if (challenge.status === 'completed') {
-  if (challenge.financial_status === 'settled') {
+    assertSafeMinorUnits(poolMinor);
+
+    if (poolMinor <= 0) {
+      throw new Error('This Challenge has no funded prize pool');
+    }
+
+    let distribution;
+
+    try {
+      distribution = JSON.parse(
+        challenge.prize_distribution_json || '[]'
+      );
+    } catch {
+      throw new Error('Challenge prize distribution is invalid');
+    }
+
+    if (!Array.isArray(distribution)) {
+      throw new Error('Challenge prize distribution must be an array');
+    }
+
+    if (distribution.length === 0) {
+      distribution = [{ place: 1, share_bps: 10000 }];
+    }
+
+    if (distribution.length > 3) {
+      throw new Error('Challenge prize distribution has too many positions');
+    }
+
+    const seenPlaces = new Set();
+    let totalShareBps = 0;
+
+    for (const item of distribution) {
+      if (
+        !item ||
+        !Number.isInteger(item.place) ||
+        item.place < 1 ||
+        item.place > 3 ||
+        seenPlaces.has(item.place) ||
+        !Number.isInteger(item.share_bps) ||
+        item.share_bps < 1 ||
+        item.share_bps > 10000
+      ) {
+        throw new Error('Challenge prize distribution is invalid');
+      }
+
+      seenPlaces.add(item.place);
+      totalShareBps += item.share_bps;
+    }
+
+    if (totalShareBps !== 10000) {
+      throw new Error('Challenge prize distribution must total 10000 basis points');
+    }
+
+    const ranked = Array.isArray(rankedWinners)
+      ? rankedWinners
+      : [{ place: 1, userId: winnerId }];
+
+    const winnerAllocations = distribution
+      .map(item => {
+        const rankedWinner = ranked.find(
+          entry => entry.place === item.place
+        );
+
+        if (!rankedWinner?.userId) {
+          throw new Error(
+            `The approved results do not contain an eligible ${item.place}${item.place === 1 ? 'st' : item.place === 2 ? 'nd' : 'rd'}-place winner`
+          );
+        }
+
+        return {
+          place: item.place,
+          user_id: requireText(rankedWinner.userId, 'Prize winner ID'),
+          share_bps: item.share_bps,
+        };
+      })
+      .sort((a, b) => a.place - b.place);
+
+    const uniqueWinnerIds = new Set(
+      winnerAllocations.map(item => item.user_id)
+    );
+
+    if (uniqueWinnerIds.size !== winnerAllocations.length) {
+      throw new Error('A participant cannot receive multiple prize positions');
+    }
+
+    if (winnerAllocations[0].user_id !== winnerId) {
+      throw new Error('The first-place winner does not match the approved winner');
+    }
+
+    const allocationMetadata = winnerAllocations.map(item => ({
+      place: item.place,
+      user_id: item.user_id,
+      share_bps: item.share_bps,
+    }));
+
+    if (challenge.status === 'cancelled') {
+      throw new Error('Cancelled Challenges cannot be settled');
+    }
+
+    if (challenge.status === 'completed') {
+      if (challenge.financial_status !== 'settled') {
+        throw new Error(
+          'Challenge completion requires financial reconciliation'
+        );
+      }
+
+      const existing = await this.db.prepare(`
+        SELECT id, ledger_transaction_id, metadata_json
+        FROM challenge_financial_operations
+        WHERE challenge_id = ?
+          AND operation_type = 'winner_settlement'
+          AND actor_id = 'system'
+          AND status = 'posted'
+      `).bind(challengeId).first();
+
+      if (!existing?.ledger_transaction_id) {
+        throw new Error(
+          'Settled Challenge has no verified settlement operation'
+        );
+      }
+
+      const metadata = parseMetadata(existing.metadata_json);
+
+      const recordedAllocations = metadata.winner_allocations || [];
+
+      if (
+        metadata.winner_id !== winnerId ||
+        JSON.stringify(recordedAllocations) !==
+          JSON.stringify(allocationMetadata)
+      ) {
+        throw new Error(
+          'Recorded Challenge settlement does not match the approved prize distribution'
+        );
+      }
+
+      const ledgerTransaction = await this.db.prepare(`
+        SELECT status
+        FROM ledger_transactions
+        WHERE id = ?
+      `).bind(existing.ledger_transaction_id).first();
+
+      if (ledgerTransaction?.status !== 'posted') {
+        throw new Error(
+          'Challenge settlement ledger transaction is not posted'
+        );
+      }
+
+      return {
+        settled: true,
+        already_settled: true,
+        operation_id: existing.id,
+        ledger_transaction_id: existing.ledger_transaction_id,
+        winner_id: winnerId,
+        winner_allocations: allocationMetadata,
+      };
+    }
+
+    if (!['funded', 'settling'].includes(challenge.financial_status)) {
+      throw new Error(
+        'Challenge is not ready for financial settlement'
+      );
+    }
+
+    const entryFunding = await this.db.prepare(`
+      SELECT
+        COUNT(*) AS operation_count,
+        COALESCE(SUM(amount_minor), 0) AS total_minor
+      FROM challenge_financial_operations
+      WHERE challenge_id = ?
+        AND operation_type = 'entry_funding'
+        AND currency_code = ?
+        AND status = 'posted'
+    `).bind(challengeId, currencyCode).first();
+
+    const sponsorFunding = await this.db.prepare(`
+      SELECT
+        COUNT(*) AS operation_count,
+        COALESCE(SUM(amount_minor), 0) AS total_minor
+      FROM challenge_sponsorship_contributions
+      WHERE challenge_id = ?
+        AND currency_code = ?
+        AND status = 'posted'
+    `).bind(challengeId, currencyCode).first();
+
+    const verifiedFundingTotal =
+      Number(entryFunding?.total_minor || 0) +
+      Number(sponsorFunding?.total_minor || 0);
+
+    const verifiedOperationCount =
+      Number(entryFunding?.operation_count || 0) +
+      Number(sponsorFunding?.operation_count || 0);
+
+    if (
+      verifiedFundingTotal !== poolMinor ||
+      verifiedOperationCount < 1
+    ) {
+      throw new Error(
+        'Challenge funding total does not reconcile with posted entry and sponsorship ledger operations'
+      );
+    }
+
+    const idempotencyKey =
+      `challenge:${challengeId}:winner-settlement:v1`;
+
     const existing = await this.db.prepare(`
-      SELECT id, ledger_transaction_id, metadata_json
+      SELECT
+        id,
+        amount_minor,
+        currency_code,
+        ledger_transaction_id,
+        status,
+        metadata_json
       FROM challenge_financial_operations
       WHERE challenge_id = ?
         AND operation_type = 'winner_settlement'
         AND actor_id = 'system'
-        AND status = 'posted'
-    `).bind(challengeId).first();
+        AND idempotency_key = ?
+    `).bind(challengeId, idempotencyKey).first();
 
-    if (!existing?.ledger_transaction_id) {
-      throw new Error(
-        'Settled Challenge has no verified settlement operation'
-      );
+    let operationId;
+    let metadata;
+
+    if (existing) {
+      if (
+        existing.amount_minor !== poolMinor ||
+        existing.currency_code !== currencyCode
+      ) {
+        throw new Error(
+          'Existing winner settlement does not match the Challenge pool'
+        );
+      }
+
+      metadata = parseMetadata(existing.metadata_json);
+
+      const recordedAllocations = metadata.winner_allocations || [];
+
+      if (
+        metadata.winner_id !== winnerId ||
+        JSON.stringify(recordedAllocations) !==
+          JSON.stringify(allocationMetadata)
+      ) {
+        throw new Error(
+          'Existing winner settlement does not match the approved prize distribution'
+        );
+      }
+
+      if (existing.status === 'posted') {
+        return {
+          settled: true,
+          already_settled: true,
+          operation_id: existing.id,
+          ledger_transaction_id: existing.ledger_transaction_id,
+          winner_id: winnerId,
+          winner_allocations: allocationMetadata,
+        };
+      }
+
+      if (existing.status !== 'pending') {
+        throw new Error(
+          'Winner settlement requires financial reconciliation'
+        );
+      }
+
+      operationId = existing.id;
+    } else {
+      operationId = crypto.randomUUID();
+
+      metadata = {
+        challenge_id: challengeId,
+        winner_id: winnerId,
+        winner_allocations: allocationMetadata,
+        moderator_id: moderatorId,
+        currency_code: currencyCode,
+        gross_amount_minor: poolMinor,
+      };
+
+      await this.db.prepare(`
+        INSERT INTO challenge_financial_operations (
+          id,
+          challenge_id,
+          entry_id,
+          operation_type,
+          actor_id,
+          currency_code,
+          amount_minor,
+          idempotency_key,
+          ledger_transaction_id,
+          status,
+          metadata_json
+        )
+        VALUES (
+          ?,
+          ?,
+          NULL,
+          'winner_settlement',
+          'system',
+          ?,
+          ?,
+          ?,
+          NULL,
+          'pending',
+          ?
+        )
+      `).bind(
+        operationId,
+        challengeId,
+        currencyCode,
+        poolMinor,
+        idempotencyKey,
+        JSON.stringify(metadata)
+      ).run();
     }
 
-    const metadata = parseMetadata(existing.metadata_json);
+    const result = await this.financial.settleEscrow({
+      escrowType: 'CHALLENGE',
+      escrowId: challengeId,
+      currencyCode,
+      grossAmountMinor: poolMinor,
+      recipientAllocations: winnerAllocations.map(item => ({
+        recipientType: 'user',
+        recipientId: item.user_id,
+        place: item.place,
+        shareBps: item.share_bps,
+      })),
+      platformFeeBps: 1000,
+      idempotencyKey,
+      actorType: 'system',
+      actorId: 'system',
+      reference: challengeId,
+      metadata,
+    });
 
-    if (metadata.winner_id !== winnerId) {
-      throw new Error(
-        'Winner differs from the recorded Challenge settlement'
-      );
-    }
+    const transactionId = result.transaction.id;
+    const now = new Date().toISOString();
 
-    const ledgerTransaction = await this.db.prepare(`
-      SELECT status
-      FROM ledger_transactions
+    const operationUpdate = await this.db.prepare(`
+      UPDATE challenge_financial_operations
+      SET
+        status = 'posted',
+        ledger_transaction_id = ?,
+        updated_at = ?
       WHERE id = ?
-    `).bind(existing.ledger_transaction_id).first();
+        AND status = 'pending'
+    `).bind(
+      transactionId,
+      now,
+      operationId
+    ).run();
 
-    if (ledgerTransaction?.status !== 'posted') {
-      throw new Error(
-        'Challenge settlement ledger transaction is not posted'
-      );
+    if (operationUpdate.meta?.changes !== 1) {
+      const confirmed = await this.db.prepare(`
+        SELECT status, ledger_transaction_id
+        FROM challenge_financial_operations
+        WHERE id = ?
+      `).bind(operationId).first();
+
+      if (
+        confirmed?.status !== 'posted' ||
+        confirmed.ledger_transaction_id !== transactionId
+      ) {
+        throw new Error(
+          'Settlement posted but operation finalization requires reconciliation'
+        );
+      }
     }
 
     return {
       settled: true,
-      already_settled: true,
-      operation_id: existing.id,
-      ledger_transaction_id: existing.ledger_transaction_id,
+      already_settled: !result.created,
+      operation_id: operationId,
+      ledger_transaction_id: transactionId,
       winner_id: winnerId,
+      winner_allocations: allocationMetadata,
+      gross_amount_minor: poolMinor,
+      currency_code: currencyCode,
     };
   }
 
-  throw new Error(
-    'Challenge completion requires financial reconciliation'
-  );
-}
-	  
-const currencyCode = validateCurrencyCode(
-  challenge.currency_code
-);
-
-const poolMinor = challenge.pool_funded_minor;
-
-assertSafeMinorUnits(poolMinor);
-
-if (poolMinor <= 0) {
-  throw new Error(
-    'This Challenge has no funded prize pool'
-  );
-}
-
-if (
-  !['funded', 'settling'].includes(
-    challenge.financial_status
-  )
-) {
-  throw new Error(
-    'Challenge is not ready for financial settlement'
-  );
-}
-
-// The authoritative pool must equal successfully posted
-// entry-funding operations. Never settle an unverified pool.
-const entryFunding = await this.db.prepare(`
-  SELECT
-    COUNT(*) AS operation_count,
-    COALESCE(SUM(amount_minor), 0) AS total_minor
-  FROM challenge_financial_operations
-  WHERE challenge_id = ?
-    AND operation_type = 'entry_funding'
-    AND currency_code = ?
-    AND status = 'posted'
-`).bind(challengeId, currencyCode).first();
-
-const sponsorFunding = await this.db.prepare(`
-  SELECT
-    COUNT(*) AS operation_count,
-    COALESCE(SUM(amount_minor), 0) AS total_minor
-  FROM challenge_sponsorship_contributions
-  WHERE challenge_id = ?
-    AND currency_code = ?
-    AND status = 'posted'
-`).bind(challengeId, currencyCode).first();
-
-const verifiedFundingTotal =
-  Number(entryFunding?.total_minor || 0) +
-  Number(sponsorFunding?.total_minor || 0);
-
-const verifiedOperationCount =
-  Number(entryFunding?.operation_count || 0) +
-  Number(sponsorFunding?.operation_count || 0);
-
-if (
-  verifiedFundingTotal !== poolMinor ||
-  verifiedOperationCount < 1
-) {
-  throw new Error(
-    'Challenge funding total does not reconcile with posted entry and sponsorship ledger operations'
-  );
-}
-const idempotencyKey =
-  `challenge:${challengeId}:winner-settlement:v1`;
-
-const existing = await this.db.prepare(`
-  SELECT
-    id,
-    amount_minor,
-    currency_code,
-    ledger_transaction_id,
-    status,
-    metadata_json
-  FROM challenge_financial_operations
-  WHERE challenge_id = ?
-    AND operation_type = 'winner_settlement'
-    AND actor_id = 'system'
-    AND idempotency_key = ?
-`).bind(
-  challengeId,
-  idempotencyKey
-).first();
-
-let operationId;
-let metadata;
-
-if (existing) {
-  if (
-    existing.amount_minor !== poolMinor ||
-    existing.currency_code !== currencyCode
-  ) {
-    throw new Error(
-      'Existing winner settlement does not match the Challenge pool'
-    );
-  }
-
-  if (existing.status === 'posted') {
-    return {
-      settled: true,
-      already_settled: true,
-      operation_id: existing.id,
-      ledger_transaction_id:
-        existing.ledger_transaction_id,
-      winner_id: winnerId,
-    };
-  }
-
-	const postedMetadata = parseMetadata(existing.metadata_json);
-
-if (postedMetadata.winner_id !== winnerId) {
-  throw new Error(
-    'Winner differs from the recorded Challenge settlement'
-  );
-}
-
-  if (existing.status !== 'pending') {
-    throw new Error(
-      'Winner settlement requires financial reconciliation'
-    );
-  }
-
-  operationId = existing.id;
-  metadata = parseMetadata(existing.metadata_json);
-
-  if (metadata.winner_id !== winnerId) {
-    throw new Error(
-      'Winner differs from the pending settlement record'
-    );
-  }
-} else {
-  operationId = crypto.randomUUID();
-
-  metadata = {
-    challenge_id: challengeId,
-    winner_id: winnerId,
-    moderator_id: moderatorId,
-    currency_code: currencyCode,
-    gross_amount_minor: poolMinor,
-  };
-
-  await this.db.prepare(`
-    INSERT INTO challenge_financial_operations (
-      id,
-      challenge_id,
-      entry_id,
-      operation_type,
-      actor_id,
-      currency_code,
-      amount_minor,
-      idempotency_key,
-      ledger_transaction_id,
-      status,
-      metadata_json
-    )
-    VALUES (
-      ?,
-      ?,
-      NULL,
-      'winner_settlement',
-      'system',
-      ?,
-      ?,
-      ?,
-      NULL,
-      'pending',
-      ?
-    )
-  `).bind(
-    operationId,
-    challengeId,
-    currencyCode,
-    poolMinor,
-    idempotencyKey,
-    JSON.stringify(metadata)
-  ).run();
-}
-
-const result = await this.financial.settleEscrow({
-  escrowType: 'CHALLENGE',
-  escrowId: challengeId,
-  currencyCode,
-  grossAmountMinor: poolMinor,
-  recipientType: 'user',
-  recipientId: winnerId,
-  platformFeeBps: 1000,
-  idempotencyKey,
-  actorType: 'system',
-  actorId: 'system',
-  reference: challengeId,
-  metadata,
-});
-
-const transactionId = result.transaction.id;
-const now = new Date().toISOString();
-
-const operationUpdate = await this.db.prepare(`
-  UPDATE challenge_financial_operations
-  SET
-    status = 'posted',
-    ledger_transaction_id = ?,
-    updated_at = ?
-  WHERE id = ?
-    AND status = 'pending'
-`).bind(
-  transactionId,
-  now,
-  operationId
-).run();
-
-if (operationUpdate.meta?.changes !== 1) {
-  const confirmed = await this.db.prepare(`
-    SELECT status, ledger_transaction_id
-    FROM challenge_financial_operations
-    WHERE id = ?
-  `).bind(operationId).first();
-
-  if (
-    confirmed?.status !== 'posted' ||
-    confirmed.ledger_transaction_id !== transactionId
-  ) {
-    throw new Error(
-      'Settlement posted but operation finalization requires reconciliation'
-    );
-  }
-}
-
-return {
-  settled: true,
-  already_settled: !result.created,
-  operation_id: operationId,
-  ledger_transaction_id: transactionId,
-  winner_id: winnerId,
-  gross_amount_minor: poolMinor,
-  currency_code: currencyCode,
-};
-
-		}
   /**
    * Fund one paid Challenge entry.
    *
