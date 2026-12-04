@@ -5518,18 +5518,36 @@ export async function getChallenges(
     Number.parseInt(offset, 10) || 0
   );
 
-  let statusClause;
-  const params = [now];
-
   if (status === 'upcoming') {
-    statusClause = `c.status = 'open' AND c.starts_at > ?`;
-    params.push(now);
-  } else if (status === 'completed') {
-    statusClause = `c.status = 'completed'`;
-  } else {
-    statusClause = `c.status = 'open' AND (c.starts_at IS NULL OR c.starts_at <= ?)`;
-    params.push(now);
-  }
+  statusClause = `(
+    (c.status = 'open' AND c.starts_at > ?)
+    OR (
+      c.status = 'draft'
+      AND c.funding_status IN (
+        'seeking_sponsorship',
+        'funding_secured'
+      )
+    )
+  )`;
+  params.push(now);
+} else if (status === 'completed') {
+  statusClause = `c.status = 'completed'`;
+} else {
+  statusClause = `(
+    (
+      c.status = 'open'
+      AND (c.starts_at IS NULL OR c.starts_at <= ?)
+    )
+    OR (
+      c.status = 'draft'
+      AND c.funding_status IN (
+        'seeking_sponsorship',
+        'funding_secured'
+      )
+    )
+  )`;
+  params.push(now);
+}
 
   let typeClause = '';
   if (normalizedType) {
@@ -5570,9 +5588,18 @@ export async function getChallenges(
       c.pool_funded_minor,
       c.entry_fee_cents,
       c.pool_total_cents,
-      c.starts_at,
       c.ends_at,
       c.participant_count AS entries,
+	  c.prize_target_minor,
+c.funding_deadline_at,
+c.funding_status,
+CASE
+  WHEN c.funding_status IN (
+    'seeking_sponsorship',
+    'funding_secured'
+  ) THEN NULL
+  ELSE c.starts_at
+END AS starts_at,
       fc.minor_unit_exponent,
       COUNT(DISTINCT cgb.id) AS gold_buttons,
       MAX(CASE WHEN cb.expires_at > ? THEN 1 ELSE 0 END) AS is_boosted
