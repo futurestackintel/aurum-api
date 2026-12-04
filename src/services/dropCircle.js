@@ -5677,8 +5677,9 @@ export async function getChallenges(
   }
 
   const { results = [] } = await db.prepare(`
-    SELECT
+     SELECT
       c.id,
+      c.creator_id,
       c.title,
       c.challenge_type AS type,
       c.primary_skill,
