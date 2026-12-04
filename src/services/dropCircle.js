@@ -5784,6 +5784,7 @@ export async function getChallenges(
       c.ends_at,
       c.participant_count AS entries,
       c.prize_target_minor,
+      c.prize_distribution_json,
       c.funding_deadline_at,
       c.funding_status,
       c.created_at,
@@ -5869,8 +5870,10 @@ export async function getChallenges(
         pool_amount: poolAmount,
         prize_target: fromMinorUnits(
           Number(challenge.prize_target_minor || 0),
-		prize_distribution: prizeDistribution,
           exponent
+        ),
+        prize_distribution: normalizePrizeDistribution(
+          JSON.parse(challenge.prize_distribution_json || '[]')
         ),
         submitted_entries: submittedEntries,
 
