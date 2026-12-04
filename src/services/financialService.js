@@ -202,20 +202,21 @@ export class FinancialService {
    * The recipient receives the remaining amount.
    */
   async settleEscrow({
-    escrowType,
-    escrowId,
-    currencyCode,
-    grossAmountMinor,
-    feeableAmountMinor = null,
-    recipientType,
-    recipientId,
-    idempotencyKey,
-    actorType = 'system',
-    actorId = null,
-    requestId = null,
-    reference = null,
-    metadata = {},
-  }) {
+  escrowType,
+  escrowId,
+  currencyCode,
+  grossAmountMinor,
+  feeableAmountMinor = null,
+  platformFeeBps = PLATFORM_FEE_BPS,
+  recipientType,
+  recipientId,
+  idempotencyKey,
+  actorType = 'system',
+  actorId = null,
+  requestId = null,
+  reference = null,
+  metadata = {},
+}) {
     escrowId = requireText(escrowId, 'Escrow ID');
     recipientType = validateOwnerType(recipientType);
     recipientId = requireText(recipientId, 'Recipient ID');
@@ -231,6 +232,14 @@ export class FinancialService {
     actorType = validateActorType(actorType);
 	escrowType = validateEscrowType(escrowType);
     metadata = validateFinancialMetadata(metadata);
+
+	  if (
+  !Number.isInteger(platformFeeBps) ||
+  platformFeeBps < 0 ||
+  platformFeeBps > BASIS_POINTS
+) {
+  throw new Error('Invalid settlement platform fee');
+}
 
     if (grossAmountMinor === 0) {
       throw new Error('Settlement amount must be greater than zero');
@@ -249,9 +258,9 @@ export class FinancialService {
     });
 
         const feeMinor = Number(
-      (BigInt(feeBasisMinor) * BigInt(PLATFORM_FEE_BPS)) /
-      BigInt(BASIS_POINTS)
-    );
+  (BigInt(feeBasisMinor) * BigInt(platformFeeBps)) /
+  BigInt(BASIS_POINTS)
+);
 
     const recipientAmountMinor = grossAmountMinor - feeMinor;
 
@@ -287,7 +296,7 @@ export class FinancialService {
         currencyCode,
         side: 'credit',
         amountMinor: feeMinor,
-        description: 'AURUM 2% settlement revenue',
+        description: `AURUM ${platformFeeBps / 100}% settlement revenue`,
       });
     }
 
@@ -332,7 +341,7 @@ export class FinancialService {
         currency_code: currencyCode,
         gross_amount_minor: grossAmountMinor,
         fee_basis_minor: feeBasisMinor,
-        platform_fee_bps: PLATFORM_FEE_BPS,
+        platform_fee_bps: platformFeeBps,
         platform_fee_minor: feeMinor,
         recipient_amount_minor: recipientAmountMinor,
       },
