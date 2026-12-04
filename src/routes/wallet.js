@@ -1050,13 +1050,21 @@ export async function handleWalletRoutes(pathname, request, env) {
         );
       }
 
+            if (!details) {
+        return json({ bank_details: null });
+      }
+
+      const {
+        recipient_details_ciphertext,
+        recipient_details_iv,
+        ...publicDetails
+      } = details;
+
       return json({
-        bank_details: details
-          ? {
-              ...details,
-              recipient_details: recipientDetails || {},
-            }
-          : null,
+        bank_details: {
+          ...publicDetails,
+          recipient_details: recipientDetails || {},
+        },
       });
     } catch (err) {
       console.error("Get payout account error:", err);
