@@ -805,12 +805,18 @@ export async function handleWalletRoutes(pathname, request, env) {
         }, 400);
       }
 
+      
       const recipientDetails = {
         first_name: String(body.first_name || "").trim(),
         last_name: String(body.last_name || "").trim(),
         email: String(body.email || "").trim(),
         mobile_number: String(body.mobile_number || "").trim(),
         recipient_address: String(body.recipient_address || "").trim(),
+        sender_address: String(body.sender_address || "").trim(),
+        sender_city: String(body.sender_city || "").trim(),
+        sender_country: String(body.sender_country || "").trim().toUpperCase(),
+        sender_id_number: String(body.sender_id_number || "").trim(),
+        sender_id_type: String(body.sender_id_type || "").trim(),
       };
 
       if (
@@ -824,9 +830,33 @@ export async function handleWalletRoutes(pathname, request, env) {
         )
       ) {
         return json({
-          error: "South African payouts require first name, last name, email, mobile number and residential address.",
+          error: "South African payouts require beneficiary first name, last name, email, mobile number and residential address.",
         }, 400);
       }
+
+      if (
+        currencyCode === "USD" &&
+        (
+          !recipientDetails.first_name ||
+          !recipientDetails.last_name ||
+          !recipientDetails.mobile_number ||
+          !recipientDetails.sender_address ||
+          !recipientDetails.sender_city ||
+          !/^[A-Z]{2}$/.test(recipientDetails.sender_country) ||
+          !recipientDetails.sender_id_number ||
+          ![
+            "PASSPORT",
+            "DRIVING LICENSE",
+            "ID CARD",
+            "VOTER CARD"
+          ].includes(recipientDetails.sender_id_type)
+        )
+      ) {
+        return json({
+          error: "USD payouts require beneficiary names and mobile number, plus sender address, city, country and valid identification details.",
+        }, 400);
+      }
+
 
       const user = await env.DB
         .prepare(`
@@ -845,9 +875,9 @@ export async function handleWalletRoutes(pathname, request, env) {
       );
 
       const encryptedRecipientDetails = await encryptPayoutDetails(
-        currencyCode === "ZAR" ? recipientDetails : {},
-        env
-      );
+  ["USD", "ZAR"].includes(currencyCode) ? recipientDetails : {},
+  env
+);
 
       const now = new Date().toISOString();
 
@@ -962,6 +992,8 @@ export async function handleWalletRoutes(pathname, request, env) {
             account_name,
             bank_code,
             updated_at,
+			recipient_details_ciphertext,
+			recipient_details_iv,
             '••••' || account_number_last4 AS account_number,
             0 AS needs_reentry
           FROM user_payout_accounts
@@ -1005,8 +1037,26 @@ export async function handleWalletRoutes(pathname, request, env) {
           .first();
       }
 
+      let recipientDetails = {};
+
+      if (
+        details?.recipient_details_ciphertext &&
+        details?.recipient_details_iv
+      ) {
+        recipientDetails = await decryptPayoutDetails(
+          details.recipient_details_ciphertext,
+          details.recipient_details_iv,
+          env
+        );
+      }
+
       return json({
-        bank_details: details || null,
+        bank_details: details
+          ? {
+              ...details,
+              recipient_details: recipientDetails || {},
+            }
+          : null,
       });
     } catch (err) {
       console.error("Get payout account error:", err);
