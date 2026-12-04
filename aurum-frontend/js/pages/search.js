@@ -44,7 +44,7 @@ window.SearchPage = {
 
     const input = document.getElementById('search-input');
     let debounceTimer;
-    input.addEventListener('input', () => {
+        input?.addEventListener('input', () => {
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => this.runSearch(input.value.trim()), 350);
     });
@@ -70,7 +70,7 @@ window.SearchPage = {
         }, 80);
       }
     };
-    results.addEventListener('click', (e) => {
+        results?.addEventListener('click', (e) => {
       const btn = e.target.closest('.search-message-btn');
       if (btn) { this.messageUser(btn.dataset.userId, btn.dataset.username, btn.dataset.avatar); return; }
       const profile = e.target.closest('.search-profile-btn');
@@ -87,7 +87,7 @@ if (challenge) {
       const row = e.target.closest('.search-post-open, .search-crew-open');
       if (row) activateRow(row);
     });
-        results.addEventListener('keydown', (e) => {
+        results?.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
 
       const challenge = e.target.closest('.search-challenge-open');
@@ -206,6 +206,6 @@ if (challenge) {
             <span class="search-result-sub">${escapeHTML(p.content).slice(0, 80)}</span>
           </div>
         </div>
-      `).join('');
+            `).join('');
     }
-};
+  },
