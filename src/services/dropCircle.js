@@ -5561,7 +5561,6 @@ export async function boostChallenge(challengeId, clerkId, body, db) {
   };
 }
 
-// ── GET CHALLENGES (Arena feed) ──────────────────────────────
 
 export async function getChallenges(
   limit,
@@ -5570,9 +5569,14 @@ export async function getChallenges(
   status,
   type,
   skill,
-  format
+  format,
+  viewerClerkId = null
 ) {
   const now = nowISO();
+
+  const viewerUserId = viewerClerkId
+    ? await resolveUserId(viewerClerkId, db)
+    : null;
 
   const allowedTypes = new Set([
     'revenue',
@@ -5584,8 +5588,12 @@ export async function getChallenges(
   ]);
 
   const normalizedType = allowedTypes.has(type) ? type : null;
+
   const normalizedSkill =
-    typeof skill === 'string' ? skill.trim().slice(0, 80) : '';
+    typeof skill === 'string'
+      ? skill.trim().slice(0, 80)
+      : '';
+
   const normalizedFormat =
     typeof format === 'string' &&
     /^[a-z][a-z0-9_]{1,39}$/.test(format)
@@ -5602,62 +5610,69 @@ export async function getChallenges(
     Number.parseInt(offset, 10) || 0
   );
 
+  let statusClause;
+  const params = [];
+
   if (status === 'upcoming') {
-  statusClause = `(
-    (c.status = 'open' AND c.starts_at > ?)
-    OR (
-      c.status = 'draft'
-      AND c.funding_status IN (
-        'seeking_sponsorship',
-        'funding_secured'
+    statusClause = `(
+      (c.status = 'open' AND c.starts_at > ?)
+      OR (
+        c.status = 'draft'
+        AND c.funding_status IN (
+          'seeking_sponsorship',
+          'funding_secured'
+        )
       )
-    )
-  )`;
-  params.push(now);
-} else if (status === 'completed') {
-  statusClause = `c.status = 'completed'`;
-} else {
-  statusClause = `(
-    (
-      c.status = 'open'
-      AND (c.starts_at IS NULL OR c.starts_at <= ?)
-    )
-    OR (
-      c.status = 'draft'
-      AND c.funding_status IN (
-        'seeking_sponsorship',
-        'funding_secured'
+    )`;
+
+    params.push(now);
+  } else if (status === 'completed') {
+    statusClause = `c.status = 'completed'`;
+  } else {
+    statusClause = `(
+      (
+        c.status = 'open'
+        AND (c.starts_at IS NULL OR c.starts_at <= ?)
       )
-    )
-  )`;
-  params.push(now);
-}
+      OR (
+        c.status = 'draft'
+        AND c.funding_status IN (
+          'seeking_sponsorship',
+          'funding_secured'
+        )
+      )
+    )`;
+
+    params.push(now);
+  }
 
   let typeClause = '';
+
   if (normalizedType) {
     typeClause = `AND c.challenge_type = ?`;
     params.push(normalizedType);
   }
 
   let skillClause = '';
+
   if (normalizedSkill) {
     skillClause = `AND (
       LOWER(COALESCE(c.primary_skill, '')) LIKE ?
       OR LOWER(COALESCE(c.skill_tags, '')) LIKE ?
     )`;
+
     const searchTerm = `%${normalizedSkill.toLowerCase()}%`;
     params.push(searchTerm, searchTerm);
   }
 
   let formatClause = '';
+
   if (normalizedFormat) {
     formatClause = `AND c.competition_format = ?`;
     params.push(normalizedFormat);
   }
 
-  params.push(safeLimit, safeOffset);
-
-  const { results } = await db.prepare(`
+  const { results = [] } = await db.prepare(`
     SELECT
       c.id,
       c.title,
@@ -5672,27 +5687,18 @@ export async function getChallenges(
       c.pool_funded_minor,
       c.entry_fee_cents,
       c.pool_total_cents,
-      CASE
-  WHEN c.funding_status IN (
-    'seeking_sponsorship',
-    'funding_secured'
-  ) THEN NULL
-  ELSE c.ends_at
-END AS ends_at,
+      c.starts_at,
+      c.ends_at,
       c.participant_count AS entries,
-	  c.prize_target_minor,
-c.funding_deadline_at,
-c.funding_status,
-CASE
-  WHEN c.funding_status IN (
-    'seeking_sponsorship',
-    'funding_secured'
-  ) THEN NULL
-  ELSE c.starts_at
-END AS starts_at,
+      c.prize_target_minor,
+      c.funding_deadline_at,
+      c.funding_status,
+      c.created_at,
       fc.minor_unit_exponent,
       COUNT(DISTINCT cgb.id) AS gold_buttons,
-      MAX(CASE WHEN cb.expires_at > ? THEN 1 ELSE 0 END) AS is_boosted
+      MAX(
+        CASE WHEN cb.expires_at > ? THEN 1 ELSE 0 END
+      ) AS is_boosted
     FROM challenges c
     JOIN financial_currencies fc
       ON fc.currency_code = c.currency_code
@@ -5707,62 +5713,86 @@ END AS starts_at,
       ${skillClause}
       ${formatClause}
     GROUP BY c.id
-    ORDER BY is_boosted DESC, gold_buttons DESC, c.created_at DESC
+    ORDER BY
+      is_boosted DESC,
+      gold_buttons DESC,
+      c.created_at DESC
     LIMIT ? OFFSET ?
-  `).bind(...params).all();
+  `).bind(
+    now,
+    ...params,
+    safeLimit,
+    safeOffset
+  ).all();
 
-  return results.map(challenge => {
-    const exponent = validateMinorUnitExponent(
-      challenge.minor_unit_exponent
-    );
+  return Promise.all(
+    results.map(async challenge => {
+      const exponent = validateMinorUnitExponent(
+        challenge.minor_unit_exponent
+      );
 
-    const isLegacy = challenge.financial_status === 'legacy';
+      const isCreator =
+        Boolean(viewerUserId) &&
+        viewerUserId === challenge.creator_id;
 
-    const entryFee = isLegacy
-      ? Number(challenge.entry_fee_cents || 0) / 100
-      : fromMinorUnits(
-          Number(challenge.entry_fee_minor || 0),
+      const isLegacy =
+        challenge.financial_status === 'legacy';
+
+      const entryFee = isLegacy
+        ? Number(challenge.entry_fee_cents || 0) / 100
+        : fromMinorUnits(
+            Number(challenge.entry_fee_minor || 0),
+            exponent
+          );
+
+      const poolAmount = isLegacy
+        ? Number(challenge.pool_total_cents || 0) / 100
+        : fromMinorUnits(
+            Number(challenge.pool_funded_minor || 0),
+            exponent
+          );
+
+      const { results: submittedEntries = [] } =
+        await db.prepare(`
+          SELECT
+            ce.id AS entry_id,
+            u.username,
+            u.display_name
+          FROM challenge_entries ce
+          JOIN users u ON u.id = ce.user_id
+          WHERE ce.challenge_id = ?
+            AND ce.status = 'submitted'
+          ORDER BY ce.submitted_at ASC, ce.id ASC
+        `).bind(challenge.id).all();
+
+      const fundingPending = [
+        'seeking_sponsorship',
+        'funding_secured',
+      ].includes(challenge.funding_status);
+
+      return {
+        ...challenge,
+        entry_fee: entryFee,
+        pool_amount: poolAmount,
+        prize_target: fromMinorUnits(
+          Number(challenge.prize_target_minor || 0),
           exponent
-        );
+        ),
+        submitted_entries: submittedEntries,
 
-    const poolAmount = isLegacy
-      ? Number(challenge.pool_total_cents || 0) / 100
-      : fromMinorUnits(
-          Number(challenge.pool_funded_minor || 0),
-          exponent
-        );
+        starts_at: fundingPending && !isCreator
+          ? null
+          : challenge.starts_at,
 
-	      const { results: submittedEntries = [] } = await db.prepare(`
-      SELECT
-        ce.id AS entry_id,
-        u.username,
-        u.display_name
-      FROM challenge_entries ce
-      JOIN users u ON u.id = ce.user_id
-      WHERE ce.challenge_id = ?
-        AND ce.status = 'submitted'
-      ORDER BY ce.submitted_at ASC, ce.id ASC
-    `).bind(challenge.id).all();
+        ends_at: fundingPending && !isCreator
+          ? null
+          : challenge.ends_at,
 
-    return {
-      ...challenge,
-      entry_fee: entryFee,
-      pool_amount: poolAmount,
-	  submitted_entries: submittedEntries,
-	  prize_target: fromMinorUnits(
-  Number(challenge.prize_target_minor || 0),
-  exponent
-),
-funding_deadline_at: challenge.funding_deadline_at,
-funding_status: challenge.funding_status,
-		ends_at: (
-  !isCreator &&
-  ['seeking_sponsorship', 'funding_secured'].includes(
-    challenge.funding_status
-  )
-) ? null : challenge.ends_at,
-    };
-  });
+        funding_deadline_at: challenge.funding_deadline_at,
+        funding_status: challenge.funding_status,
+      };
+    })
+  );
 }
 
 // ── CREATOR: VIEW CHALLENGE SUBMISSIONS ──────────────────────
