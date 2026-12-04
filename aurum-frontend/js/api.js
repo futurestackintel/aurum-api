@@ -153,6 +153,42 @@ const ArenaAPI = {
   cancelChallenge: (id) =>
     apiRequest('POST', `/api/challenges/${encodeURIComponent(id)}/cancel`),
 
+	createSponsorshipProposal: (id, data) =>
+  apiRequest(
+    'POST',
+    `/api/challenges/${encodeURIComponent(id)}/sponsorships`,
+    data
+  ),
+
+acceptSponsorshipProposal: (challengeId, sponsorshipId) =>
+  apiRequest(
+    'POST',
+    `/api/challenges/${encodeURIComponent(challengeId)}/sponsorships/${encodeURIComponent(sponsorshipId)}/accept`
+  ),
+
+contributeToSponsorship: (challengeId, sponsorshipId, data) =>
+  apiRequest(
+    'POST',
+    `/api/challenges/${encodeURIComponent(challengeId)}/sponsorships/${encodeURIComponent(sponsorshipId)}/contribute`,
+    data,
+    true,
+    { 'Idempotency-Key': crypto.randomUUID() }
+  ),
+
+extendFundingDeadline: (id, data) =>
+  apiRequest(
+    'POST',
+    `/api/challenges/${encodeURIComponent(id)}/funding/deadline`,
+    data
+  ),
+
+openChallengeForParticipation: (id, data) =>
+  apiRequest(
+    'POST',
+    `/api/challenges/${encodeURIComponent(id)}/funding/open`,
+    data
+  ),
+
   joinChallenge:   (id) =>
     apiRequest('POST', `/api/challenges/${id}/join`),
 
