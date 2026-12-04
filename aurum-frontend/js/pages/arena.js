@@ -300,19 +300,62 @@ window.ArenaPage = {
     placeholder="Leave blank for unlimited participants" />
 </div>
             <div class="input-group">
-              <label class="input-label">Entry Fee</label>
-              <select class="input" id="ch-fee">
-			    <option value="0">Free — No entry fee</option>
-                <option value="5">$5</option>
-                <option value="10">$10</option>
-                <option value="25">$25</option>
-                <option value="50">$50</option>
-                <option value="100">$100</option>
-                <option value="250">$250</option>
-                <option value="500">$500</option>
-                <option value="1000">$1,000</option>
-              </select>
-            </div>
+  <label class="input-label">Prize currency</label>
+  <select class="input" id="ch-currency">
+    <option value="NGN" selected>NGN — Nigerian Naira</option>
+    <option value="USD">USD — US Dollar</option>
+    <option value="GHS">GHS — Ghanaian Cedi</option>
+    <option value="KES">KES — Kenyan Shilling</option>
+    <option value="ZAR">ZAR — South African Rand</option>
+  </select>
+  <small style="color:var(--color-text-muted);">
+    All entry payments, sponsorship and prize settlement use this currency.
+  </small>
+</div>
+
+<div class="input-group">
+  <label class="input-label">Minimum guaranteed prize pool</label>
+  <input
+    class="input"
+    id="ch-prize-target"
+    type="number"
+    min="0"
+    step="0.01"
+    value="0"
+    placeholder="0.00"
+  />
+  <small style="color:var(--color-text-muted);">
+    Set a target to invite monetary sponsors. Paid Challenges must set a target.
+  </small>
+</div>
+
+<div class="input-group">
+  <label class="input-label">Sponsorship funding deadline</label>
+  <input
+    class="input"
+    id="ch-funding-deadline"
+    type="datetime-local"
+  />
+  <small style="color:var(--color-text-muted);">
+    Required when a prize target is set. Participation remains closed until the target is secured.
+  </small>
+</div>
+
+<div class="input-group">
+  <label class="input-label">Entry fee</label>
+  <input
+    class="input"
+    id="ch-fee"
+    type="number"
+    min="0"
+    step="0.01"
+    value="0"
+    placeholder="0.00"
+  />
+  <small style="color:var(--color-text-muted);">
+    Enter zero for free participation.
+  </small>
+</div>
             <div class="input-group">
               <label class="input-label">Duration</label>
               <select class="input" id="ch-duration">
@@ -1088,6 +1131,305 @@ const format =
     }
   },
 
+	sponsorshipHTML(ch) {
+  if (Number(ch.prize_target_minor || 0) <= 0) return '';
+
+  const sponsorships = Array.isArray(ch.sponsorships)
+    ? ch.sponsorships
+    : [];
+
+  const mySponsorship = sponsorships.find(item =>
+    item.is_current_user &&
+    ['proposed', 'accepted'].includes(item.status)
+  );
+
+  const accepted = sponsorships.filter(
+    item => item.status === 'accepted'
+  );
+
+  const proposals = ch.is_creator
+    ? sponsorships.filter(item => item.status === 'proposed')
+    : [];
+
+  const secured = Number(ch.pool_amount || 0);
+  const target = Number(ch.prize_target || 0);
+  const progress = target > 0
+    ? Math.min(100, Math.round((secured / target) * 100))
+    : 0;
+
+  const deadline = ch.funding_deadline_at
+    ? new Date(ch.funding_deadline_at)
+    : null;
+
+  const deadlineLabel =
+    deadline && !Number.isNaN(deadline.getTime())
+      ? deadline.toLocaleString()
+      : 'Not specified';
+
+  return `
+    <section style="
+      padding:var(--space-4);
+      margin-bottom:var(--space-4);
+      border:1px solid var(--color-border-gold);
+      border-radius:var(--radius-lg);
+      background:var(--color-surface-2);
+    ">
+      <p style="
+        color:var(--color-gold);
+        font-size:var(--text-xs);
+        letter-spacing:.1em;
+        text-transform:uppercase;
+        font-weight:600;
+        margin-bottom:var(--space-2);
+      ">Prize sponsorship</p>
+
+      <div style="display:flex;justify-content:space-between;gap:12px;">
+        <div>
+          <p style="font-size:var(--text-xs);color:var(--color-text-muted);">
+            Secured prize pool
+          </p>
+          <p style="font-size:var(--text-xl);font-weight:600;color:var(--color-gold);">
+            ${this.formatChallengeMoney(secured, ch.currency_code)}
+          </p>
+        </div>
+        <div style="text-align:right;">
+          <p style="font-size:var(--text-xs);color:var(--color-text-muted);">
+            Required target
+          </p>
+          <p style="font-size:var(--text-xl);font-weight:600;">
+            ${this.formatChallengeMoney(target, ch.currency_code)}
+          </p>
+        </div>
+      </div>
+
+      <div style="
+        height:7px;
+        margin:12px 0 8px;
+        border-radius:20px;
+        background:var(--color-border);
+        overflow:hidden;
+      ">
+        <div style="
+          height:100%;
+          width:${progress}%;
+          border-radius:20px;
+          background:var(--color-gold);
+        "></div>
+      </div>
+
+      <p style="font-size:var(--text-xs);color:var(--color-text-muted);">
+        ${progress}% funded · Funding deadline: ${this.escapeHTML(deadlineLabel)}
+      </p>
+
+      <p style="
+        font-size:var(--text-xs);
+        color:var(--color-text-muted);
+        line-height:1.6;
+        margin-top:10px;
+      ">
+        Sponsorship contributions go entirely to the prize pool.
+        Sponsorship does not grant judging rights or influence results.
+      </p>
+
+      ${accepted.length ? `
+        <div style="margin-top:16px;">
+          <p style="font-size:var(--text-xs);font-weight:600;margin-bottom:8px;">
+            Supporting sponsors
+          </p>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${accepted.map(item => `
+              <div style="
+                display:flex;
+                justify-content:space-between;
+                align-items:center;
+                gap:12px;
+                padding:10px;
+                border:1px solid var(--color-border);
+                border-radius:var(--radius-md);
+              ">
+                <div>
+                  <p style="font-size:var(--text-sm);font-weight:600;">
+                    ${this.escapeHTML(item.sponsor_name)}
+                  </p>
+                  <p style="font-size:var(--text-xs);color:var(--color-text-muted);">
+                    Contributed ${this.formatChallengeMoney(
+                      item.funded_amount,
+                      item.currency_code
+                    )}
+                  </p>
+                </div>
+                <p style="font-size:var(--text-sm);color:var(--color-gold);font-weight:600;">
+                  ${this.formatChallengeMoney(
+                    item.agreed_amount || item.proposed_amount,
+                    item.currency_code
+                  )}
+                </p>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      ${proposals.length ? `
+        <div style="margin-top:16px;">
+          <p style="font-size:var(--text-xs);font-weight:600;margin-bottom:8px;">
+            Proposals awaiting your decision
+          </p>
+          ${proposals.map(item => `
+            <div style="
+              padding:12px;
+              margin-bottom:8px;
+              border:1px solid var(--color-border);
+              border-radius:var(--radius-md);
+            ">
+              <p style="font-size:var(--text-sm);font-weight:600;">
+                ${this.escapeHTML(item.sponsor_name)}
+              </p>
+              <p style="font-size:var(--text-sm);color:var(--color-gold);margin-top:4px;">
+                ${this.formatChallengeMoney(
+                  item.proposed_amount,
+                  item.currency_code
+                )}
+              </p>
+              ${item.message ? `
+                <p style="font-size:var(--text-xs);color:var(--color-text-muted);margin-top:6px;">
+                  ${this.escapeHTML(item.message)}
+                </p>
+              ` : ''}
+              <button
+                type="button"
+                class="btn btn-primary btn-sm btn-accept-sponsorship"
+                data-sponsorship-id="${this.escapeHTML(item.id)}"
+                style="margin-top:10px;width:100%;"
+              >Accept proposal</button>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+
+      ${mySponsorship?.status === 'proposed' ? `
+        <p style="font-size:var(--text-xs);color:var(--color-text-muted);margin-top:14px;">
+          Your sponsorship proposal is awaiting the creator's decision.
+        </p>
+      ` : ''}
+
+      ${mySponsorship?.status === 'accepted' &&
+        Number(mySponsorship.remaining_amount || 0) > 0 ? `
+        <div style="margin-top:16px;">
+          <p style="font-size:var(--text-xs);font-weight:600;margin-bottom:8px;">
+            Complete your sponsorship contribution
+          </p>
+          <p style="font-size:var(--text-xs);color:var(--color-text-muted);margin-bottom:8px;">
+            Remaining agreed amount:
+            ${this.formatChallengeMoney(
+              mySponsorship.remaining_amount,
+              ch.currency_code
+            )}
+          </p>
+          <input
+            class="input"
+            id="arena-sponsorship-contribution"
+            type="number"
+            min="0.01"
+            step="0.01"
+            placeholder="Contribution amount (${this.escapeHTML(ch.currency_code)})"
+          />
+          <button
+            type="button"
+            class="btn btn-primary btn-full"
+            id="btn-submit-sponsorship-contribution"
+            data-sponsorship-id="${this.escapeHTML(mySponsorship.id)}"
+            style="margin-top:8px;"
+          >Contribute from wallet</button>
+        </div>
+      ` : ''}
+
+      ${!mySponsorship &&
+        ch.funding_status === 'seeking_sponsorship' ? `
+        <div style="margin-top:16px;">
+          <p style="font-size:var(--text-xs);font-weight:600;margin-bottom:8px;">
+            ${ch.is_creator
+              ? 'Guarantee part of the prize from your wallet'
+              : 'Propose a sponsorship'}
+          </p>
+          <input
+            class="input"
+            id="arena-sponsorship-proposal-amount"
+            type="number"
+            min="0.01"
+            step="0.01"
+            placeholder="Amount (${this.escapeHTML(ch.currency_code)})"
+          />
+          <textarea
+            class="input"
+            id="arena-sponsorship-proposal-message"
+            rows="2"
+            maxlength="1000"
+            placeholder="Optional message"
+            style="margin-top:8px;resize:vertical;"
+          ></textarea>
+          <button
+            type="button"
+            class="btn btn-primary btn-full"
+            id="btn-submit-sponsorship-proposal"
+            style="margin-top:8px;"
+          >${ch.is_creator ? 'Create my prize guarantee' : 'Submit sponsorship proposal'}</button>
+        </div>
+      ` : ''}
+
+      ${ch.is_creator &&
+        ch.funding_status === 'seeking_sponsorship' ? `
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--color-border);">
+          <p style="font-size:var(--text-xs);font-weight:600;margin-bottom:8px;">
+            Extend funding deadline
+          </p>
+          <input
+            class="input"
+            type="datetime-local"
+            id="arena-funding-new-deadline"
+          />
+          <input
+            class="input"
+            id="arena-funding-extension-reason"
+            maxlength="500"
+            placeholder="Reason for extension (optional)"
+            style="margin-top:8px;"
+          />
+          <button
+            type="button"
+            class="btn btn-outline btn-full"
+            id="btn-extend-funding-deadline"
+            style="margin-top:8px;"
+          >Extend funding deadline</button>
+        </div>
+      ` : ''}
+
+      ${ch.is_creator &&
+        ch.funding_status === 'funding_secured' ? `
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--color-border);">
+          <p style="font-size:var(--text-sm);font-weight:600;">
+            Prize target secured
+          </p>
+          <p style="font-size:var(--text-xs);color:var(--color-text-muted);margin:6px 0 10px;">
+            Choose the new public start date. Participation will open only after you confirm.
+          </p>
+          <input
+            class="input"
+            type="datetime-local"
+            id="arena-funded-challenge-start"
+          />
+          <button
+            type="button"
+            class="btn btn-primary btn-full"
+            id="btn-open-funded-challenge"
+            style="margin-top:8px;"
+          >Open participation</button>
+        </div>
+      ` : ''}
+    </section>
+  `;
+},
+
   detailHTML(ch) {
   const typeIcons = {
       revenue: '💰',
@@ -1613,6 +1955,8 @@ const remainingPlaces = participantLimit === null
         ${ch.user_entry?.status === 'submitted' ? 'Submitted' : 'Entered'}
       </span>
     </div>
+
+${this.sponsorshipHTML(ch)}
 
     ${ch.user_entry && ['entered', 'submitted'].includes(ch.user_entry.status)
       && ch.status === 'open'
@@ -3767,6 +4111,212 @@ document.getElementById('btn-submit-arena-evidence')
           btn.disabled    = false;
         }
       });
+	      // Stage 5.4: submit a sponsorship proposal or creator guarantee.
+    document.getElementById('btn-submit-sponsorship-proposal')
+      ?.addEventListener('click', async event => {
+        const button = event.currentTarget;
+        const amount = document
+          .getElementById('arena-sponsorship-proposal-amount')
+          ?.value.trim();
+
+        const message = document
+          .getElementById('arena-sponsorship-proposal-message')
+          ?.value.trim() || '';
+
+        if (!amount || !Number.isFinite(Number(amount)) || Number(amount) <= 0) {
+          AURUM.showToast('Enter a valid sponsorship amount.', 'error');
+          return;
+        }
+
+        button.disabled = true;
+        button.textContent = 'Submitting...';
+
+        try {
+          await AURUM.ArenaAPI.createSponsorshipProposal(ch.id, {
+            amount,
+            message,
+          });
+
+          AURUM.showToast(
+            ch.is_creator
+              ? 'Your prize guarantee has been recorded. Fund it from your wallet to secure the target.'
+              : 'Sponsorship proposal submitted to the creator.',
+            'gold'
+          );
+
+          await this.openChallengeDetail(ch.id);
+          this.loadChallenges('active');
+        } catch (error) {
+          AURUM.showToast(
+            error.message || 'Could not submit sponsorship proposal.',
+            'error'
+          );
+          button.disabled = false;
+          button.textContent = ch.is_creator
+            ? 'Create my prize guarantee'
+            : 'Submit sponsorship proposal';
+        }
+      });
+
+    // Creator accepts sponsor proposals.
+    document.querySelectorAll('.btn-accept-sponsorship')
+      .forEach(button => {
+        button.addEventListener('click', async event => {
+          const currentButton = event.currentTarget;
+          const sponsorshipId = currentButton.dataset.sponsorshipId;
+
+          currentButton.disabled = true;
+          currentButton.textContent = 'Accepting...';
+
+          try {
+            await AURUM.ArenaAPI.acceptSponsorshipProposal(
+              ch.id,
+              sponsorshipId
+            );
+
+            AURUM.showToast('Sponsorship proposal accepted.', 'gold');
+            await this.openChallengeDetail(ch.id);
+          } catch (error) {
+            AURUM.showToast(
+              error.message || 'Could not accept sponsorship proposal.',
+              'error'
+            );
+            currentButton.disabled = false;
+            currentButton.textContent = 'Accept proposal';
+          }
+        });
+      });
+
+    // Sponsor funds an accepted agreement from their wallet.
+    document.getElementById('btn-submit-sponsorship-contribution')
+      ?.addEventListener('click', async event => {
+        const button = event.currentTarget;
+        const sponsorshipId = button.dataset.sponsorshipId;
+        const amount = document
+          .getElementById('arena-sponsorship-contribution')
+          ?.value.trim();
+
+        if (!amount || !Number.isFinite(Number(amount)) || Number(amount) <= 0) {
+          AURUM.showToast('Enter a valid contribution amount.', 'error');
+          return;
+        }
+
+        if (!window.confirm(
+          `Contribute ${this.formatChallengeMoney(amount, ch.currency_code)} from your ${ch.currency_code} wallet?`
+        )) {
+          return;
+        }
+
+        button.disabled = true;
+        button.textContent = 'Processing...';
+
+        try {
+          await AURUM.ArenaAPI.contributeToSponsorship(
+            ch.id,
+            sponsorshipId,
+            { amount }
+          );
+
+          AURUM.showToast(
+            'Your contribution has been added to the Challenge prize pool.',
+            'gold'
+          );
+
+          await this.openChallengeDetail(ch.id);
+          this.loadChallenges('active');
+        } catch (error) {
+          AURUM.showToast(
+            error.message || 'Sponsorship contribution failed.',
+            'error'
+          );
+          button.disabled = false;
+          button.textContent = 'Contribute from wallet';
+        }
+      });
+
+    // Creator extends an underfunded Challenge's deadline.
+    document.getElementById('btn-extend-funding-deadline')
+      ?.addEventListener('click', async event => {
+        const button = event.currentTarget;
+        const value = document
+          .getElementById('arena-funding-new-deadline')
+          ?.value;
+
+        const reason = document
+          .getElementById('arena-funding-extension-reason')
+          ?.value.trim() || '';
+
+        const deadline = new Date(value);
+
+        if (!value || Number.isNaN(deadline.getTime()) || deadline <= new Date()) {
+          AURUM.showToast('Choose a future funding deadline.', 'error');
+          return;
+        }
+
+        button.disabled = true;
+        button.textContent = 'Updating...';
+
+        try {
+          await AURUM.ArenaAPI.extendFundingDeadline(ch.id, {
+            funding_deadline_at: deadline.toISOString(),
+            reason,
+          });
+
+          AURUM.showToast(
+            'Funding deadline extended. Accepted sponsors have been notified.',
+            'gold'
+          );
+
+          await this.openChallengeDetail(ch.id);
+        } catch (error) {
+          AURUM.showToast(
+            error.message || 'Could not extend funding deadline.',
+            'error'
+          );
+          button.disabled = false;
+          button.textContent = 'Extend funding deadline';
+        }
+      });
+
+    // Creator opens participation only after the full target is secured.
+    document.getElementById('btn-open-funded-challenge')
+      ?.addEventListener('click', async event => {
+        const button = event.currentTarget;
+        const value = document
+          .getElementById('arena-funded-challenge-start')
+          ?.value;
+
+        const startsAt = new Date(value);
+
+        if (!value || Number.isNaN(startsAt.getTime()) || startsAt <= new Date()) {
+          AURUM.showToast('Choose a future participation start date.', 'error');
+          return;
+        }
+
+        button.disabled = true;
+        button.textContent = 'Opening...';
+
+        try {
+          await AURUM.ArenaAPI.openChallengeForParticipation(ch.id, {
+            starts_at: startsAt.toISOString(),
+          });
+
+          AURUM.showToast(
+            'Prize secured. Your Challenge is now open for participation.',
+            'gold'
+          );
+
+          await this.openChallengeDetail(ch.id);
+          this.loadChallenges('active');
+        } catch (error) {
+          AURUM.showToast(
+            error.message || 'Could not open Challenge participation.',
+            'error'
+          );
+          button.disabled = false;
+          button.textContent = 'Open participation';
+        }
+      });
   },
 
   /* --------------------------------------------------
@@ -5858,7 +6408,17 @@ const skillTags = [
 
 const competitionFormat =
   document.getElementById('ch-competition-format')?.value;
-    const fee = document.getElementById('ch-fee')?.value;
+    const fee =
+  document.getElementById('ch-fee')?.value.trim() || '0';
+
+const currencyCode =
+  document.getElementById('ch-currency')?.value || 'NGN';
+
+const prizeTarget =
+  document.getElementById('ch-prize-target')?.value.trim() || '0';
+
+const fundingDeadlineInput =
+  document.getElementById('ch-funding-deadline')?.value || '';
     const duration = document.getElementById('ch-duration')?.value;
     const verificationMethod =
       document.getElementById('ch-verification')?.value;
@@ -5914,6 +6474,44 @@ if (startInput && startsAtDate <= new Date()) {
       return;
     }
 
+		if (
+  !Number.isFinite(Number(fee)) ||
+  Number(fee) < 0 ||
+  !Number.isFinite(Number(prizeTarget)) ||
+  Number(prizeTarget) < 0
+) {
+  AURUM.showToast('Enter valid non-negative monetary amounts.', 'error');
+  return;
+}
+
+if (Number(fee) > 0 && Number(prizeTarget) <= 0) {
+  AURUM.showToast(
+    'A paid Challenge must have a minimum guaranteed prize target.',
+    'error'
+  );
+  return;
+}
+
+let fundingDeadlineAt = null;
+
+if (Number(prizeTarget) > 0) {
+  const deadline = new Date(fundingDeadlineInput);
+
+  if (
+    !fundingDeadlineInput ||
+    Number.isNaN(deadline.getTime()) ||
+    deadline <= new Date()
+  ) {
+    AURUM.showToast(
+      'Choose a future sponsorship funding deadline.',
+      'error'
+    );
+    return;
+  }
+
+  fundingDeadlineAt = deadline.toISOString();
+}
+		
     btn.textContent = 'Submitting...';
     btn.disabled = true;
 
@@ -5936,6 +6534,9 @@ if (startInput && startsAtDate <= new Date()) {
 		primary_skill: primarySkill,
 		skill_tags: skillTags,
 		competition_format: competitionFormat,
+	    currency_code: currencyCode,
+		prize_target: prizeTarget,
+	    funding_deadline_at: fundingDeadlineAt,
       });
 
       document.getElementById('create-modal').style.display = 'none';
@@ -5948,6 +6549,8 @@ if (startInput && startsAtDate <= new Date()) {
   'ch-max-entries',
   'ch-primary-skill',
   'ch-skill-tags',
+  'ch-prize-target',
+'ch-funding-deadline',
 ].forEach(id => {
         const field = document.getElementById(id);
         if (field) field.value = '';
