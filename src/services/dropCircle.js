@@ -4345,46 +4345,124 @@ export async function cancelChallenge(challengeId, clerkId, db) {
   const userId = await resolveUserId(clerkId, db);
   if (!userId) return { error: 'User not found' };
 
+  const challenge = await db.prepare(`
+    SELECT
+      id,
+      creator_id,
+      status,
+      starts_at,
+      pool_funded_minor,
+      financial_status,
+      funding_status,
+      prize_target_minor
+    FROM challenges
+    WHERE id = ?
+      AND deleted_at IS NULL
+  `).bind(challengeId).first();
+
+  if (!challenge || challenge.creator_id !== userId) {
+    return { error: 'Challenge not found' };
+  }
+
+  if (!['draft', 'open'].includes(challenge.status)) {
+    return { error: 'This Challenge can no longer be cancelled' };
+  }
+
+  if (
+    challenge.status === 'open' &&
+    challenge.starts_at &&
+    new Date(challenge.starts_at) <= new Date()
+  ) {
+    return { error: 'A Challenge that has started cannot be cancelled here' };
+  }
+
+  if (challenge.financial_status === 'settled') {
+    return { error: 'A settled Challenge cannot be cancelled' };
+  }
+
+  if (Number(challenge.pool_funded_minor || 0) > 0) {
+    if (!['funded', 'refunding'].includes(challenge.financial_status)) {
+      return {
+        error: 'Challenge funds require financial reconciliation before cancellation',
+      };
+    }
+
+    const financial = new ChallengeFinancialService(db);
+
+    await financial.refundChallenge({
+      challengeId,
+      moderatorId: userId,
+      reason: 'Challenge cancelled by its creator',
+    });
+  }
+
+  const now = nowISO();
+
   const result = await db.prepare(`
     UPDATE challenges
-    SET status = 'cancelled',
-        updated_at = ?
+    SET
+      status = 'cancelled',
+      funding_status = CASE
+        WHEN prize_target_minor > 0 THEN 'expired'
+        ELSE funding_status
+      END,
+      updated_at = ?
     WHERE id = ?
       AND creator_id = ?
       AND status IN ('draft', 'open')
       AND deleted_at IS NULL
-      AND (status = 'draft' OR starts_at > ?)
-      AND pool_funded_minor = 0
-      AND financial_status IN ('pending', 'legacy')
-      AND NOT EXISTS (
-        SELECT 1 FROM challenge_entries
-        WHERE challenge_id = challenges.id
+      AND (
+        status = 'draft'
+        OR starts_at > ?
       )
-      AND NOT EXISTS (
-        SELECT 1 FROM challenge_financial_operations
-        WHERE challenge_id = challenges.id
-          AND status IN ('pending', 'posted')
+      AND financial_status IN (
+        'pending', 'legacy', 'funded', 'refunded'
       )
-  `).bind(
-    nowISO(),
-    challengeId,
-    userId,
-    nowISO()
-  ).run();
+  `).bind(now, challengeId, userId, now).run();
 
   if (result.meta?.changes !== 1) {
     return {
-      error: 'This challenge cannot be cancelled because it has started, has participants, or has financial activity',
+      error: 'Challenge cancellation requires financial reconciliation',
     };
+  }
+
+  const { results: sponsors = [] } = await db.prepare(`
+    SELECT DISTINCT sponsor_user_id
+    FROM challenge_sponsorships
+    WHERE challenge_id = ?
+      AND status = 'accepted'
+  `).bind(challengeId).all();
+
+  await db.prepare(`
+    UPDATE challenge_sponsorships
+    SET status = 'cancelled', updated_at = ?
+    WHERE challenge_id = ?
+      AND status IN ('proposed', 'accepted')
+  `).bind(now, challengeId).run();
+
+  for (const sponsor of sponsors) {
+    try {
+      await publishNotification(db, {
+        recipientUserId: sponsor.sponsor_user_id,
+        type: 'challenge_cancelled',
+        title: 'Sponsored Challenge cancelled',
+        body: 'The creator cancelled the Challenge. Any posted sponsorship contribution has been returned to your wallet.',
+        actionUrl: `/arena?challenge=${challengeId}`,
+      });
+    } catch (error) {
+      console.error('Challenge cancellation notification failed:', error);
+    }
   }
 
   return {
     cancelled: true,
     challenge_id: challengeId,
     status: 'cancelled',
+    financial_status: challenge.pool_funded_minor > 0
+      ? 'refunded'
+      : challenge.financial_status,
   };
 }
-
 
 // ── ARENA: ADMIN CHALLENGE MODERATION ────────────────────────
 
@@ -5861,6 +5939,93 @@ completed: 0,
 skipped: 0,
 failed: 0,
 };
+
+	// Expire underfunded sponsorship Challenges separately.
+// A secured Challenge is not subject to the funding deadline.
+const { results: fundingExpired = [] } = await db.prepare(`
+  SELECT
+    id,
+    pool_funded_minor,
+    financial_status
+  FROM challenges
+  WHERE status = 'draft'
+    AND funding_status = 'seeking_sponsorship'
+    AND funding_deadline_at IS NOT NULL
+    AND funding_deadline_at <= ?
+  ORDER BY funding_deadline_at ASC, id ASC
+`).bind(now).all();
+
+for (const challenge of fundingExpired) {
+  try {
+    if (Number(challenge.pool_funded_minor || 0) > 0) {
+      if (!['funded', 'refunding'].includes(challenge.financial_status)) {
+        throw new Error(
+          'Underfunded Challenge has funds but is not in a refundable financial state'
+        );
+      }
+
+      const financial = new ChallengeFinancialService(db);
+
+      await financial.refundChallenge({
+        challengeId: challenge.id,
+        moderatorId: 'system',
+        reason: 'Sponsorship funding deadline expired before the prize target was secured',
+      });
+
+      summary.refunded++;
+    }
+
+    const nowValue = nowISO();
+
+    await db.prepare(`
+      UPDATE challenges
+      SET
+        status = 'cancelled',
+        funding_status = 'expired',
+        updated_at = ?
+      WHERE id = ?
+        AND status = 'draft'
+        AND funding_status = 'seeking_sponsorship'
+    `).bind(nowValue, challenge.id).run();
+
+    const { results: sponsors = [] } = await db.prepare(`
+      SELECT DISTINCT sponsor_user_id
+      FROM challenge_sponsorships
+      WHERE challenge_id = ?
+        AND status = 'accepted'
+    `).bind(challenge.id).all();
+
+    await db.prepare(`
+      UPDATE challenge_sponsorships
+      SET status = 'cancelled', updated_at = ?
+      WHERE challenge_id = ?
+        AND status IN ('proposed', 'accepted')
+    `).bind(nowValue, challenge.id).run();
+
+    for (const sponsor of sponsors) {
+      try {
+        await publishNotification(db, {
+          recipientUserId: sponsor.sponsor_user_id,
+          type: 'challenge_funding_expired',
+          title: 'Challenge funding period expired',
+          body: 'The required prize target was not secured before the funding deadline. Any posted contribution has been refunded to your wallet.',
+          actionUrl: `/arena?challenge=${challenge.id}`,
+        });
+      } catch (error) {
+        console.error('Funding expiry notification failed:', error);
+      }
+    }
+
+    summary.processed++;
+  } catch (error) {
+    console.error(
+      '[Challenge funding expiry] Failed:',
+      challenge.id,
+      error
+    );
+    summary.failed++;
+  }
+}
 
 for (const challenge of expired) {
 try {
