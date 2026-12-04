@@ -5659,6 +5659,12 @@ END AS starts_at,
       entry_fee: entryFee,
       pool_amount: poolAmount,
 	  submitted_entries: submittedEntries,
+	  prize_target: fromMinorUnits(
+  Number(challenge.prize_target_minor || 0),
+  exponent
+),
+funding_deadline_at: challenge.funding_deadline_at,
+funding_status: challenge.funding_status,
     };
   });
 }
@@ -5748,6 +5754,7 @@ export async function getChallengeById(
 
         let isCreator = false;
     let userEntry = null;
+	  let viewerUserId = null;
 
     if (viewerClerkId) {
       const internalUserId = await resolveUserId(viewerClerkId, db);
@@ -5781,6 +5788,13 @@ if (internalUserId) {
     const exponent = validateMinorUnitExponent(
       challenge.minor_unit_exponent
     );
+	  const sponsorships = await getChallengeSponsorships(
+  challengeId,
+  viewerUserId,
+  isCreator,
+  db,
+  exponent
+);
 
     const entryFeeMinor = Number(challenge.entry_fee_minor || 0);
     const poolMinor = Number(challenge.pool_funded_minor || 0);
@@ -5813,6 +5827,19 @@ if (internalUserId) {
 	  submitted_entries: submittedEntries,
       user_entry: userEntry,
       gold_buttons: goldButtons?.count ?? 0,
+	  prize_target: fromMinorUnits(
+  Number(challenge.prize_target_minor || 0),
+  exponent
+),
+funding_status: challenge.funding_status,
+funding_deadline_at: challenge.funding_deadline_at,
+sponsorships,
+starts_at: (
+  !isCreator &&
+  ['seeking_sponsorship', 'funding_secured'].includes(
+    challenge.funding_status
+  )
+) ? null : challenge.starts_at,
     };
   } catch (err) {
     console.error('getChallengeById error:', err);
