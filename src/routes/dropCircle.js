@@ -66,6 +66,7 @@ import {
   createSponsorshipProposal,
   acceptSponsorshipProposal,
   contributeToSponsorship,
+  getChallengeSponsorships,
   extendChallengeFundingDeadline,
   openChallengeForParticipation,
 } from '../services/challengeSponsorships.js';
@@ -882,6 +883,96 @@ export async function handleChallengeRoutes(path, method, request, env) {
   }
 
 	// ── Stage 5.4: monetary sponsorship ──────────────────────────
+
+	// ── GET /api/challenges/:id/sponsorships ───────────────────
+// Public users see accepted sponsors and funded amounts.
+// Creators and individual sponsors can also see their proposals.
+if (
+  method === 'GET' &&
+  /^\/api\/challenges\/[^/]+\/sponsorships$/.test(path)
+) {
+  const challengeId = path.split('/')[3];
+
+  try {
+    const viewer = await optionalAuth(request, env);
+
+    if (viewer?.error) {
+      return jsonResponse(
+        { error: viewer.error },
+        viewer.status || 401
+      );
+    }
+
+    const challenge = await db.prepare(`
+      SELECT
+        creator_id,
+        currency_code,
+        prize_target_minor,
+        pool_funded_minor,
+        funding_status,
+        funding_deadline_at
+      FROM challenges
+      WHERE id = ?
+        AND deleted_at IS NULL
+    `).bind(challengeId).first();
+
+    if (!challenge) {
+      return jsonResponse({ error: 'Challenge not found' }, 404);
+    }
+
+    const currency = await db.prepare(`
+      SELECT minor_unit_exponent
+      FROM financial_currencies
+      WHERE currency_code = ?
+    `).bind(challenge.currency_code).first();
+
+    if (!currency) {
+      return jsonResponse(
+        { error: 'Challenge currency configuration not found' },
+        500
+      );
+    }
+
+    let viewerUserId = null;
+
+    if (viewer?.id) {
+      const viewerRecord = await db.prepare(`
+        SELECT id
+        FROM users
+        WHERE clerk_id = ?
+      `).bind(viewer.id).first();
+
+      viewerUserId = viewerRecord?.id || null;
+    }
+
+    const isCreator = viewerUserId === challenge.creator_id;
+
+    const sponsorships = await getChallengeSponsorships(
+      challengeId,
+      viewerUserId,
+      isCreator,
+      db,
+      currency.minor_unit_exponent
+    );
+
+    return jsonResponse({
+      challenge_id: challengeId,
+      currency_code: challenge.currency_code,
+      prize_target_minor: challenge.prize_target_minor,
+      pool_funded_minor: challenge.pool_funded_minor,
+      funding_status: challenge.funding_status,
+      funding_deadline_at: challenge.funding_deadline_at,
+      sponsorships,
+    });
+  } catch (err) {
+    console.error('Get Challenge sponsorships error:', err);
+
+    return jsonResponse(
+      { error: 'Unable to load Challenge sponsorships.' },
+      500
+    );
+  }
+}
 
 const sponsorshipCollectionMatch = path.match(
   /^\/api\/challenges\/([^/]+)\/sponsorships$/
