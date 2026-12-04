@@ -5276,13 +5276,18 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
     return { error: 'No eligible submitted entries to resolve' };
   }
 
-  let winner;
-
+    let winner;
+  let approvedSnapshot = null;
+	
   if (judgingConfig) {
-    const approval = await db.prepare(`
+        const approval = await db.prepare(`
       SELECT
         winner_entry_id,
-        winner_user_id
+        winner_user_id,
+        result_snapshot_json
+      FROM challenge_judging_result_approvals
+      WHERE challenge_id = ?
+    `).bind(challengeId).first();
       FROM challenge_judging_result_approvals
       WHERE challenge_id = ?
     `).bind(challengeId).first();
@@ -5312,14 +5317,140 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
       entry.user_id === winnerUserId
     );
 
+	    try {
+      approvedSnapshot = JSON.parse(
+        approval.result_snapshot_json
+      );
+    } catch {
+      return {
+        error: 'The approved judging snapshot is invalid. Resolution requires review.',
+        status: 409,
+      };
+    }
+
+    if (
+      !approvedSnapshot ||
+      !Array.isArray(approvedSnapshot.entries)
+    ) {
+      return {
+        error: 'The approved judging snapshot has no ranked entries. Resolution requires review.',
+        status: 409,
+      };
+    }
+
     if (!winner) {
       return {
         error: 'The approved winner is no longer an eligible submitted entry. Resolution requires review.',
       };
     }
-  } else {
+    } else {
     // Legacy challenges without the new judging configuration.
     winner = entries[0];
+  }
+
+  // Build the official prize ranking from the approved snapshot.
+  // Legacy challenges retain their existing score-based ordering.
+  const prizeDistribution = normalizePrizeDistribution(
+    JSON.parse(challenge.prize_distribution_json || '[]')
+  );
+
+  const maxPrizePlace = prizeDistribution.length
+    ? Math.max(...prizeDistribution.map(item => item.place))
+    : 1;
+
+  const eligibleEntriesById = new Map(
+    entries.map(entry => [entry.entry_id, entry])
+  );
+
+  let rankedEntries;
+
+  if (approvedSnapshot) {
+    const snapshotEntries = approvedSnapshot.entries
+      .filter(item =>
+        item &&
+        typeof item.entry_id === 'string' &&
+        typeof item.user_id === 'string' &&
+        Number.isFinite(Number(item.final_score)) &&
+        eligibleEntriesById.has(item.entry_id) &&
+        eligibleEntriesById.get(item.entry_id).user_id === item.user_id
+      )
+      .map(item => ({
+        entry_id: item.entry_id,
+        user_id: item.user_id,
+        final_score: Number(item.final_score),
+      }));
+
+    const approvedWinner = snapshotEntries.find(item =>
+      item.entry_id === winner.entry_id &&
+      item.user_id === winner.user_id
+    );
+
+    if (!approvedWinner) {
+      return {
+        error: 'The approved winner is missing from the official ranked snapshot. Resolution requires review.',
+        status: 409,
+      };
+    }
+
+    rankedEntries = [
+      approvedWinner,
+      ...snapshotEntries
+        .filter(item => item.entry_id !== approvedWinner.entry_id)
+        .sort((a, b) =>
+          b.final_score - a.final_score ||
+          a.entry_id.localeCompare(b.entry_id)
+        ),
+    ];
+  } else {
+    rankedEntries = entries.map(item => ({
+      entry_id: item.entry_id,
+      user_id: item.user_id,
+      final_score: Number(item.score),
+    }));
+  }
+
+  if (rankedEntries.length < maxPrizePlace) {
+    return {
+      error: 'There are not enough eligible ranked participants for the configured prize positions. Resolution requires review.',
+      status: 409,
+    };
+  }
+
+  // Do not invent a ranking where judging scores are tied across
+  // configured prize positions.
+  for (let index = 1; index < maxPrizePlace; index += 1) {
+    const previousScore = rankedEntries[index - 1].final_score;
+    const currentScore = rankedEntries[index].final_score;
+
+    if (
+      Number.isFinite(previousScore) &&
+      Number.isFinite(currentScore) &&
+      previousScore === currentScore
+    ) {
+      return {
+        error: 'A judging tie affects the configured prize positions. Resolve the ranking before financial settlement.',
+        status: 409,
+      };
+    }
+  }
+
+  const rankedWinners = prizeDistribution.length
+    ? prizeDistribution.map(item => ({
+        place: item.place,
+        userId: rankedEntries[item.place - 1].user_id,
+      }))
+    : [{
+        place: 1,
+        userId: winner.user_id,
+      }];
+
+  const prizeWinnerIds = rankedWinners.map(item => item.userId);
+
+  if (new Set(prizeWinnerIds).size !== prizeWinnerIds.length) {
+    return {
+      error: 'The same participant cannot receive multiple prize positions.',
+      status: 409,
+    };
   }
 
   const now = nowISO();
@@ -5333,10 +5464,11 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
     try {
       const financial = new ChallengeFinancialService(db);
 
-      settlement = await financial.settleWinner({
+            settlement = await financial.settleWinner({
         challengeId,
         winnerId: winner.user_id,
         moderatorId,
+        rankedWinners,
       });
     } catch (error) {
       console.error('Challenge winner settlement failed:', error);
