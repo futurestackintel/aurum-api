@@ -811,6 +811,8 @@ for (const item of sponsorContributions) {
         status,
         ends_at,
         max_participants,
+		prize_target_minor,
+		funding_status,
         participant_count
       FROM challenges
       WHERE id = ?
@@ -1025,6 +1027,10 @@ for (const item of sponsorContributions) {
           FROM challenges c
            WHERE c.id = ?
             AND c.status = 'open'
+			AND (
+  c.prize_target_minor = 0
+  OR c.funding_status = 'open_for_participation'
+)
             AND c.moderation_status = 'approved'
             AND c.deleted_at IS NULL
             AND c.ends_at > ?
@@ -1127,6 +1133,10 @@ for (const item of sponsorContributions) {
     updated_at = ?
      WHERE id = ?
      AND status = 'open'
+	 AND (
+  c.prize_target_minor = 0
+  OR c.funding_status = 'open_for_participation'
+)
      AND moderation_status = 'approved'
      AND deleted_at IS NULL
      AND ends_at > ?
