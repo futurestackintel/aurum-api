@@ -465,6 +465,20 @@ export async function updateChallenge(challengeId, clerkId, body, db) {
     return { error: 'A challenge with participants or funded money cannot be edited' };
   }
 
+	const activeSponsorship = await db.prepare(`
+  SELECT id
+  FROM challenge_sponsorships
+  WHERE challenge_id = ?
+    AND status IN ('proposed', 'accepted')
+  LIMIT 1
+`).bind(challengeId).first();
+
+if (activeSponsorship) {
+  return {
+    error: 'Challenge terms cannot be edited while sponsorship proposals or agreements are active. Resolve the sponsorships first.',
+  };
+}
+
   const title = body.title === undefined
     ? challenge.title
     : body.title;
@@ -5666,7 +5680,13 @@ export async function getChallenges(
       c.pool_funded_minor,
       c.entry_fee_cents,
       c.pool_total_cents,
-      c.ends_at,
+      CASE
+  WHEN c.funding_status IN (
+    'seeking_sponsorship',
+    'funding_secured'
+  ) THEN NULL
+  ELSE c.ends_at
+END AS ends_at,
       c.participant_count AS entries,
 	  c.prize_target_minor,
 c.funding_deadline_at,
@@ -5743,6 +5763,12 @@ END AS starts_at,
 ),
 funding_deadline_at: challenge.funding_deadline_at,
 funding_status: challenge.funding_status,
+		ends_at: (
+  !isCreator &&
+  ['seeking_sponsorship', 'funding_secured'].includes(
+    challenge.funding_status
+  )
+) ? null : challenge.ends_at,
     };
   });
 }
