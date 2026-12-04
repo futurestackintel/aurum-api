@@ -620,6 +620,12 @@ if (activeSponsorship) {
         SELECT 1 FROM challenge_financial_operations
         WHERE challenge_id = challenges.id
       )
+	  AND NOT EXISTS (
+  SELECT 1
+  FROM challenge_sponsorships
+  WHERE challenge_id = challenges.id
+    AND status IN ('proposed', 'accepted')
+)
   `).bind(
     title.trim(),
     description ?? '',
