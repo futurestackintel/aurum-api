@@ -3,7 +3,7 @@
 // CRITICAL FIX: challenge_entries columns corrected to match the
 // REAL production schema (confirmed via PRAGMA table_info and a
 // full sqlite_master dump). The code previously wrote to columns
-// that never existed:f
+// that never existed:
 //   entry_amount     -> real column is entry_fee_paid_cents (INTEGER, cents)
 //   achievement_proof -> real columns are achievement_proof_urls (TEXT)
 //                        and proof_description (TEXT), separately
