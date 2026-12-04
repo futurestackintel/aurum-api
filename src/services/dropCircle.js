@@ -42,6 +42,12 @@ async function resolveUserId(clerkId, db) {
 
 // ── STAGE 1: CREATE CHALLENGE (already correct — challenges
 //    table schema matches what's coded here) ──────────────────
+let currencyCode;
+let entryFeeMinor;
+let prizeTargetMinor = 0;
+let fundingDeadlineAt = null;
+let currencyConfig;
+
 export async function createChallenge(clerkId, body, db) {
     const {
     title,
@@ -177,6 +183,22 @@ export async function createChallenge(clerkId, body, db) {
   } catch (error) {
     return { error: error.message };
   }
+
+	currencyConfig = await db.prepare(`
+  SELECT minor_unit_exponent, is_enabled
+  FROM financial_currencies
+  WHERE currency_code = ?
+`).bind(currencyCode).first();
+
+if (!currencyConfig) {
+  return { error: 'Challenge currency is not registered' };
+}
+
+const exponent = validateMinorUnitExponent(
+  currencyConfig.minor_unit_exponent
+);
+
+entryFeeMinor = toMinorUnits(entry_fee, exponent);
 
   // Paid entries require both the currency and Challenge rule
   // to be independently enabled.
@@ -5756,7 +5778,7 @@ END AS starts_at,
       WHERE ce.challenge_id = ?
         AND ce.status = 'submitted'
       ORDER BY ce.submitted_at ASC, ce.id ASC
-    `).bind(challengeId).all();
+    `).bind(challenge.id).all();
 
     return {
       ...challenge,
