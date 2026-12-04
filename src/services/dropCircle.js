@@ -5276,18 +5276,15 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
     return { error: 'No eligible submitted entries to resolve' };
   }
 
-    let winner;
+      let winner;
   let approvedSnapshot = null;
-	
+
   if (judgingConfig) {
-        const approval = await db.prepare(`
+    const approval = await db.prepare(`
       SELECT
         winner_entry_id,
         winner_user_id,
         result_snapshot_json
-      FROM challenge_judging_result_approvals
-      WHERE challenge_id = ?
-    `).bind(challengeId).first();
       FROM challenge_judging_result_approvals
       WHERE challenge_id = ?
     `).bind(challengeId).first();
@@ -5317,7 +5314,14 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
       entry.user_id === winnerUserId
     );
 
-	    try {
+    if (!winner) {
+      return {
+        error: 'The approved winner is no longer an eligible submitted entry. Resolution requires review.',
+        status: 409,
+      };
+    }
+
+    try {
       approvedSnapshot = JSON.parse(
         approval.result_snapshot_json
       );
@@ -5337,19 +5341,11 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
         status: 409,
       };
     }
-
-    if (!winner) {
-      return {
-        error: 'The approved winner is no longer an eligible submitted entry. Resolution requires review.',
-      };
-    }
-    } else {
+  } else {
     // Legacy challenges without the new judging configuration.
     winner = entries[0];
   }
 
-  // Build the official prize ranking from the approved snapshot.
-  // Legacy challenges retain their existing score-based ordering.
   const prizeDistribution = normalizePrizeDistribution(
     JSON.parse(challenge.prize_distribution_json || '[]')
   );
@@ -5365,42 +5361,46 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
   let rankedEntries;
 
   if (approvedSnapshot) {
-    const snapshotEntries = approvedSnapshot.entries
-      .filter(item =>
-        item &&
-        typeof item.entry_id === 'string' &&
-        typeof item.user_id === 'string' &&
-        Number.isFinite(Number(item.final_score)) &&
-        eligibleEntriesById.has(item.entry_id) &&
-        eligibleEntriesById.get(item.entry_id).user_id === item.user_id
-      )
-      .map(item => ({
+    // Preserve the order in the approved snapshot. It is the official
+    // ranking and must not be replaced by a newly calculated ordering.
+    rankedEntries = approvedSnapshot.entries.map(item => {
+      if (
+        !item ||
+        typeof item.entry_id !== 'string' ||
+        typeof item.user_id !== 'string' ||
+        !Number.isFinite(Number(item.final_score)) ||
+        !eligibleEntriesById.has(item.entry_id) ||
+        eligibleEntriesById.get(item.entry_id).user_id !== item.user_id
+      ) {
+        return null;
+      }
+
+      return {
         entry_id: item.entry_id,
         user_id: item.user_id,
         final_score: Number(item.final_score),
-      }));
+      };
+    });
 
-    const approvedWinner = snapshotEntries.find(item =>
-      item.entry_id === winner.entry_id &&
-      item.user_id === winner.user_id
-    );
-
-    if (!approvedWinner) {
+    if (rankedEntries.some(item => item === null)) {
       return {
-        error: 'The approved winner is missing from the official ranked snapshot. Resolution requires review.',
+        error: 'The approved ranking contains an invalid or ineligible entry. Resolution requires review.',
         status: 409,
       };
     }
 
-    rankedEntries = [
-      approvedWinner,
-      ...snapshotEntries
-        .filter(item => item.entry_id !== approvedWinner.entry_id)
-        .sort((a, b) =>
-          b.final_score - a.final_score ||
-          a.entry_id.localeCompare(b.entry_id)
-        ),
-    ];
+    const approvedWinner = rankedEntries[0];
+
+    if (
+      !approvedWinner ||
+      approvedWinner.entry_id !== winner.entry_id ||
+      approvedWinner.user_id !== winner.user_id
+    ) {
+      return {
+        error: 'The approved first-place result does not match the approved winner. Resolution requires review.',
+        status: 409,
+      };
+    }
   } else {
     rankedEntries = entries.map(item => ({
       entry_id: item.entry_id,
@@ -5416,16 +5416,13 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
     };
   }
 
-  // Do not invent a ranking where judging scores are tied across
-  // configured prize positions.
+  // A tie across configured prize positions must be resolved before payout.
   for (let index = 1; index < maxPrizePlace; index += 1) {
-    const previousScore = rankedEntries[index - 1].final_score;
-    const currentScore = rankedEntries[index].final_score;
-
     if (
-      Number.isFinite(previousScore) &&
-      Number.isFinite(currentScore) &&
-      previousScore === currentScore
+      Number.isFinite(rankedEntries[index - 1].final_score) &&
+      Number.isFinite(rankedEntries[index].final_score) &&
+      rankedEntries[index - 1].final_score ===
+        rankedEntries[index].final_score
     ) {
       return {
         error: 'A judging tie affects the configured prize positions. Resolve the ranking before financial settlement.',
@@ -5452,7 +5449,7 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
       status: 409,
     };
   }
-
+	
   const now = nowISO();
   const poolMinor = challenge.pool_funded_minor ?? 0;
   const entryFeeMinor = challenge.entry_fee_minor ?? 0;
