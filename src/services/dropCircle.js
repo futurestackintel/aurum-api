@@ -42,14 +42,9 @@ async function resolveUserId(clerkId, db) {
 
 // ── STAGE 1: CREATE CHALLENGE (already correct — challenges
 //    table schema matches what's coded here) ──────────────────
-let currencyCode;
-let entryFeeMinor;
-let prizeTargetMinor = 0;
-let fundingDeadlineAt = null;
-let currencyConfig;
 
 export async function createChallenge(clerkId, body, db) {
-    const {
+  const {
     title,
     type,
     primary_skill,
@@ -63,21 +58,16 @@ export async function createChallenge(clerkId, body, db) {
     rules,
     max_entries,
     verification_method,
-	prize_target,
-	funding_deadline_at,
+    prize_target = '0',
+    funding_deadline_at,
   } = body;
 
-  if (
-    typeof title !== 'string' ||
-    title.trim().length === 0
-  ) {
+  if (typeof title !== 'string' || !title.trim()) {
     return { error: 'Title is required' };
   }
 
   if (typeof entry_fee !== 'string') {
-    return {
-      error: 'Entry fee must be provided as a decimal string',
-    };
+    return { error: 'Entry fee must be provided as a decimal string' };
   }
 
   if (!ends_at) {
@@ -87,7 +77,8 @@ export async function createChallenge(clerkId, body, db) {
   if (!type) {
     return { error: 'Challenge type is required' };
   }
-	  const normalizedSkill = typeof primary_skill === 'string'
+
+  const normalizedSkill = typeof primary_skill === 'string'
     ? primary_skill.trim()
     : '';
 
@@ -110,9 +101,7 @@ export async function createChallenge(clerkId, body, db) {
   }
 
   const normalizedSkillTags = [
-    ...new Set(
-      skill_tags.map(tag => tag.trim().toLowerCase())
-    ),
+    ...new Set(skill_tags.map(tag => tag.trim().toLowerCase())),
   ];
 
   if (
@@ -121,6 +110,7 @@ export async function createChallenge(clerkId, body, db) {
   ) {
     return { error: 'Invalid competition format' };
   }
+
   if (typeof rules !== 'string' || !rules.trim()) {
     return { error: 'Competition rules are required' };
   }
@@ -159,17 +149,27 @@ export async function createChallenge(clerkId, body, db) {
     };
   }
 
+  if (
+    max_entries !== undefined &&
+    max_entries !== null &&
+    (!Number.isInteger(max_entries) || max_entries < 1)
+  ) {
+    return { error: 'Maximum entries must be a positive integer' };
+  }
+
   let currencyCode;
   let entryFeeMinor;
+  let prizeTargetMinor;
+  let currency;
 
   try {
     currencyCode = validateCurrencyCode(currency_code);
 
-    const currency = await db.prepare(`
-  SELECT minor_unit_exponent, is_enabled
-  FROM financial_currencies
-  WHERE currency_code = ?
-`).bind(currencyCode).first();
+    currency = await db.prepare(`
+      SELECT minor_unit_exponent, is_enabled
+      FROM financial_currencies
+      WHERE currency_code = ?
+    `).bind(currencyCode).first();
 
     if (!currency) {
       return { error: 'Challenge currency is not registered' };
@@ -180,84 +180,58 @@ export async function createChallenge(clerkId, body, db) {
     );
 
     entryFeeMinor = toMinorUnits(entry_fee, exponent);
+
+    if (typeof prize_target !== 'string') {
+      return { error: 'Prize target must be a decimal string' };
+    }
+
+    prizeTargetMinor = toMinorUnits(prize_target, exponent);
   } catch (error) {
     return { error: error.message };
   }
 
-	currencyConfig = await db.prepare(`
-  SELECT minor_unit_exponent, is_enabled
-  FROM financial_currencies
-  WHERE currency_code = ?
-`).bind(currencyCode).first();
-
-if (!currencyConfig) {
-  return { error: 'Challenge currency is not registered' };
-}
-
-const exponent = validateMinorUnitExponent(
-  currencyConfig.minor_unit_exponent
-);
-
-entryFeeMinor = toMinorUnits(entry_fee, exponent);
-
-  // Paid entries require both the currency and Challenge rule
-  // to be independently enabled.
-  if (entryFeeMinor > 0) {
-    const currency = await db.prepare(`
-      SELECT is_enabled
-      FROM financial_currencies
-      WHERE currency_code = ?
-    `).bind(currencyCode).first();
-
-    if (!currency || currency.is_enabled !== 1) {
-      return { error: 'Challenge currency is not enabled for payments' };
-    }
-	  let prizeTargetMinor = 0;
-let fundingDeadlineAt = null;
-
-try {
-  const targetInput = prize_target ?? '0';
-
-  if (typeof targetInput !== 'string') {
-    return { error: 'Prize target must be a decimal string' };
+  if (entryFeeMinor < 0) {
+    return { error: 'Entry fee cannot be negative' };
   }
-
-  prizeTargetMinor = toMinorUnits(
-    targetInput,
-    currency.minor_unit_exponent
-  );
 
   if (prizeTargetMinor < 0) {
     return { error: 'Prize target cannot be negative' };
   }
-} catch (error) {
-  return { error: error.message };
-}
-
-if (entryFeeMinor > 0 && prizeTargetMinor <= 0) {
-  return {
-    error: 'Paid Challenges must secure a minimum prize pool before participation opens',
-  };
-}
-
-if (prizeTargetMinor > 0) {
-  if (currency.is_enabled !== 1) {
-    return { error: 'Challenge currency is not enabled for sponsorship funding' };
-  }
-
-  const deadline = new Date(funding_deadline_at);
 
   if (
-    !funding_deadline_at ||
-    Number.isNaN(deadline.getTime()) ||
-    deadline <= new Date()
+    (entryFeeMinor > 0 || prizeTargetMinor > 0) &&
+    currency.is_enabled !== 1
   ) {
-    return { error: 'A future sponsorship funding deadline is required' };
+    return {
+      error: 'Challenge currency is not enabled for financial activity',
+    };
   }
 
-  fundingDeadlineAt = deadline.toISOString();
-}
+  if (entryFeeMinor > 0 && prizeTargetMinor <= 0) {
+    return {
+      error: 'Paid Challenges must secure a minimum prize pool before participation opens',
+    };
+  }
 
+  let fundingDeadlineAt = null;
+
+  if (prizeTargetMinor > 0) {
+    const deadline = new Date(funding_deadline_at);
+
+    if (
+      !funding_deadline_at ||
+      Number.isNaN(deadline.getTime()) ||
+      deadline <= new Date()
+    ) {
+      return {
+        error: 'A future sponsorship funding deadline is required',
+      };
+    }
+
+    fundingDeadlineAt = deadline.toISOString();
+  }
+
+  if (entryFeeMinor > 0) {
     const rule = await db.prepare(`
       SELECT minimum_entry_minor
       FROM challenge_currency_rules
@@ -266,7 +240,9 @@ if (prizeTargetMinor > 0) {
     `).bind(currencyCode).first();
 
     if (!rule) {
-      return { error: 'Paid Challenges are not enabled for this currency' };
+      return {
+        error: 'Paid Challenges are not enabled for this currency',
+      };
     }
 
     if (entryFeeMinor < rule.minimum_entry_minor) {
@@ -300,14 +276,6 @@ if (prizeTargetMinor > 0) {
     return { error: 'Challenge start must be before its end' };
   }
 
-  if (
-    max_entries !== undefined &&
-    max_entries !== null &&
-    (!Number.isInteger(max_entries) || max_entries < 1)
-  ) {
-    return { error: 'Maximum entries must be a positive integer' };
-  }
-
   const now = nowISO();
   const challengeId = crypto.randomUUID();
 
@@ -317,8 +285,6 @@ if (prizeTargetMinor > 0) {
     return { error: 'User not found' };
   }
 
-  // Keep the old cents column meaningful only for USD.
-  // New financial logic uses entry_fee_minor and currency_code.
   const legacyEntryFeeCents =
     currencyCode === 'USD' ? entryFeeMinor : 0;
 
@@ -330,7 +296,7 @@ if (prizeTargetMinor > 0) {
       description,
       rules,
       challenge_type,
-	  primary_skill,
+      primary_skill,
       skill_tags,
       competition_format,
       verification_method,
@@ -345,18 +311,18 @@ if (prizeTargetMinor > 0) {
       currency_code,
       entry_fee_minor,
       pool_funded_minor,
-	  prize_target_minor,
-	  funding_deadline_at,
-	  funding_status,
+      prize_target_minor,
+      funding_deadline_at,
+      funding_status,
       financial_status,
       created_at,
       updated_at
     )
-        VALUES (
-  ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0,
-  'draft', ?, ?, 'pending',
-  ?, ?, 0, ?, ?, ?, 'pending', ?, ?
-)
+    VALUES (
+      ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0,
+      'draft', ?, ?, 'pending',
+      ?, ?, 0, ?, ?, ?, 'pending', ?, ?
+    )
   `).bind(
     challengeId,
     internalUserId,
@@ -364,7 +330,7 @@ if (prizeTargetMinor > 0) {
     description ?? '',
     rules.trim(),
     type,
-	normalizedSkill || null,
+    normalizedSkill || null,
     JSON.stringify(normalizedSkillTags),
     competition_format,
     verificationMethod,
@@ -374,15 +340,15 @@ if (prizeTargetMinor > 0) {
     endsAtDate.toISOString(),
     currencyCode,
     entryFeeMinor,
-	prizeTargetMinor,
-	fundingDeadlineAt,
-	prizeTargetMinor > 0 ? 'seeking_sponsorship' : 'not_required',
+    prizeTargetMinor,
+    fundingDeadlineAt,
+    prizeTargetMinor > 0
+      ? 'seeking_sponsorship'
+      : 'not_required',
     now,
     now,
   ).run();
 
-  // Retain the legacy treasury record for compatibility.
-  // The immutable financial ledger is authoritative.
   await db.prepare(`
     INSERT INTO treasury_ledger (
       id,
@@ -402,12 +368,6 @@ if (prizeTargetMinor > 0) {
     now,
   ).run();
 
-  const currency = await db.prepare(`
-    SELECT minor_unit_exponent
-    FROM financial_currencies
-    WHERE currency_code = ?
-  `).bind(currencyCode).first();
-
   return {
     challenge: {
       id: challengeId,
@@ -421,13 +381,17 @@ if (prizeTargetMinor > 0) {
       entry_fee_minor: entryFeeMinor,
       entry_fee: fromMinorUnits(
         entryFeeMinor,
-		  prize_target_minor: prizeTargetMinor,
-funding_deadline_at: fundingDeadlineAt,
-funding_status: prizeTargetMinor > 0
-  ? 'seeking_sponsorship'
-  : 'not_required',
         currency.minor_unit_exponent
       ),
+      prize_target_minor: prizeTargetMinor,
+      prize_target: fromMinorUnits(
+        prizeTargetMinor,
+        currency.minor_unit_exponent
+      ),
+      funding_deadline_at: fundingDeadlineAt,
+      funding_status: prizeTargetMinor > 0
+        ? 'seeking_sponsorship'
+        : 'not_required',
       entries: 0,
       starts_at: startsAtDate.toISOString(),
       ends_at: endsAtDate.toISOString(),
