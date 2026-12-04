@@ -1582,7 +1582,7 @@
   const payoutCurrencySelect =
     document.getElementById('wallet-bank-currency');
 
-  if (payoutCurrencySelect) {
+    if (payoutCurrencySelect) {
     payoutCurrencySelect.innerHTML = currencies.length
       ? currencies.map(currency =>
           `<option value="${currency.currency_code}">${currency.currency_code}</option>`
@@ -1593,9 +1593,11 @@
       payoutCurrencySelect.value = this.walletCurrency;
     }
   }
-    async openWalletModal() {
-  this.navigate('wallet');
 },
+
+    async openWalletModal() {
+      this.navigate('wallet');
+    },
 
     showWalletTab(tab) {
       ['overview', 'payments', 'statements', 'settings'].forEach(name => {
