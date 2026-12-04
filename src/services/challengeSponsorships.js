@@ -220,6 +220,13 @@ export async function acceptSponsorshipProposal(
     return { error: 'This Challenge is no longer accepting sponsorship proposals' };
   }
 
+	if (
+  !challenge.funding_deadline_at ||
+  new Date(challenge.funding_deadline_at) <= new Date()
+) {
+  return { error: 'The sponsorship funding deadline has passed' };
+}
+	
   const now = new Date().toISOString();
 
   const result = await db.prepare(`
