@@ -225,9 +225,15 @@ export async function getLiveSessionForContext(
   const session = await env.DB.prepare(`
     SELECT id
     FROM arena_live_sessions
-    WHERE ${column} = ?
-      AND status IN ('ready', 'live', 'ended')
-    ORDER BY created_at DESC
+        WHERE ${column} = ?
+      AND status IN ('ready', 'live')
+    ORDER BY
+      CASE status
+        WHEN 'live' THEN 0
+        WHEN 'ready' THEN 1
+        ELSE 2
+      END,
+      created_at DESC
     LIMIT 1
   `).bind(contextId).first();
 
