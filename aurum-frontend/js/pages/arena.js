@@ -2015,6 +2015,45 @@ const remainingPlaces = participantLimit === null
                   value="${ch.max_participants ?? ''}"
                 />
               </div>
+			                <div class="input-group">
+                <label class="input-label">Creator reward (%)</label>
+                <input
+                  class="input"
+                  type="number"
+                  id="edit-ch-creator-reward"
+                  min="0"
+                  max="99.99"
+                  step="0.01"
+                  value="${((Number(ch.creator_reward_bps) || 0) / 100).toFixed(2)}"
+                />
+              </div>
+
+              <div class="input-group">
+                <label class="input-label">Judge reward pool (%)</label>
+                <input
+                  class="input"
+                  type="number"
+                  id="edit-ch-judge-reward"
+                  min="0"
+                  max="99.99"
+                  step="0.01"
+                  value="${((Number(ch.judge_reward_bps) || 0) / 100).toFixed(2)}"
+                />
+              </div>
+
+              <div style="
+                padding:var(--space-3);
+                border-radius:var(--radius-md);
+                background:var(--color-surface-2);
+                font-size:var(--text-xs);
+                color:var(--color-text-muted);
+                line-height:1.6;
+              ">
+                Rewards are calculated from the remaining 90% after AURUM's
+                10% fee. Creator and judge rewards must be declared before
+                funding or participation begins. The judge pool is shared
+                equally among eligible judges who complete and lock their scores.
+              </div>
 
               <div style="
                 padding:var(--space-3);
@@ -4080,6 +4119,33 @@ if (
   return;
 }
 
+		      const creatorRewardPercent = Number(
+        document.getElementById('edit-ch-creator-reward')?.value || 0
+      );
+
+      const judgeRewardPercent = Number(
+        document.getElementById('edit-ch-judge-reward')?.value || 0
+      );
+
+      if (
+        !Number.isFinite(creatorRewardPercent) ||
+        !Number.isFinite(judgeRewardPercent) ||
+        creatorRewardPercent < 0 ||
+        judgeRewardPercent < 0 ||
+        creatorRewardPercent > 99.99 ||
+        judgeRewardPercent > 99.99 ||
+        creatorRewardPercent + judgeRewardPercent > 99.99
+      ) {
+        AURUM.showToast(
+          'Creator and judge rewards must be valid percentages whose combined total does not exceed 99.99%.',
+          'error'
+        );
+        return;
+      }
+
+      const creatorRewardBps = Math.round(creatorRewardPercent * 100);
+      const judgeRewardBps = Math.round(judgeRewardPercent * 100);
+
       const payload = {
         title,
         type: document.getElementById('edit-ch-type').value,
@@ -4103,6 +4169,8 @@ skill_tags: [
 
 competition_format:
   document.getElementById('edit-ch-competition-format').value,
+		          creator_reward_bps: creatorRewardBps,
+        judge_reward_bps: judgeRewardBps,
       };
 
       saveEditButton.disabled = true;
