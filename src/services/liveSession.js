@@ -1,5 +1,5 @@
 
-import { CloudflareStreamProvider } from './live/cloudflareStream.js';
+import { CloudflareStreamProvider } from '../live/cloudflareStream.js';
 
 function nowISO() {
   return new Date().toISOString();
