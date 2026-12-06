@@ -952,8 +952,24 @@ const format =
       const data = await AURUM.ArenaAPI.getChallenge(id);
       const ch   = data.challenge || data;
       content.innerHTML = this.detailHTML(ch);
+		      if (
+        Number(ch.entry_fee_minor || 0) > 0 &&
+        ['open', 'active'].includes(ch.status)
+      ) {
+        const livePanel = document.createElement('section');
+        livePanel.className = 'arena-live-panel';
+        content.appendChild(livePanel);
+
+        this.mountLivePanel(
+          livePanel,
+          'challenge',
+          ch.id,
+          Boolean(ch.is_creator)
+        );
+      }
             this.bindDetailEvents(ch);
 		    this.bindParticipantCorrectionForm(ch);
+
 
       if (ch.is_creator) {
         this.loadCreatorSubmissions(ch.id);
@@ -4319,6 +4335,471 @@ document.getElementById('btn-submit-arena-evidence')
       });
   },
 
+	
+  async mountLivePanel(panel, contextType, contextId, canHost) {
+    if (!panel) return;
+
+    panel.dataset.liveContext = contextType;
+    panel.dataset.liveId = String(contextId);
+    panel.dataset.liveCanHost = canHost ? '1' : '0';
+
+    await this.refreshLivePanel(panel);
+  },
+
+  async refreshLivePanel(panel) {
+    if (!panel) return;
+
+    const contextType = panel.dataset.liveContext;
+    const contextId = panel.dataset.liveId;
+    const canHost = panel.dataset.liveCanHost === '1';
+
+    panel.innerHTML = `
+      <div class="arena-live-loading">
+        <span class="arena-live-pulse"></span>
+        Checking Live availability…
+      </div>
+    `;
+
+    try {
+      const data = await AURUM.LiveAPI.getForContext(
+        contextType,
+        contextId
+      );
+
+      const session = data.session || null;
+      panel._liveSession = session;
+
+      if (!session) {
+        panel.innerHTML = `
+          <div class="arena-live-panel-head">
+            <div>
+              <span class="arena-live-kicker">AURUM LIVE</span>
+              <h4>Bring the moment to life</h4>
+              <p>No Live Session has been created for this ${contextType} yet.</p>
+            </div>
+            <span class="arena-live-icon">◉</span>
+          </div>
+          ${
+            canHost
+              ? `<button class="btn btn-primary btn-sm" data-live-action="create">
+                   Create Live Session
+                 </button>`
+              : `<span class="arena-live-muted">Waiting for a participant to host</span>`
+          }
+        `;
+
+        this.bindLivePanelButtons(panel);
+        return;
+      }
+
+      const isHost = Boolean(session.is_host);
+      const isLive = session.status === 'live';
+      const isReady = session.status === 'ready';
+
+      if (session.status === 'ended' || session.status === 'cancelled') {
+        panel.innerHTML = `
+          <div class="arena-live-panel-head">
+            <div>
+              <span class="arena-live-kicker">AURUM LIVE</span>
+              <h4>Session ended</h4>
+              <p>This broadcast is no longer available. Replay is not enabled yet.</p>
+            </div>
+            <span class="arena-live-status is-ended">ENDED</span>
+          </div>
+        `;
+        return;
+      }
+
+      panel.innerHTML = `
+        <div class="arena-live-panel-head">
+          <div>
+            <span class="arena-live-kicker">AURUM LIVE</span>
+            <h4>${isLive ? 'Live broadcast' : 'Session ready'}</h4>
+            <p>
+              ${
+                isLive
+                  ? 'Connect and watch the live demonstration.'
+                  : 'The host can prepare their camera and microphone.'
+              }
+            </p>
+          </div>
+          <span class="arena-live-status ${isLive ? 'is-live' : 'is-ready'}">
+            ${isLive ? '<i></i> LIVE' : 'READY'}
+          </span>
+        </div>
+
+        <div class="arena-live-stage">
+          <video
+            class="arena-live-video"
+            playsinline
+            autoplay
+            ${isHost ? 'muted' : ''}
+            controls
+          ></video>
+          <div class="arena-live-video-placeholder">
+            <span>◉</span>
+            <p>${isLive ? 'Connect to the broadcast' : 'Camera preview will appear here'}</p>
+          </div>
+        </div>
+
+        <div class="arena-live-actions">
+          ${
+            isHost && isReady
+              ? `
+                <button class="btn btn-outline btn-sm" data-live-action="preview">
+                  Preview camera
+                </button>
+                <button class="btn btn-primary btn-sm" data-live-action="start">
+                  Go Live
+                </button>
+                <button class="btn btn-ghost btn-sm" data-live-action="cancel">
+                  Cancel session
+                </button>
+              `
+              : ''
+          }
+
+          ${
+            isHost && isLive
+              ? `
+                <button class="btn btn-danger btn-sm" data-live-action="end">
+                  End broadcast
+                </button>
+              `
+              : ''
+          }
+
+          ${
+            !isHost && isLive
+              ? `
+                <button class="btn btn-primary btn-sm" data-live-action="watch">
+                  Watch Live
+                </button>
+              `
+              : ''
+          }
+
+          <button class="btn btn-ghost btn-sm" data-live-action="refresh">
+            Refresh
+          </button>
+        </div>
+
+        <p class="arena-live-feedback" aria-live="polite"></p>
+      `;
+
+      const video = panel.querySelector('.arena-live-video');
+      const placeholder = panel.querySelector('.arena-live-video-placeholder');
+
+      if (video && isHost && panel._livePreviewStream) {
+        video.srcObject = panel._livePreviewStream;
+        placeholder?.classList.add('is-hidden');
+      }
+
+      if (video && isHost && isLive && panel._livePeer) {
+        video.srcObject = panel._livePreviewStream || null;
+        placeholder?.classList.add('is-hidden');
+      }
+
+      this.bindLivePanelButtons(panel);
+    } catch (error) {
+      panel.innerHTML = `
+        <div class="arena-live-error">
+          <strong>Live is temporarily unavailable</strong>
+          <p>${this.escapeHTML(error.message || 'Could not load Live Session.')}</p>
+          <button class="btn btn-outline btn-sm" data-live-action="refresh">
+            Try again
+          </button>
+        </div>
+      `;
+
+      this.bindLivePanelButtons(panel);
+    }
+  },
+
+  bindLivePanelButtons(panel) {
+    panel.querySelectorAll('[data-live-action]').forEach(button => {
+      if (button.dataset.bound === '1') return;
+      button.dataset.bound = '1';
+
+      button.addEventListener('click', async () => {
+        const action = button.dataset.liveAction;
+        const contextType = panel.dataset.liveContext;
+        const contextId = panel.dataset.liveId;
+        const session = panel._liveSession;
+
+        const feedback = panel.querySelector('.arena-live-feedback');
+
+        const setFeedback = message => {
+          if (feedback) feedback.textContent = message;
+        };
+
+        button.disabled = true;
+
+        try {
+          if (action === 'create') {
+            setFeedback('Creating your Live Session…');
+
+            await AURUM.LiveAPI.create(contextType, contextId);
+            await this.refreshLivePanel(panel);
+            return;
+          }
+
+          if (action === 'refresh') {
+            await this.refreshLivePanel(panel);
+            return;
+          }
+
+          if (action === 'preview') {
+            setFeedback('Requesting camera and microphone access…');
+
+            const stream = await navigator.mediaDevices.getUserMedia({
+              audio: true,
+              video: {
+                width: { ideal: 1280 },
+                height: { ideal: 720 },
+                facingMode: 'user',
+              },
+            });
+
+            panel._livePreviewStream = stream;
+
+            const video = panel.querySelector('.arena-live-video');
+            if (video) {
+              video.srcObject = stream;
+              video.muted = true;
+              await video.play().catch(() => {});
+            }
+
+            panel.querySelector('.arena-live-video-placeholder')
+              ?.classList.add('is-hidden');
+
+            setFeedback('Camera and microphone are ready.');
+            return;
+          }
+
+          if (action === 'start') {
+            if (!session?.publish_url) {
+              throw new Error('Broadcast credentials are unavailable. Refresh and try again.');
+            }
+
+            let stream = panel._livePreviewStream;
+
+            if (!stream) {
+              setFeedback('Requesting camera and microphone access…');
+
+              stream = await navigator.mediaDevices.getUserMedia({
+                audio: true,
+                video: {
+                  width: { ideal: 1280 },
+                  height: { ideal: 720 },
+                  facingMode: 'user',
+                },
+              });
+
+              panel._livePreviewStream = stream;
+            }
+
+            setFeedback('Connecting to Cloudflare Stream…');
+
+            const peer = await this.connectLivePublisher(
+              session.publish_url,
+              stream,
+              panel
+            );
+
+            panel._livePeer = peer;
+
+            await AURUM.LiveAPI.start(session.id);
+
+            setFeedback('You are live.');
+            await this.refreshLivePanel(panel);
+            return;
+          }
+
+          if (action === 'watch') {
+            if (!session?.playback_url) {
+              throw new Error('The playback address is unavailable.');
+            }
+
+            setFeedback('Connecting to the live broadcast…');
+
+            await this.connectLiveViewer(
+              session.playback_url,
+              panel
+            );
+
+            setFeedback('Connected to Live.');
+            return;
+          }
+
+          if (action === 'end') {
+            setFeedback('Ending broadcast…');
+
+            await AURUM.LiveAPI.end(session.id);
+            this.closeLiveConnection(panel);
+
+            setFeedback('Broadcast ended.');
+            await this.refreshLivePanel(panel);
+            return;
+          }
+
+          if (action === 'cancel') {
+            if (!window.confirm('Cancel this Live Session?')) return;
+
+            await AURUM.LiveAPI.cancel(session.id);
+            this.closeLiveConnection(panel);
+            await this.refreshLivePanel(panel);
+          }
+        } catch (error) {
+          console.error('[AURUM Live] Browser session error:', error);
+
+          setFeedback(
+            error.message || 'Live could not be started. Please try again.'
+          );
+
+          if (action === 'start' || action === 'preview') {
+            this.closeLiveConnection(panel);
+          }
+        } finally {
+          button.disabled = false;
+        }
+      });
+    });
+  },
+
+  waitForLiveIce(peer) {
+    if (peer.iceGatheringState === 'complete') {
+      return Promise.resolve();
+    }
+
+    return new Promise(resolve => {
+      let finished = false;
+
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        peer.removeEventListener('icegatheringstatechange', check);
+        resolve();
+      };
+
+      const check = () => {
+        if (peer.iceGatheringState === 'complete') finish();
+      };
+
+      peer.addEventListener('icegatheringstatechange', check);
+      setTimeout(finish, 10000);
+    });
+  },
+
+  async connectLivePublisher(publishUrl, stream, panel) {
+    const peer = new RTCPeerConnection();
+
+    stream.getTracks().forEach(track => {
+      peer.addTrack(track, stream);
+    });
+
+    const offer = await peer.createOffer();
+    await peer.setLocalDescription(offer);
+    await this.waitForLiveIce(peer);
+
+    const response = await fetch(publishUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/sdp',
+      },
+      body: peer.localDescription.sdp,
+    });
+
+    if (!response.ok) {
+      peer.close();
+      throw new Error(`Broadcast connection failed (${response.status}).`);
+    }
+
+    const answer = await response.text();
+
+    await peer.setRemoteDescription({
+      type: 'answer',
+      sdp: answer,
+    });
+
+    const video = panel.querySelector('.arena-live-video');
+    if (video) {
+      video.srcObject = stream;
+      video.muted = true;
+      await video.play().catch(() => {});
+    }
+
+    panel.querySelector('.arena-live-video-placeholder')
+      ?.classList.add('is-hidden');
+
+    return peer;
+  },
+
+  async connectLiveViewer(playbackUrl, panel) {
+    const peer = new RTCPeerConnection();
+
+    peer.addTransceiver('video', { direction: 'recvonly' });
+    peer.addTransceiver('audio', { direction: 'recvonly' });
+
+    peer.ontrack = event => {
+      const video = panel.querySelector('.arena-live-video');
+      if (!video) return;
+
+      video.srcObject = event.streams[0] ||
+        new MediaStream([event.track]);
+
+      video.play().catch(() => {});
+
+      panel.querySelector('.arena-live-video-placeholder')
+        ?.classList.add('is-hidden');
+    };
+
+    const offer = await peer.createOffer();
+    await peer.setLocalDescription(offer);
+    await this.waitForLiveIce(peer);
+
+    const response = await fetch(playbackUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/sdp',
+      },
+      body: peer.localDescription.sdp,
+    });
+
+    if (!response.ok) {
+      peer.close();
+      throw new Error(`Live playback connection failed (${response.status}).`);
+    }
+
+    const answer = await response.text();
+
+    await peer.setRemoteDescription({
+      type: 'answer',
+      sdp: answer,
+    });
+
+    panel._livePeer = peer;
+    return peer;
+  },
+
+  closeLiveConnection(panel) {
+    if (!panel) return;
+
+    if (panel._livePeer) {
+      panel._livePeer.close();
+      panel._livePeer = null;
+    }
+
+    if (panel._livePreviewStream) {
+      panel._livePreviewStream.getTracks().forEach(track => track.stop());
+      panel._livePreviewStream = null;
+    }
+
+    const video = panel.querySelector('.arena-live-video');
+    if (video) video.srcObject = null;
+  },
+
+
   /* --------------------------------------------------
      DUELS
   -------------------------------------------------- */
@@ -4339,8 +4820,25 @@ document.getElementById('btn-submit-arena-evidence')
           </div>`;
         return;
       }
-      list.innerHTML = duels.map((d, i) => this.duelHTML(d, i)).join('');
-      this.bindDuelEvents();
+             list.innerHTML = duels.map((d, i) => this.duelHTML(d, i)).join('');
+       this.bindDuelEvents();
+
+       duels
+         .filter(duel => duel.status === 'active')
+         .forEach(duel => {
+           const panel = list.querySelector(
+             `.arena-live-panel[data-live-id="${CSS.escape(String(duel.id))}"]`
+           );
+
+           if (panel) {
+             this.mountLivePanel(
+               panel,
+               'duel',
+               duel.id,
+               Boolean(duel.is_challenger || duel.is_opponent)
+             );
+           }
+         });
     } catch (err) {
       list.innerHTML = `
         <div class="empty-state">
@@ -4476,6 +4974,12 @@ document.getElementById('btn-submit-arena-evidence')
             </span>
           ` : ''}
         </div>
+		        ${isActive ? `
+          <section
+            class="arena-live-panel"
+            data-live-id="${this.escapeHTML(duel.id)}"
+          ></section>
+        ` : ''}
 
                 ${isResolved && duel.winner_username ? `
           <div style="text-align:center;padding:var(--space-2);color:var(--color-gold);
