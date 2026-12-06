@@ -294,3 +294,4 @@ export class FlutterwaveAdapter {
       completedAt: data.complete_message || null,
     };
   }
+}
