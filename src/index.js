@@ -30,7 +30,6 @@ import { handleProfileRoutes }          from './routes/profile.js';
 import { handleCommentRoutes }          from './routes/comments.js';
 import { handleNotificationRoutes }     from './routes/notifications.js';
 import { runLeaderboardSnapshot }       from './services/leaderboardCron.js';
-import { updateExchangeRates }          from './services/currency.js';
 import { finaliseExpiredAppeals, canViewPost } from './services/proofOfStake.js';
 import { expireChallenges }             from './services/dropCircle.js';
 import { processDuelCron }              from './services/duel.js';
@@ -964,12 +963,11 @@ export default {
     }
 
     const dailyTasks = [
-      ['leaderboard-snapshot', () => runLeaderboardSnapshot(env)],
-      ['exchange-rates', () => updateExchangeRates(env.DB)],
-      ['expired-appeals', () => finaliseExpiredAppeals(env.DB)],
-      ['expired-subscriptions', () => processExpiredSubscriptions(env.DB)],
-      ['expired-challenges', () => expireChallenges(env.DB)],
-    ];
+  ['leaderboard-snapshot', () => runLeaderboardSnapshot(env)],
+  ['expired-appeals', () => finaliseExpiredAppeals(env.DB)],
+  ['expired-subscriptions', () => processExpiredSubscriptions(env.DB)],
+  ['expired-challenges', () => expireChallenges(env.DB)],
+];
 
     ctx.waitUntil(
       Promise.all(
