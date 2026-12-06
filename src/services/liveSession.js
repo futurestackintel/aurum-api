@@ -400,7 +400,15 @@ export async function endLiveSession(sessionId, clerkId, env) {
   }
 
   if (['ended', 'cancelled'].includes(session.status)) {
-    return { ended: true, already_ended: true };
+    return {
+      ended: true,
+      already_ended: true,
+      status: session.status,
+    };
+  }
+
+  if (!['ready', 'live'].includes(session.status)) {
+    return { error: 'This Live Session cannot be ended' };
   }
 
   try {
@@ -416,7 +424,7 @@ export async function endLiveSession(sessionId, clerkId, env) {
 
   const now = nowISO();
 
-  await db.prepare(`
+  const update = await db.prepare(`
     UPDATE arena_live_sessions
     SET status = 'ended',
         ended_at = ?,
@@ -426,7 +434,31 @@ export async function endLiveSession(sessionId, clerkId, env) {
       AND status IN ('ready', 'live')
   `).bind(now, now, sessionId, userId).run();
 
-  return { ended: true, status: 'ended', ended_at: now };
+  if (!update.meta?.changes) {
+    const latest = await db.prepare(`
+      SELECT status
+      FROM arena_live_sessions
+      WHERE id = ?
+    `).bind(sessionId).first();
+
+    if (latest?.status === 'ended') {
+      return {
+        ended: true,
+        already_ended: true,
+        status: 'ended',
+      };
+    }
+
+    return {
+      error: 'Live Session state changed. Refresh and check its current status.',
+    };
+  }
+
+  return {
+    ended: true,
+    status: 'ended',
+    ended_at: now,
+  };
 }
 
 export async function cancelLiveSession(sessionId, clerkId, env) {
@@ -447,21 +479,35 @@ export async function cancelLiveSession(sessionId, clerkId, env) {
     return { error: 'Only the host can cancel this Live Session' };
   }
 
+  if (session.status === 'cancelled') {
+    return {
+      cancelled: true,
+      already_cancelled: true,
+      status: 'cancelled',
+    };
+  }
+
   if (session.status !== 'ready') {
-    return { error: 'Only a session that has not started can be cancelled' };
+    return {
+      error: 'Only a session that has not started can be cancelled',
+    };
   }
 
   try {
     const provider = getProvider(env);
     await provider.stopSession(session.provider_input_uid);
   } catch (error) {
-    console.error('[AURUM Live] Provider cancellation failed', error.message);
+    console.error(
+      '[AURUM Live] Provider cancellation failed',
+      error.message
+    );
+
     return { error: 'Unable to cancel the provider session' };
   }
 
   const now = nowISO();
 
-  await db.prepare(`
+  const update = await db.prepare(`
     UPDATE arena_live_sessions
     SET status = 'cancelled',
         ended_at = ?,
@@ -471,5 +517,28 @@ export async function cancelLiveSession(sessionId, clerkId, env) {
       AND status = 'ready'
   `).bind(now, now, sessionId, userId).run();
 
-  return { cancelled: true, status: 'cancelled' };
+  if (!update.meta?.changes) {
+    const latest = await db.prepare(`
+      SELECT status
+      FROM arena_live_sessions
+      WHERE id = ?
+    `).bind(sessionId).first();
+
+    if (latest?.status === 'cancelled') {
+      return {
+        cancelled: true,
+        already_cancelled: true,
+        status: 'cancelled',
+      };
+    }
+
+    return {
+      error: 'Live Session state changed. Refresh and check its current status.',
+    };
+  }
+
+  return {
+    cancelled: true,
+    status: 'cancelled',
+  };
 }
