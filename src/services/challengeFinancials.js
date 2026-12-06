@@ -98,8 +98,7 @@ export class ChallengeFinancialService {
 * Uses a stable operation and ledger idempotency key so retries
 * cannot pay the winner twice.
   */
-  
-  async settleWinner({
+                  async settleWinner({
     challengeId,
     winnerId,
     moderatorId,
@@ -112,11 +111,14 @@ export class ChallengeFinancialService {
     const challenge = await this.db.prepare(`
       SELECT
         id,
+        creator_id,
         status,
         financial_status,
         currency_code,
         pool_funded_minor,
-        prize_distribution_json
+        prize_distribution_json,
+        creator_reward_bps,
+        judge_reward_bps
       FROM challenges
       WHERE id = ?
     `).bind(challengeId).first();
@@ -132,6 +134,21 @@ export class ChallengeFinancialService {
 
     if (poolMinor <= 0) {
       throw new Error('This Challenge has no funded prize pool');
+    }
+
+    const creatorRewardBps = challenge.creator_reward_bps ?? 0;
+    const judgeRewardBps = challenge.judge_reward_bps ?? 0;
+
+    if (
+      !Number.isInteger(creatorRewardBps) ||
+      creatorRewardBps < 0 ||
+      creatorRewardBps > 9999 ||
+      !Number.isInteger(judgeRewardBps) ||
+      judgeRewardBps < 0 ||
+      judgeRewardBps > 9999 ||
+      creatorRewardBps + judgeRewardBps > 9999
+    ) {
+      throw new Error('Challenge creator and judge reward terms are invalid');
     }
 
     let distribution;
@@ -178,7 +195,9 @@ export class ChallengeFinancialService {
     }
 
     if (totalShareBps !== 10000) {
-      throw new Error('Challenge prize distribution must total 10000 basis points');
+      throw new Error(
+        'Challenge prize distribution must total 10000 basis points'
+      );
     }
 
     const ranked = Array.isArray(rankedWinners)
@@ -199,7 +218,10 @@ export class ChallengeFinancialService {
 
         return {
           place: item.place,
-          user_id: requireText(rankedWinner.userId, 'Prize winner ID'),
+          user_id: requireText(
+            rankedWinner.userId,
+            'Prize winner ID'
+          ),
           share_bps: item.share_bps,
         };
       })
@@ -210,11 +232,15 @@ export class ChallengeFinancialService {
     );
 
     if (uniqueWinnerIds.size !== winnerAllocations.length) {
-      throw new Error('A participant cannot receive multiple prize positions');
+      throw new Error(
+        'A participant cannot receive multiple prize positions'
+      );
     }
 
     if (winnerAllocations[0].user_id !== winnerId) {
-      throw new Error('The first-place winner does not match the approved winner');
+      throw new Error(
+        'The first-place winner does not match the approved winner'
+      );
     }
 
     const allocationMetadata = winnerAllocations.map(item => ({
@@ -227,6 +253,208 @@ export class ChallengeFinancialService {
       throw new Error('Cancelled Challenges cannot be settled');
     }
 
+    const idempotencyKey =
+      `challenge:${challengeId}:winner-settlement:v1`;
+
+    /*
+     * AURUM fee is calculated once from the gross pool.
+     * Creator and judge percentages apply to the remaining 90%.
+     */
+    const platformFeeMinor = Number(
+      (BigInt(poolMinor) * 1000n) / 10000n
+    );
+
+    const netMinor = poolMinor - platformFeeMinor;
+
+    const creatorRewardMinor = Number(
+      (BigInt(netMinor) * BigInt(creatorRewardBps)) / 10000n
+    );
+
+    const judgeRewardMinor = Number(
+      (BigInt(netMinor) * BigInt(judgeRewardBps)) / 10000n
+    );
+
+    const participantPoolMinor =
+      netMinor - creatorRewardMinor - judgeRewardMinor;
+
+    assertSafeMinorUnits(creatorRewardMinor);
+    assertSafeMinorUnits(judgeRewardMinor);
+    assertSafeMinorUnits(participantPoolMinor);
+
+    /*
+     * Preserve the existing winner-only percentage settlement
+     * when both new reward settings are zero.
+     */
+    const usesRewardAllocations =
+      creatorRewardBps > 0 || judgeRewardBps > 0;
+
+    const recipientMap = new Map();
+
+    function addRecipient(userId, amountMinor, role, place = null) {
+      userId = requireText(userId, 'Settlement recipient ID');
+
+      if (!Number.isSafeInteger(amountMinor) || amountMinor < 0) {
+        throw new Error('Invalid recipient allocation amount');
+      }
+
+      if (amountMinor === 0) return;
+
+      const current = recipientMap.get(userId) || {
+        recipientType: 'user',
+        recipientId: userId,
+        amountMinor: 0,
+        place: null,
+        roles: [],
+      };
+
+      current.amountMinor += amountMinor;
+
+      if (!Number.isSafeInteger(current.amountMinor)) {
+        throw new Error('Recipient allocation exceeds safe limits');
+      }
+
+      if (!current.roles.includes(role)) {
+        current.roles.push(role);
+      }
+
+      if (place !== null) {
+        current.place = current.place === null
+          ? place
+          : Math.min(current.place, place);
+      }
+
+      recipientMap.set(userId, current);
+    }
+
+    let eligibleJudges = [];
+
+    if (usesRewardAllocations) {
+      if (creatorRewardMinor > 0) {
+        if (!challenge.creator_id) {
+          throw new Error(
+            'Challenge creator cannot be identified for the declared reward'
+          );
+        }
+
+        addRecipient(
+          challenge.creator_id,
+          creatorRewardMinor,
+          'creator'
+        );
+      }
+
+      if (judgeRewardMinor > 0) {
+        const result = await this.db.prepare(`
+          SELECT DISTINCT
+            cj.judge_user_id AS user_id
+          FROM challenge_judge_score_locks lock_record
+          INNER JOIN challenge_judges cj
+            ON cj.id = lock_record.judge_id
+           AND cj.challenge_id = lock_record.challenge_id
+          WHERE lock_record.challenge_id = ?
+            AND lock_record.locked_by_user_id IS NOT NULL
+            AND cj.identity_type = 'member'
+            AND cj.invitation_status = 'accepted'
+            AND cj.conflict_status = 'clear'
+            AND cj.judge_user_id = lock_record.locked_by_user_id
+          ORDER BY cj.judge_user_id ASC
+        `).bind(challengeId).all();
+
+        eligibleJudges = (result.results || [])
+          .map(item => item.user_id)
+          .filter(Boolean);
+
+        eligibleJudges = [...new Set(eligibleJudges)].sort();
+
+        if (eligibleJudges.length === 0) {
+          throw new Error(
+            'Judge rewards cannot be settled because no eligible registered judge has locked their scores'
+          );
+        }
+
+        const baseShare = Math.floor(
+          judgeRewardMinor / eligibleJudges.length
+        );
+
+        let remainder = judgeRewardMinor % eligibleJudges.length;
+
+        for (const judgeId of eligibleJudges) {
+          const amount = baseShare + (remainder > 0 ? 1 : 0);
+
+          if (remainder > 0) remainder -= 1;
+
+          addRecipient(judgeId, amount, 'judge');
+        }
+      }
+
+      const participantAllocations = allocateMinorUnitsByBps(
+        participantPoolMinor,
+        distribution
+      );
+
+      for (const item of participantAllocations) {
+        const rankedWinner = winnerAllocations.find(
+          winner => winner.place === item.place
+        );
+
+        if (!rankedWinner) {
+          throw new Error(
+            'Participant prize allocation does not match the approved results'
+          );
+        }
+
+        addRecipient(
+          rankedWinner.user_id,
+          item.amount_minor,
+          'winner',
+          item.place
+        );
+      }
+    }
+
+    const fixedAllocations = [...recipientMap.values()]
+      .map(item => ({
+        ...item,
+        roles: item.roles.sort(),
+      }))
+      .sort((a, b) => a.recipientId.localeCompare(b.recipientId));
+
+    if (usesRewardAllocations) {
+      const allocatedTotal = fixedAllocations.reduce(
+        (sum, item) => sum + item.amountMinor,
+        0
+      );
+
+      if (allocatedTotal !== netMinor) {
+        throw new Error(
+          'Creator, judge and participant allocations do not reconcile with the net prize pool'
+        );
+      }
+    }
+
+    const settlementMetadata = {
+      challenge_id: challengeId,
+      winner_id: winnerId,
+      winner_allocations: allocationMetadata,
+      moderator_id: moderatorId,
+      currency_code: currencyCode,
+      gross_amount_minor: poolMinor,
+      platform_fee_bps: 1000,
+      creator_reward_bps: creatorRewardBps,
+      judge_reward_bps: judgeRewardBps,
+      creator_reward_minor: creatorRewardMinor,
+      judge_reward_minor: judgeRewardMinor,
+      participant_pool_minor: participantPoolMinor,
+      eligible_judge_ids: eligibleJudges,
+      recipient_allocations: usesRewardAllocations
+        ? fixedAllocations
+        : null,
+    };
+
+    /*
+     * Completed Challenge retry: verify the recorded settlement
+     * rather than issuing another payment.
+     */
     if (challenge.status === 'completed') {
       if (challenge.financial_status !== 'settled') {
         throw new Error(
@@ -251,15 +479,17 @@ export class ChallengeFinancialService {
 
       const metadata = parseMetadata(existing.metadata_json);
 
-      const recordedAllocations = metadata.winner_allocations || [];
-
       if (
         metadata.winner_id !== winnerId ||
-        JSON.stringify(recordedAllocations) !==
-          JSON.stringify(allocationMetadata)
+        JSON.stringify(metadata.winner_allocations || []) !==
+          JSON.stringify(allocationMetadata) ||
+        JSON.stringify(metadata.recipient_allocations || null) !==
+          JSON.stringify(settlementMetadata.recipient_allocations) ||
+        metadata.creator_reward_bps !== creatorRewardBps ||
+        metadata.judge_reward_bps !== judgeRewardBps
       ) {
         throw new Error(
-          'Recorded Challenge settlement does not match the approved prize distribution'
+          'Recorded Challenge settlement does not match the approved reward terms and prize distribution'
         );
       }
 
@@ -329,8 +559,16 @@ export class ChallengeFinancialService {
       );
     }
 
-    const idempotencyKey =
-      `challenge:${challengeId}:winner-settlement:v1`;
+    let legacyAllocations = null;
+
+    if (!usesRewardAllocations) {
+      legacyAllocations = winnerAllocations.map(item => ({
+        recipientType: 'user',
+        recipientId: item.user_id,
+        place: item.place,
+        shareBps: item.share_bps,
+      }));
+    }
 
     const existing = await this.db.prepare(`
       SELECT
@@ -362,15 +600,17 @@ export class ChallengeFinancialService {
 
       metadata = parseMetadata(existing.metadata_json);
 
-      const recordedAllocations = metadata.winner_allocations || [];
-
       if (
         metadata.winner_id !== winnerId ||
-        JSON.stringify(recordedAllocations) !==
-          JSON.stringify(allocationMetadata)
+        JSON.stringify(metadata.winner_allocations || []) !==
+          JSON.stringify(allocationMetadata) ||
+        JSON.stringify(metadata.recipient_allocations || null) !==
+          JSON.stringify(settlementMetadata.recipient_allocations) ||
+        metadata.creator_reward_bps !== creatorRewardBps ||
+        metadata.judge_reward_bps !== judgeRewardBps
       ) {
         throw new Error(
-          'Existing winner settlement does not match the approved prize distribution'
+          'Existing settlement does not match the approved reward terms and prize distribution'
         );
       }
 
@@ -394,15 +634,7 @@ export class ChallengeFinancialService {
       operationId = existing.id;
     } else {
       operationId = crypto.randomUUID();
-
-      metadata = {
-        challenge_id: challengeId,
-        winner_id: winnerId,
-        winner_allocations: allocationMetadata,
-        moderator_id: moderatorId,
-        currency_code: currencyCode,
-        gross_amount_minor: poolMinor,
-      };
+      metadata = settlementMetadata;
 
       await this.db.prepare(`
         INSERT INTO challenge_financial_operations (
@@ -446,12 +678,15 @@ export class ChallengeFinancialService {
       escrowId: challengeId,
       currencyCode,
       grossAmountMinor: poolMinor,
-      recipientAllocations: winnerAllocations.map(item => ({
-        recipientType: 'user',
-        recipientId: item.user_id,
-        place: item.place,
-        shareBps: item.share_bps,
-      })),
+      recipientAllocations: usesRewardAllocations
+        ? fixedAllocations.map(item => ({
+            recipientType: 'user',
+            recipientId: item.recipientId,
+            amountMinor: item.amountMinor,
+            place: item.place,
+            roles: item.roles,
+          }))
+        : legacyAllocations,
       platformFeeBps: 1000,
       idempotencyKey,
       actorType: 'system',
@@ -503,8 +738,11 @@ export class ChallengeFinancialService {
       winner_allocations: allocationMetadata,
       gross_amount_minor: poolMinor,
       currency_code: currencyCode,
+      creator_reward_minor: creatorRewardMinor,
+      judge_reward_minor: judgeRewardMinor,
+      participant_pool_minor: participantPoolMinor,
     };
-  }
+		  }
 
   /**
    * Fund one paid Challenge entry.
