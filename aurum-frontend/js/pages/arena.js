@@ -1019,6 +1019,16 @@ const format =
             this.bindDetailEvents(ch);
 		    this.bindParticipantCorrectionForm(ch);
 
+		      const sponsorPanel = document.createElement('div');
+      sponsorPanel.id = 'arena-sponsor-media-management';
+      content.appendChild(sponsorPanel);
+
+      this.mountSponsorMediaPanel(
+        ch,
+        sponsorPanel,
+        content.querySelector('.arena-live-panel')
+      );
+
 
       if (ch.is_creator) {
         this.loadCreatorSubmissions(ch.id);
@@ -4527,6 +4537,767 @@ document.getElementById('btn-submit-arena-evidence')
       });
   },
 
+	  async mountSponsorMediaPanel(ch, panel, livePanel = null) {
+    if (!panel || !ch?.id) return;
+
+    panel.className = 'arena-sponsor-media-panel';
+    panel.innerHTML = `
+      <section style="
+        padding:var(--space-4);
+        margin:var(--space-4) 0;
+        border:1px solid var(--color-border-gold);
+        border-radius:var(--radius-lg);
+        background:var(--color-surface-2);
+      ">
+        <div style="display:flex;justify-content:space-between;
+          align-items:center;gap:12px;flex-wrap:wrap;">
+          <div>
+            <p style="font-size:var(--text-xs);color:var(--color-gold);
+              text-transform:uppercase;letter-spacing:.1em;font-weight:600;">
+              AURUM Sponsor Studio
+            </p>
+            <h3 style="font-size:var(--text-lg);margin-top:5px;">
+              Sponsor visibility
+            </h3>
+            <p style="font-size:var(--text-xs);
+              color:var(--color-text-muted);margin-top:5px;">
+              Approved sponsor media appears in designated Challenge placements.
+            </p>
+          </div>
+          <span class="badge badge-muted">Creator controlled</span>
+        </div>
+
+        <div id="arena-sponsor-upload-area"
+          style="margin-top:18px;"></div>
+
+        <div id="arena-sponsor-assets"
+          style="display:grid;gap:12px;margin-top:16px;">
+          <p style="font-size:var(--text-xs);color:var(--color-text-muted);">
+            Loading sponsor media…
+          </p>
+        </div>
+
+        <div id="arena-sponsor-showcase"
+          style="margin-top:18px;"></div>
+
+        <div id="arena-sponsor-intermission"
+          style="margin-top:12px;"></div>
+      </section>
+    `;
+
+    const uploadArea = panel.querySelector('#arena-sponsor-upload-area');
+    const assetsArea = panel.querySelector('#arena-sponsor-assets');
+
+    try {
+      const data = await AURUM.ArenaAPI.getSponsorMedia(ch.id);
+      const assets = data.assets || [];
+
+      panel._sponsorAssets = assets;
+      panel._sponsorIndex = 0;
+      panel._sponsorChallenge = ch;
+      panel._sponsorLivePanel = livePanel;
+
+      const sponsorships = Array.isArray(ch.sponsorships)
+        ? ch.sponsorships
+        : [];
+
+      const mySponsorship = sponsorships.find(item =>
+        item.is_current_user &&
+        item.status === 'accepted'
+      );
+
+      if (mySponsorship) {
+        uploadArea.innerHTML = `
+          <div style="padding:14px;
+            border:1px solid var(--color-border);
+            border-radius:var(--radius-md);">
+            <p style="font-size:var(--text-sm);font-weight:600;">
+              Upload sponsor creative
+            </p>
+
+            <p style="font-size:var(--text-xs);
+              color:var(--color-text-muted);margin:6px 0 12px;">
+              Accepted sponsors can submit a video, banner or image.
+              The Challenge creator must approve it before display.
+            </p>
+
+            <input
+              type="file"
+              id="arena-sponsor-file"
+              accept="video/mp4,video/webm,image/jpeg,image/png,image/webp"
+              class="input"
+            />
+
+            <button
+              type="button"
+              class="btn btn-primary btn-full"
+              id="btn-upload-arena-sponsor"
+              data-sponsorship-id="${this.escapeHTML(mySponsorship.id)}"
+              style="margin-top:10px;"
+            >Upload for approval</button>
+          </div>
+        `;
+      }
+
+      if (!assets.length) {
+        assetsArea.innerHTML = `
+          <p style="font-size:var(--text-xs);
+            color:var(--color-text-muted);">
+            No sponsor media has been submitted yet.
+            Sponsors can also receive name-only recognition.
+          </p>
+        `;
+      } else {
+        assetsArea.innerHTML = assets.map(asset =>
+          this.sponsorAssetCardHTML(asset, ch)
+        ).join('');
+      }
+
+      this.bindSponsorMediaPanel(panel);
+
+      this.renderSponsorPlacements(panel);
+
+      if (livePanel) {
+        this.attachSponsorLivePlacements(panel, livePanel);
+      }
+
+    } catch (error) {
+      assetsArea.innerHTML = `
+        <p style="font-size:var(--text-xs);color:var(--color-danger);">
+          Could not load sponsor media:
+          ${this.escapeHTML(error.message || 'Please try again.')}
+        </p>
+      `;
+    }
+  },
+
+  sponsorAssetCardHTML(asset, ch) {
+    const approved = asset.status === 'approved';
+    const creator = Boolean(ch.is_creator);
+
+    const mediaUrl = AURUM.ArenaAPI.getSponsorMediaUrl(asset.id);
+
+    const preview = asset.media_type === 'video'
+      ? `
+        <video
+          src="${mediaUrl}"
+          controls
+          playsinline
+          preload="metadata"
+          style="width:100%;max-height:220px;
+            object-fit:contain;border-radius:8px;
+            background:#080808;">
+        </video>
+      `
+      : `
+        <img
+          src="${mediaUrl}"
+          alt="Sponsor creative"
+          loading="lazy"
+          style="width:100%;max-height:220px;
+            object-fit:contain;border-radius:8px;
+            background:#080808;"
+        />
+      `;
+
+    const placementLabels = {
+      opening: 'Opening showcase',
+      lower_third: 'Live lower-third',
+      side_panel: 'Live side panel',
+      intermission: 'Intermission',
+      scoreboard: 'Scoreboard',
+      closing: 'Closing recognition',
+    };
+
+    const placements = (asset.placements || [])
+      .map(item => placementLabels[item] || item);
+
+    return `
+      <article data-sponsor-asset="${this.escapeHTML(asset.id)}"
+        style="padding:14px;
+          border:1px solid var(--color-border);
+          border-radius:var(--radius-md);
+          background:var(--color-surface);">
+
+        <div style="display:flex;justify-content:space-between;
+          align-items:center;gap:10px;margin-bottom:10px;">
+          <div>
+            <p style="font-size:var(--text-sm);font-weight:600;">
+              ${this.escapeHTML(asset.sponsor_username || 'AURUM Sponsor')}
+            </p>
+            <p style="font-size:var(--text-xs);
+              color:var(--color-text-muted);">
+              ${this.escapeHTML(asset.original_name || 'Sponsor media')}
+            </p>
+          </div>
+
+          <span class="badge ${
+            approved ? 'badge-gold' : 'badge-muted'
+          }">
+            ${this.escapeHTML(asset.status)}
+          </span>
+        </div>
+
+        ${preview}
+
+        ${asset.rejection_reason ? `
+          <p style="font-size:var(--text-xs);
+            color:var(--color-danger);margin-top:10px;">
+            Reason: ${this.escapeHTML(asset.rejection_reason)}
+          </p>
+        ` : ''}
+
+        ${placements.length ? `
+          <p style="font-size:var(--text-xs);
+            color:var(--color-text-muted);margin-top:10px;">
+            Placements: ${this.escapeHTML(placements.join(' · '))}
+          </p>
+        ` : ''}
+
+        ${creator && ['pending', 'rejected', 'paused'].includes(asset.status) ? `
+          <div style="margin-top:12px;">
+            <p style="font-size:var(--text-xs);font-weight:600;
+              margin-bottom:8px;">
+              Select approved placements
+            </p>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;
+              gap:8px;">
+              ${Object.entries({
+                opening: 'Opening showcase',
+                lower_third: 'Live lower-third',
+                side_panel: 'Live side panel',
+                intermission: 'Intermission',
+                scoreboard: 'Scoreboard',
+                closing: 'Closing recognition',
+              }).map(([key, label]) => `
+                <label style="font-size:var(--text-xs);
+                  display:flex;align-items:center;gap:6px;">
+                  <input type="checkbox"
+                    class="arena-sponsor-placement"
+                    value="${key}"
+                    ${asset.placements?.includes(key) ? 'checked' : ''}>
+                  ${label}
+                </label>
+              `).join('')}
+            </div>
+
+            <button
+              type="button"
+              class="btn btn-primary btn-sm btn-approve-sponsor-media"
+              data-asset-id="${this.escapeHTML(asset.id)}"
+              style="margin-top:12px;width:100%;"
+            >Approve selected placements</button>
+
+            <button
+              type="button"
+              class="btn btn-outline btn-sm btn-reject-sponsor-media"
+              data-asset-id="${this.escapeHTML(asset.id)}"
+              style="margin-top:8px;width:100%;"
+            >Reject media</button>
+          </div>
+        ` : ''}
+
+        ${creator && approved ? `
+          <button
+            type="button"
+            class="btn btn-outline btn-sm btn-pause-sponsor-media"
+            data-asset-id="${this.escapeHTML(asset.id)}"
+            style="margin-top:12px;width:100%;"
+          >Pause placement</button>
+        ` : ''}
+
+        ${(asset.sponsor_user_id && !creator) ||
+          (creator && asset.status !== 'removed') ? `
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm btn-remove-sponsor-media"
+            data-asset-id="${this.escapeHTML(asset.id)}"
+            style="margin-top:8px;width:100%;"
+          >Remove media</button>
+        ` : ''}
+      </article>
+    `;
+  },
+
+  bindSponsorMediaPanel(panel) {
+    const ch = panel._sponsorChallenge;
+    if (!ch) return;
+
+    panel.querySelector('#btn-upload-arena-sponsor')
+      ?.addEventListener('click', async event => {
+        const button = event.currentTarget;
+        const file = panel.querySelector('#arena-sponsor-file')?.files?.[0];
+
+        if (!file) {
+          AURUM.showToast('Choose a sponsor media file first.', 'error');
+          return;
+        }
+
+        button.disabled = true;
+        button.textContent = 'Uploading…';
+
+        try {
+          await AURUM.ArenaAPI.uploadSponsorMedia(
+            ch.id,
+            button.dataset.sponsorshipId,
+            file
+          );
+
+          AURUM.showToast(
+            'Media uploaded. It is now awaiting creator approval.',
+            'gold'
+          );
+
+          await this.openChallengeDetail(ch.id);
+        } catch (error) {
+          AURUM.showToast(
+            error.message || 'Sponsor media upload failed.',
+            'error'
+          );
+
+          button.disabled = false;
+          button.textContent = 'Upload for approval';
+        }
+      });
+
+    panel.querySelectorAll('.btn-approve-sponsor-media')
+      .forEach(button => {
+        button.addEventListener('click', async () => {
+          const card = button.closest('[data-sponsor-asset]');
+          const assetId = button.dataset.assetId;
+
+          const placements = [
+            ...card.querySelectorAll('.arena-sponsor-placement:checked')
+          ].map(input => input.value);
+
+          if (!placements.length) {
+            AURUM.showToast(
+              'Select at least one sponsor placement.',
+              'error'
+            );
+            return;
+          }
+
+          button.disabled = true;
+          button.textContent = 'Approving…';
+
+          try {
+            await AURUM.ArenaAPI.moderateSponsorMedia(
+              ch.id,
+              assetId,
+              {
+                action: 'approve',
+                placements,
+              }
+            );
+
+            AURUM.showToast('Sponsor media approved.', 'gold');
+            await this.openChallengeDetail(ch.id);
+          } catch (error) {
+            AURUM.showToast(
+              error.message || 'Could not approve sponsor media.',
+              'error'
+            );
+            button.disabled = false;
+            button.textContent = 'Approve selected placements';
+          }
+        });
+      });
+
+    panel.querySelectorAll('.btn-reject-sponsor-media')
+      .forEach(button => {
+        button.addEventListener('click', async () => {
+          const reason = window.prompt(
+            'Explain why this sponsor media is being rejected:'
+          );
+
+          if (!reason?.trim()) return;
+
+          button.disabled = true;
+
+          try {
+            await AURUM.ArenaAPI.moderateSponsorMedia(
+              ch.id,
+              button.dataset.assetId,
+              {
+                action: 'reject',
+                reason: reason.trim(),
+              }
+            );
+
+            AURUM.showToast('Sponsor media rejected.', 'default');
+            await this.openChallengeDetail(ch.id);
+          } catch (error) {
+            AURUM.showToast(
+              error.message || 'Could not reject sponsor media.',
+              'error'
+            );
+            button.disabled = false;
+          }
+        });
+      });
+
+    panel.querySelectorAll('.btn-pause-sponsor-media')
+      .forEach(button => {
+        button.addEventListener('click', async () => {
+          button.disabled = true;
+
+          try {
+            await AURUM.ArenaAPI.moderateSponsorMedia(
+              ch.id,
+              button.dataset.assetId,
+              { action: 'pause' }
+            );
+
+            AURUM.showToast('Sponsor placement paused.', 'default');
+            await this.openChallengeDetail(ch.id);
+          } catch (error) {
+            AURUM.showToast(
+              error.message || 'Could not pause placement.',
+              'error'
+            );
+            button.disabled = false;
+          }
+        });
+      });
+
+    panel.querySelectorAll('.btn-remove-sponsor-media')
+      .forEach(button => {
+        button.addEventListener('click', async () => {
+          if (!window.confirm('Remove this sponsor media from the Challenge?')) {
+            return;
+          }
+
+          button.disabled = true;
+
+          try {
+            await AURUM.ArenaAPI.removeSponsorMedia(
+              ch.id,
+              button.dataset.assetId
+            );
+
+            AURUM.showToast('Sponsor media removed.', 'default');
+            await this.openChallengeDetail(ch.id);
+          } catch (error) {
+            AURUM.showToast(
+              error.message || 'Could not remove sponsor media.',
+              'error'
+            );
+            button.disabled = false;
+          }
+        });
+      });
+  },
+
+  renderSponsorPlacements(panel) {
+    const assets = (panel._sponsorAssets || []).filter(asset =>
+      asset.status === 'approved'
+    );
+
+    const showcase = panel.querySelector('#arena-sponsor-showcase');
+    const intermission = panel.querySelector('#arena-sponsor-intermission');
+
+    if (!showcase) return;
+
+    const openingAssets = assets.filter(asset =>
+      asset.placements?.includes('opening')
+    );
+
+    const scoreboardAssets = assets.filter(asset =>
+      asset.placements?.includes('scoreboard')
+    );
+
+    const closingAssets = assets.filter(asset =>
+      asset.placements?.includes('closing')
+    );
+
+    const sponsors = [
+      ...new Map(
+        assets.map(asset => [
+          asset.sponsor_user_id,
+          asset.sponsor_username || 'AURUM Sponsor',
+        ])
+      ).entries(),
+    ];
+
+    const names = sponsors.map(([id, name]) => name);
+
+    showcase.innerHTML = `
+      ${openingAssets.length ? `
+        <div style="padding:14px;
+          border:1px solid var(--color-border-gold);
+          border-radius:var(--radius-md);">
+          <p style="font-size:var(--text-xs);color:var(--color-gold);
+            text-transform:uppercase;letter-spacing:.08em;">
+            Sponsor showcase
+          </p>
+          <div id="arena-sponsor-opening"
+            style="margin-top:10px;"></div>
+        </div>
+      ` : ''}
+
+      ${scoreboardAssets.length ? `
+        <div style="margin-top:12px;padding:14px;
+          border:1px solid var(--color-border);
+          border-radius:var(--radius-md);">
+          <p style="font-size:var(--text-xs);font-weight:600;">
+            Challenge supporters
+          </p>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">
+            ${[
+              ...new Set(scoreboardAssets.map(asset =>
+                asset.sponsor_username || 'AURUM Sponsor'
+              )),
+            ].map(name => `
+              <span class="badge badge-gold">
+                ${this.escapeHTML(name)}
+              </span>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      ${closingAssets.length ? `
+        <div style="margin-top:12px;padding:14px;
+          border:1px solid var(--color-border);
+          border-radius:var(--radius-md);">
+          <p style="font-size:var(--text-xs);color:var(--color-gold);
+            text-transform:uppercase;letter-spacing:.08em;">
+            With appreciation to our sponsors
+          </p>
+          <p style="font-size:var(--text-sm);margin-top:8px;">
+            ${this.escapeHTML([
+              ...new Set(closingAssets.map(asset =>
+                asset.sponsor_username || 'AURUM Sponsor'
+              )),
+            ].join(' · '))}
+          </p>
+        </div>
+      ` : ''}
+    `;
+
+    if (intermission) {
+      const videos = assets.filter(asset =>
+        asset.media_type === 'video' &&
+        asset.placements?.includes('intermission')
+      );
+
+      intermission.innerHTML = videos.length && panel._sponsorChallenge?.is_creator
+        ? `
+          <button type="button"
+            class="btn btn-outline btn-full"
+            id="btn-arena-sponsor-intermission">
+            Preview intermission sponsor video
+          </button>
+          <div id="arena-sponsor-intermission-player"
+            style="margin-top:10px;"></div>
+        `
+        : '';
+      
+      intermission.querySelector('#btn-arena-sponsor-intermission')
+        ?.addEventListener('click', () => {
+          const player = intermission.querySelector(
+            '#arena-sponsor-intermission-player'
+          );
+
+          const asset = videos[0];
+
+          player.innerHTML = `
+            <video
+              src="${AURUM.ArenaAPI.getSponsorMediaUrl(asset.id)}"
+              controls
+              autoplay
+              playsinline
+              style="width:100%;border-radius:8px;">
+            </video>
+          `;
+        });
+    }
+
+    if (openingAssets.length) {
+      const target = showcase.querySelector('#arena-sponsor-opening');
+
+      let index = 0;
+
+      const showOpening = () => {
+        if (!target || !target.isConnected) return;
+
+        const asset = openingAssets[index % openingAssets.length];
+        index++;
+
+        target.innerHTML = asset.media_type === 'video'
+          ? `
+            <video
+              src="${AURUM.ArenaAPI.getSponsorMediaUrl(asset.id)}"
+              muted
+              autoplay
+              playsinline
+              controls
+              style="width:100%;max-height:180px;
+                object-fit:contain;border-radius:8px;">
+            </video>
+            <p style="font-size:var(--text-xs);margin-top:6px;">
+              ${this.escapeHTML(asset.sponsor_username || 'AURUM Sponsor')}
+            </p>
+          `
+          : `
+            <img
+              src="${AURUM.ArenaAPI.getSponsorMediaUrl(asset.id)}"
+              alt="Sponsor"
+              style="width:100%;max-height:180px;
+                object-fit:contain;border-radius:8px;">
+            <p style="font-size:var(--text-xs);margin-top:6px;">
+              ${this.escapeHTML(asset.sponsor_username || 'AURUM Sponsor')}
+            </p>
+          `;
+
+        this.trackSponsorView(asset);
+      };
+
+      showOpening();
+
+      if (openingAssets.length > 1) {
+        panel._sponsorOpeningTimer = setInterval(showOpening, 12000);
+      }
+    }
+  },
+
+  attachSponsorLivePlacements(panel, livePanel) {
+    if (!panel || !livePanel) return;
+
+    const assets = (panel._sponsorAssets || []).filter(asset =>
+      asset.status === 'approved'
+    );
+
+    const sideAssets = assets.filter(asset =>
+      asset.placements?.includes('side_panel')
+    );
+
+    const lowerAssets = assets.filter(asset =>
+      asset.placements?.includes('lower_third')
+    );
+
+    if (!sideAssets.length && !lowerAssets.length) return;
+
+    const stage = livePanel.querySelector('.arena-live-stage');
+    if (!stage) return;
+
+    const placementSurface = document.createElement('div');
+    placementSurface.className = 'arena-live-sponsor-placements';
+    placementSurface.style.cssText = `
+      display:grid;
+      grid-template-columns:minmax(0,1fr) minmax(150px,220px);
+      gap:12px;
+      margin-top:12px;
+    `;
+
+    placementSurface.innerHTML = `
+      <div class="arena-live-sponsor-lower"
+        style="min-height:42px;"></div>
+      <div class="arena-live-sponsor-side"
+        style="padding:10px;border:1px solid var(--color-border);
+          border-radius:var(--radius-md);">
+        <p style="font-size:10px;color:var(--color-gold);
+          text-transform:uppercase;letter-spacing:.08em;">
+          Supporting sponsors
+        </p>
+        <div class="arena-live-sponsor-side-content"
+          style="margin-top:8px;"></div>
+      </div>
+    `;
+
+    stage.insertAdjacentElement('afterend', placementSurface);
+
+    let sideIndex = 0;
+    let lowerIndex = 0;
+
+    const renderSide = () => {
+      const target = placementSurface.querySelector(
+        '.arena-live-sponsor-side-content'
+      );
+
+      if (!target || !target.isConnected || !sideAssets.length) return;
+
+      const asset = sideAssets[sideIndex % sideAssets.length];
+      sideIndex++;
+
+      target.innerHTML = `
+        ${
+          asset.media_type === 'video'
+            ? `<video src="${AURUM.ArenaAPI.getSponsorMediaUrl(asset.id)}"
+                muted autoplay playsinline controls
+                style="width:100%;border-radius:6px;"></video>`
+            : `<img src="${AURUM.ArenaAPI.getSponsorMediaUrl(asset.id)}"
+                alt="Sponsor"
+                style="width:100%;border-radius:6px;">`
+        }
+        <p style="font-size:var(--text-xs);margin-top:6px;">
+          ${this.escapeHTML(asset.sponsor_username || 'AURUM Sponsor')}
+        </p>
+      `;
+
+      this.trackSponsorView(asset);
+    };
+
+    const renderLower = () => {
+      const target = placementSurface.querySelector(
+        '.arena-live-sponsor-lower'
+      );
+
+      if (!target || !target.isConnected || !lowerAssets.length) return;
+
+      const asset = lowerAssets[lowerIndex % lowerAssets.length];
+      lowerIndex++;
+
+      target.innerHTML = `
+        <div style="display:flex;align-items:center;gap:10px;
+          padding:9px 12px;background:var(--color-surface-2);
+          border:1px solid var(--color-border-gold);
+          border-radius:8px;">
+          <span style="font-size:10px;color:var(--color-gold);
+            text-transform:uppercase;letter-spacing:.08em;">
+            Sponsored
+          </span>
+          <strong style="font-size:var(--text-xs);">
+            ${this.escapeHTML(asset.sponsor_username || 'AURUM Sponsor')}
+          </strong>
+        </div>
+      `;
+
+      this.trackSponsorView(asset);
+    };
+
+    renderSide();
+    renderLower();
+
+    if (sideAssets.length > 1) {
+      panel._sponsorSideTimer = setInterval(renderSide, 15000);
+    }
+
+    if (lowerAssets.length > 1) {
+      panel._sponsorLowerTimer = setInterval(renderLower, 12000);
+    }
+  },
+
+  trackSponsorView(asset) {
+    if (!asset?.id) return;
+
+    if (!this._sponsorTrackedViews) {
+      this._sponsorTrackedViews = new Set();
+    }
+
+    if (this._sponsorTrackedViews.has(asset.id)) return;
+
+    this._sponsorTrackedViews.add(asset.id);
+
+    const impressionId = crypto.randomUUID();
+
+    AURUM.ArenaAPI.trackSponsorImpression(
+      asset.id,
+      impressionId
+    ).catch(() => {});
+  },
 	
   async mountLivePanel(panel, contextType, contextId, canHost) {
     if (!panel) return;
