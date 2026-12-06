@@ -4442,8 +4442,24 @@ document.getElementById('btn-submit-arena-evidence')
           </div>
         </div>
 
-        <div class="arena-live-actions">
-                    ${
+                <div class="arena-live-actions">
+          ${
+            isHost && isReady
+              ? `
+                <button class="btn btn-outline btn-sm" data-live-action="preview">
+                  Preview camera
+                </button>
+                <button class="btn btn-primary btn-sm" data-live-action="start">
+                  Go Live
+                </button>
+                <button class="btn btn-ghost btn-sm" data-live-action="cancel">
+                  Cancel session
+                </button>
+              `
+              : ''
+          }
+
+          ${
             isHost && isLive
               ? `
                 <button class="btn btn-outline btn-sm" data-live-action="reconnect">
@@ -4467,23 +4483,13 @@ document.getElementById('btn-submit-arena-evidence')
                 </button>
               `
               : ''
-		  }
-
-          ${
-            !isHost && isLive
-              ? `
-                <button class="btn btn-primary btn-sm" data-live-action="watch">
-                  Watch Live
-                </button>
-              `
-              : ''
           }
 
           <button class="btn btn-ghost btn-sm" data-live-action="refresh">
             Refresh
           </button>
         </div>
-
+		
         <p class="arena-live-feedback" aria-live="polite"></p>
       `;
 
