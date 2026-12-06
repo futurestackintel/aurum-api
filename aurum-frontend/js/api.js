@@ -321,6 +321,66 @@ openChallengeForParticipation: (id, data) =>
 
   boostChallenge:  (id, data) =>
     apiRequest('POST', `/api/challenges/${id}/boost`, data),
+
+	  getSponsorMedia: (challengeId) =>
+    apiRequest(
+      'GET',
+      `/api/challenges/${encodeURIComponent(challengeId)}/sponsor-media`,
+      null,
+      'optional'
+    ),
+
+  uploadSponsorMedia: async (challengeId, sponsorshipId, file) => {
+    const token = await getFreshToken();
+
+    if (!token) throw new Error('NOT_AUTHENTICATED');
+
+    const form = new FormData();
+    form.append('sponsorship_id', sponsorshipId);
+    form.append('file', file);
+
+    const response = await fetch(
+      `${API_BASE}/api/challenges/${encodeURIComponent(challengeId)}/sponsor-media`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: form,
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || 'Sponsor upload failed');
+    }
+
+    return data;
+  },
+
+  moderateSponsorMedia: (challengeId, assetId, data) =>
+    apiRequest(
+      'PATCH',
+      `/api/challenges/${encodeURIComponent(challengeId)}/sponsor-media/${encodeURIComponent(assetId)}`,
+      data
+    ),
+
+  removeSponsorMedia: (challengeId, assetId) =>
+    apiRequest(
+      'DELETE',
+      `/api/challenges/${encodeURIComponent(challengeId)}/sponsor-media/${encodeURIComponent(assetId)}`
+    ),
+
+  trackSponsorImpression: (assetId) =>
+    apiRequest(
+      'POST',
+      `/api/arena/sponsor-media/${encodeURIComponent(assetId)}/impression`,
+      {}
+    ),
+
+  getSponsorMediaUrl: (assetId) =>
+    `${API_BASE}/api/arena/sponsor-media/${encodeURIComponent(assetId)}`,
 };
 
 /* --- Duels --- */
