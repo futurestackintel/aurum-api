@@ -5373,10 +5373,20 @@ document.getElementById('btn-submit-arena-evidence')
       asset.placements?.includes('lower_third')
     );
 
-    const stage = livePanel.querySelector('.arena-live-stage');
+        const existingLayout = livePanel.querySelector(
+      '.arena-live-sponsor-layout'
+    );
+
+    const stage = existingLayout?.querySelector('.arena-live-stage') ||
+      livePanel.querySelector('.arena-live-stage');
+
     if (!stage) return;
 
-    livePanel.querySelector('.arena-live-sponsor-layout')?.remove();
+    // Preserve the existing video stage before rebuilding its wrapper.
+    if (existingLayout) {
+      existingLayout.parentNode.insertBefore(stage, existingLayout);
+      existingLayout.remove();
+    }
 
     const layout = document.createElement('div');
     layout.className = 'arena-live-sponsor-layout';
@@ -5666,14 +5676,7 @@ document.getElementById('btn-submit-arena-evidence')
         `;
 
         this.bindLivePanelButtons(panel);
-		        const sponsorPanel = document.getElementById(
-        'arena-sponsor-media-management'
-      );
-
-      if (sponsorPanel?._sponsorChallenge?.id === contextId) {
-        this.renderSponsorPlacements(sponsorPanel);
-        this.attachSponsorLivePlacements(sponsorPanel, panel);
-	  }
+		        
         return;
       }
 
@@ -5803,7 +5806,17 @@ document.getElementById('btn-submit-arena-evidence')
         }
 	  }
 
-      this.bindLivePanelButtons(panel);
+            this.bindLivePanelButtons(panel);
+
+      const sponsorPanel = document.getElementById(
+        'arena-sponsor-media-management'
+      );
+
+      if (sponsorPanel?._sponsorChallenge?.id === contextId) {
+        this.renderSponsorPlacements(sponsorPanel);
+        this.attachSponsorLivePlacements(sponsorPanel, panel);
+      }
+
     } catch (error) {
       panel.innerHTML = `
         <div class="arena-live-error">
