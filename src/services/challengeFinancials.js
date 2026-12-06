@@ -22,6 +22,66 @@ function parseMetadata(value) {
   }
 }
 
+function allocateMinorUnitsByBps(amountMinor, allocations) {
+  assertSafeMinorUnits(amountMinor);
+
+  if (!Array.isArray(allocations) || allocations.length === 0) {
+    throw new Error('At least one allocation is required');
+  }
+
+  const totalBps = allocations.reduce(
+    (sum, item) => sum + item.share_bps,
+    0
+  );
+
+  if (totalBps !== 10000) {
+    throw new Error('Allocation shares must total 10000 basis points');
+  }
+
+  const calculated = allocations.map((item, index) => {
+    const numerator =
+      BigInt(amountMinor) * BigInt(item.share_bps);
+
+    return {
+      ...item,
+      index,
+      amount_minor: Number(numerator / 10000n),
+      remainder: numerator % 10000n,
+    };
+  });
+
+  let distributed = calculated.reduce(
+    (sum, item) => sum + item.amount_minor,
+    0
+  );
+
+  const remainderOrder = [...calculated].sort((a, b) => {
+    if (a.remainder > b.remainder) return -1;
+    if (a.remainder < b.remainder) return 1;
+
+    return a.index - b.index;
+  });
+
+  let remaining = amountMinor - distributed;
+
+  for (const item of remainderOrder) {
+    if (remaining <= 0) break;
+
+    calculated[item.index].amount_minor += 1;
+    remaining -= 1;
+  }
+
+  if (remaining !== 0) {
+    throw new Error('Allocation rounding requires reconciliation');
+  }
+
+  return calculated.map(item => ({
+    ...item,
+    remainder: undefined,
+    index: undefined,
+  }));
+}
+
 export class ChallengeFinancialService {
   constructor(db) {
     if (!db) {
