@@ -372,11 +372,15 @@ openChallengeForParticipation: (id, data) =>
       `/api/challenges/${encodeURIComponent(challengeId)}/sponsor-media/${encodeURIComponent(assetId)}`
     ),
 
-  trackSponsorImpression: (assetId) =>
+    trackSponsorImpression: (assetId, impressionId) =>
     apiRequest(
       'POST',
       `/api/arena/sponsor-media/${encodeURIComponent(assetId)}/impression`,
-      {}
+      {},
+      'optional',
+      {
+        'X-Aurum-Impression-ID': impressionId,
+      }
     ),
 
   getSponsorMediaUrl: (assetId) =>
