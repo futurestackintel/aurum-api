@@ -4443,31 +4443,31 @@ document.getElementById('btn-submit-arena-evidence')
         </div>
 
         <div class="arena-live-actions">
-          ${
-            isHost && isReady
-              ? `
-                <button class="btn btn-outline btn-sm" data-live-action="preview">
-                  Preview camera
-                </button>
-                <button class="btn btn-primary btn-sm" data-live-action="start">
-                  Go Live
-                </button>
-                <button class="btn btn-ghost btn-sm" data-live-action="cancel">
-                  Cancel session
-                </button>
-              `
-              : ''
-          }
-
-          ${
+                    ${
             isHost && isLive
               ? `
+                <button class="btn btn-outline btn-sm" data-live-action="reconnect">
+                  Reconnect broadcast
+                </button>
                 <button class="btn btn-danger btn-sm" data-live-action="end">
                   End broadcast
                 </button>
               `
               : ''
           }
+
+          ${
+            !isHost && isLive
+              ? `
+                <button class="btn btn-primary btn-sm" data-live-action="watch">
+                  Watch Live
+                </button>
+                <button class="btn btn-outline btn-sm" data-live-action="reconnect">
+                  Reconnect
+                </button>
+              `
+              : ''
+		  }
 
           ${
             !isHost && isLive
@@ -4490,15 +4490,27 @@ document.getElementById('btn-submit-arena-evidence')
       const video = panel.querySelector('.arena-live-video');
       const placeholder = panel.querySelector('.arena-live-video-placeholder');
 
-      if (video && isHost && panel._livePreviewStream) {
+            if (video && isHost && panel._livePreviewStream) {
         video.srcObject = panel._livePreviewStream;
+        placeholder?.classList.add('is-hidden');
+      } else if (video && !isHost && panel._liveRemoteStream) {
+        video.srcObject = panel._liveRemoteStream;
         placeholder?.classList.add('is-hidden');
       }
 
-      if (video && isHost && isLive && panel._livePeer) {
-        video.srcObject = panel._livePreviewStream || null;
-        placeholder?.classList.add('is-hidden');
-      }
+      if (
+        panel._livePeer &&
+        ['failed', 'disconnected'].includes(
+          panel._livePeer.connectionState
+        )
+      ) {
+        const feedback = panel.querySelector('.arena-live-feedback');
+
+        if (feedback) {
+          feedback.textContent =
+            'Connection interrupted. Use Reconnect to restore Live.';
+        }
+	  }
 
       this.bindLivePanelButtons(panel);
     } catch (error) {
@@ -4538,7 +4550,6 @@ document.getElementById('btn-submit-arena-evidence')
         try {
           if (action === 'create') {
             setFeedback('Creating your Live Session…');
-
             await AURUM.LiveAPI.create(contextType, contextId);
             await this.refreshLivePanel(panel);
             return;
@@ -4552,6 +4563,10 @@ document.getElementById('btn-submit-arena-evidence')
           if (action === 'preview') {
             setFeedback('Requesting camera and microphone access…');
 
+            if (!navigator.mediaDevices?.getUserMedia) {
+              throw new Error('Camera access requires a supported browser and secure connection.');
+            }
+
             const stream = await navigator.mediaDevices.getUserMedia({
               audio: true,
               video: {
@@ -4561,9 +4576,11 @@ document.getElementById('btn-submit-arena-evidence')
               },
             });
 
+            this.closeLiveConnection(panel);
             panel._livePreviewStream = stream;
 
             const video = panel.querySelector('.arena-live-video');
+
             if (video) {
               video.srcObject = stream;
               video.muted = true;
@@ -4577,15 +4594,19 @@ document.getElementById('btn-submit-arena-evidence')
             return;
           }
 
-          if (action === 'start') {
-            if (!session?.publish_url) {
-              throw new Error('Broadcast credentials are unavailable. Refresh and try again.');
+          if (action === 'start' || action === 'reconnect') {
+            if (!session?.is_host || !session.publish_url) {
+              throw new Error('Host broadcast credentials are unavailable. Refresh and try again.');
             }
 
             let stream = panel._livePreviewStream;
 
-            if (!stream) {
+            if (!stream || !stream.active) {
               setFeedback('Requesting camera and microphone access…');
+
+              if (!navigator.mediaDevices?.getUserMedia) {
+                throw new Error('Camera access requires a supported browser and secure connection.');
+              }
 
               stream = await navigator.mediaDevices.getUserMedia({
                 audio: true,
@@ -4599,7 +4620,13 @@ document.getElementById('btn-submit-arena-evidence')
               panel._livePreviewStream = stream;
             }
 
-            setFeedback('Connecting to Cloudflare Stream…');
+            this.closeLivePeer(panel);
+
+            setFeedback(
+              action === 'reconnect'
+                ? 'Reconnecting your broadcast…'
+                : 'Connecting to Cloudflare Stream…'
+            );
 
             const peer = await this.connectLivePublisher(
               session.publish_url,
@@ -4609,10 +4636,16 @@ document.getElementById('btn-submit-arena-evidence')
 
             panel._livePeer = peer;
 
-            await AURUM.LiveAPI.start(session.id);
+            if (action === 'start') {
+              await AURUM.LiveAPI.start(session.id);
+            }
 
-            setFeedback('You are live.');
-            await this.refreshLivePanel(panel);
+            setFeedback('Broadcast connection established.');
+
+            if (action === 'start') {
+              await this.refreshLivePanel(panel);
+            }
+
             return;
           }
 
@@ -4621,6 +4654,7 @@ document.getElementById('btn-submit-arena-evidence')
               throw new Error('The playback address is unavailable.');
             }
 
+            this.closeLivePeer(panel);
             setFeedback('Connecting to the live broadcast…');
 
             await this.connectLiveViewer(
@@ -4633,12 +4667,13 @@ document.getElementById('btn-submit-arena-evidence')
           }
 
           if (action === 'end') {
+            if (!window.confirm('End this Live broadcast now?')) return;
+
             setFeedback('Ending broadcast…');
 
             await AURUM.LiveAPI.end(session.id);
             this.closeLiveConnection(panel);
 
-            setFeedback('Broadcast ended.');
             await this.refreshLivePanel(panel);
             return;
           }
@@ -4648,6 +4683,7 @@ document.getElementById('btn-submit-arena-evidence')
 
             await AURUM.LiveAPI.cancel(session.id);
             this.closeLiveConnection(panel);
+
             await this.refreshLivePanel(panel);
           }
         } catch (error) {
@@ -4659,6 +4695,8 @@ document.getElementById('btn-submit-arena-evidence')
 
           if (action === 'start' || action === 'preview') {
             this.closeLiveConnection(panel);
+          } else if (action === 'watch' || action === 'reconnect') {
+            this.closeLivePeer(panel);
           }
         } finally {
           button.disabled = false;
@@ -4666,7 +4704,6 @@ document.getElementById('btn-submit-arena-evidence')
       });
     });
   },
-
   waitForLiveIce(peer) {
     if (peer.iceGatheringState === 'complete') {
       return Promise.resolve();
@@ -4691,104 +4728,166 @@ document.getElementById('btn-submit-arena-evidence')
     });
   },
 
-  async connectLivePublisher(publishUrl, stream, panel) {
+    async connectLivePublisher(publishUrl, stream, panel) {
     const peer = new RTCPeerConnection();
 
-    stream.getTracks().forEach(track => {
-      peer.addTrack(track, stream);
-    });
+    try {
+      stream.getTracks().forEach(track => {
+        peer.addTrack(track, stream);
+      });
 
-    const offer = await peer.createOffer();
-    await peer.setLocalDescription(offer);
-    await this.waitForLiveIce(peer);
+      peer.onconnectionstatechange = () => {
+        const state = peer.connectionState;
+        const feedback = panel.querySelector('.arena-live-feedback');
 
-    const response = await fetch(publishUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/sdp',
-      },
-      body: peer.localDescription.sdp,
-    });
+        if (state === 'connected' && feedback) {
+          feedback.textContent = 'Your broadcast is connected.';
+        } else if (
+          ['failed', 'disconnected'].includes(state) &&
+          feedback
+        ) {
+          feedback.textContent =
+            'Broadcast connection interrupted. Use Reconnect to try again.';
+        }
+      };
 
-    if (!response.ok) {
-      peer.close();
-      throw new Error(`Broadcast connection failed (${response.status}).`);
-    }
+      const offer = await peer.createOffer();
+      await peer.setLocalDescription(offer);
+      await this.waitForLiveIce(peer);
 
-    const answer = await response.text();
+      const response = await fetch(publishUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/sdp',
+        },
+        body: peer.localDescription.sdp,
+      });
 
-    await peer.setRemoteDescription({
-      type: 'answer',
-      sdp: answer,
-    });
+      if (!response.ok) {
+        throw new Error(
+          `Broadcast connection failed (${response.status}).`
+        );
+      }
 
-    const video = panel.querySelector('.arena-live-video');
-    if (video) {
-      video.srcObject = stream;
-      video.muted = true;
-      await video.play().catch(() => {});
-    }
+      const answer = await response.text();
 
-    panel.querySelector('.arena-live-video-placeholder')
-      ?.classList.add('is-hidden');
+      await peer.setRemoteDescription({
+        type: 'answer',
+        sdp: answer,
+      });
 
-    return peer;
-  },
-
-  async connectLiveViewer(playbackUrl, panel) {
-    const peer = new RTCPeerConnection();
-
-    peer.addTransceiver('video', { direction: 'recvonly' });
-    peer.addTransceiver('audio', { direction: 'recvonly' });
-
-    peer.ontrack = event => {
       const video = panel.querySelector('.arena-live-video');
-      if (!video) return;
 
-      video.srcObject = event.streams[0] ||
-        new MediaStream([event.track]);
-
-      video.play().catch(() => {});
+      if (video) {
+        video.srcObject = stream;
+        video.muted = true;
+        await video.play().catch(() => {});
+      }
 
       panel.querySelector('.arena-live-video-placeholder')
         ?.classList.add('is-hidden');
-    };
 
-    const offer = await peer.createOffer();
-    await peer.setLocalDescription(offer);
-    await this.waitForLiveIce(peer);
-
-    const response = await fetch(playbackUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/sdp',
-      },
-      body: peer.localDescription.sdp,
-    });
-
-    if (!response.ok) {
+      return peer;
+    } catch (error) {
       peer.close();
-      throw new Error(`Live playback connection failed (${response.status}).`);
+      throw error;
+    }
+  },
+	
+    async connectLiveViewer(playbackUrl, panel) {
+    const peer = new RTCPeerConnection();
+
+    try {
+      peer.addTransceiver('video', { direction: 'recvonly' });
+      peer.addTransceiver('audio', { direction: 'recvonly' });
+
+      peer.ontrack = event => {
+        const video = panel.querySelector('.arena-live-video');
+        if (!video) return;
+
+        const remoteStream = event.streams[0] ||
+          new MediaStream([event.track]);
+
+        panel._liveRemoteStream = remoteStream;
+        video.srcObject = remoteStream;
+
+        video.play().catch(() => {});
+
+        panel.querySelector('.arena-live-video-placeholder')
+          ?.classList.add('is-hidden');
+      };
+
+      peer.onconnectionstatechange = () => {
+        const state = peer.connectionState;
+        const feedback = panel.querySelector('.arena-live-feedback');
+
+        if (state === 'connected' && feedback) {
+          feedback.textContent = 'Connected to the live broadcast.';
+        } else if (
+          ['failed', 'disconnected'].includes(state) &&
+          feedback
+        ) {
+          feedback.textContent =
+            'Live connection interrupted. Use Reconnect to try again.';
+        }
+      };
+
+      const offer = await peer.createOffer();
+      await peer.setLocalDescription(offer);
+      await this.waitForLiveIce(peer);
+
+      const response = await fetch(playbackUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/sdp',
+        },
+        body: peer.localDescription.sdp,
+      });
+
+      if (!response.ok) {
+        throw new Error(
+          `Live playback connection failed (${response.status}).`
+        );
+      }
+
+      const answer = await response.text();
+
+      await peer.setRemoteDescription({
+        type: 'answer',
+        sdp: answer,
+      });
+
+      panel._livePeer = peer;
+      return peer;
+    } catch (error) {
+      peer.close();
+      throw error;
+    }
+  },
+
+    closeLivePeer(panel) {
+    if (!panel) return;
+
+    if (panel._livePeer) {
+      panel._livePeer.ontrack = null;
+      panel._livePeer.onconnectionstatechange = null;
+      panel._livePeer.close();
+      panel._livePeer = null;
     }
 
-    const answer = await response.text();
+    panel._liveRemoteStream = null;
 
-    await peer.setRemoteDescription({
-      type: 'answer',
-      sdp: answer,
-    });
+    const video = panel.querySelector('.arena-live-video');
 
-    panel._livePeer = peer;
-    return peer;
+    if (video && !panel._livePreviewStream) {
+      video.srcObject = null;
+    }
   },
 
   closeLiveConnection(panel) {
     if (!panel) return;
 
-    if (panel._livePeer) {
-      panel._livePeer.close();
-      panel._livePeer = null;
-    }
+    this.closeLivePeer(panel);
 
     if (panel._livePreviewStream) {
       panel._livePreviewStream.getTracks().forEach(track => track.stop());
@@ -4796,7 +4895,11 @@ document.getElementById('btn-submit-arena-evidence')
     }
 
     const video = panel.querySelector('.arena-live-video');
-    if (video) video.srcObject = null;
+
+    if (video) {
+      video.pause();
+      video.srcObject = null;
+    }
   },
 
 
