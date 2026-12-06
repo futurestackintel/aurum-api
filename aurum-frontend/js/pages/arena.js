@@ -342,6 +342,55 @@ window.ArenaPage = {
 </div>
 
 <div class="input-group">
+  <label class="input-label">Creator reward (% of post-fee pool)</label>
+  <input
+    class="input"
+    id="ch-creator-reward"
+    type="number"
+    min="0"
+    max="99.99"
+    step="0.01"
+    value="0"
+  />
+  <small style="color:var(--color-text-muted);">
+    Your declared share is calculated after AURUM's 10% platform fee.
+  </small>
+</div>
+
+<div class="input-group">
+  <label class="input-label">Judge reward (% of post-fee pool)</label>
+  <input
+    class="input"
+    id="ch-judge-reward"
+    type="number"
+    min="0"
+    max="99.99"
+    step="0.01"
+    value="0"
+  />
+  <small style="color:var(--color-text-muted);">
+    This pool is shared equally among eligible registered judges who lock their scores.
+    External judges can receive recognition but not cash rewards.
+  </small>
+</div>
+
+<div style="
+  padding:var(--space-3);
+  border:1px solid var(--color-border-gold);
+  border-radius:var(--radius-md);
+  background:var(--color-surface-2);
+  font-size:var(--text-xs);
+  color:var(--color-text-muted);
+  line-height:1.7;
+">
+  <strong style="color:var(--color-gold);">Reward disclosure</strong><br>
+  AURUM receives 10% of the gross prize pool. Creator and judge rewards
+  are percentages of the remaining 90%. The participant prize pool receives
+  the remainder and is distributed according to the declared placement shares.
+  These terms are locked after funding or launch.
+</div>
+
+<div class="input-group">
   <label class="input-label">Entry fee</label>
   <input
     class="input"
@@ -1531,6 +1580,17 @@ const isFull =
   participantCount >= participantLimit;
 
 const canEnter = canShowEntry && !isFull;
+	  const creatorRewardBps = Number(ch.creator_reward_bps || 0);
+const judgeRewardBps = Number(ch.judge_reward_bps || 0);
+
+const participantRewardBps = Math.max(
+  0,
+  10000 - creatorRewardBps - judgeRewardBps
+);
+
+const creatorRewardPercent = (creatorRewardBps / 100).toFixed(2);
+const judgeRewardPercent = (judgeRewardBps / 100).toFixed(2);
+const participantRewardPercent = (participantRewardBps / 100).toFixed(2);
 
 const remainingPlaces = participantLimit === null
   ? null
@@ -1573,6 +1633,70 @@ const remainingPlaces = participantLimit === null
             color:var(--color-text-muted);">Remaining</p>
         </div>
       </div>
+
+	  <section style="
+  padding:var(--space-4);
+  margin-bottom:var(--space-4);
+  border:1px solid var(--color-border-gold);
+  border-radius:var(--radius-lg);
+  background:var(--color-surface-2);
+">
+  <p style="
+    color:var(--color-gold);
+    font-size:var(--text-xs);
+    letter-spacing:0.1em;
+    text-transform:uppercase;
+    font-weight:600;
+    margin-bottom:var(--space-3);
+  ">Prize pool distribution</p>
+
+  <div style="
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+    font-size:var(--text-sm);
+  ">
+    <div style="display:flex;justify-content:space-between;gap:12px;">
+      <span style="color:var(--color-text-muted);">AURUM platform fee</span>
+      <strong>10% of gross pool</strong>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;gap:12px;">
+      <span style="color:var(--color-text-muted);">Creator reward</span>
+      <strong>${creatorRewardPercent}%</strong>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;gap:12px;">
+      <span style="color:var(--color-text-muted);">Judge reward pool</span>
+      <strong>${judgeRewardPercent}%</strong>
+    </div>
+
+    <div style="
+      display:flex;
+      justify-content:space-between;
+      gap:12px;
+      padding-top:10px;
+      border-top:1px solid var(--color-border);
+    ">
+      <span style="color:var(--color-text-muted);">Participant prize pool</span>
+      <strong style="color:var(--color-gold);">
+        ${participantRewardPercent}%
+      </strong>
+    </div>
+  </div>
+
+  <p style="
+    margin-top:var(--space-3);
+    font-size:var(--text-xs);
+    color:var(--color-text-muted);
+    line-height:1.6;
+  ">
+    Creator, judge and participant percentages are calculated from the
+    pool remaining after AURUM's 10% fee. Participant prizes are divided
+    according to the declared placement distribution. Judge rewards are
+    shared equally among eligible registered judges who lock their scores.
+  </p>
+</section>
 
             ${ch.description ? `
         <p style="font-size:var(--text-sm);color:var(--color-text-muted);
@@ -7032,6 +7156,32 @@ const prizeTarget =
 
 const fundingDeadlineInput =
   document.getElementById('ch-funding-deadline')?.value || '';
+		const creatorRewardPercent = Number(
+  document.getElementById('ch-creator-reward')?.value || 0
+);
+
+const judgeRewardPercent = Number(
+  document.getElementById('ch-judge-reward')?.value || 0
+);
+
+if (
+  !Number.isFinite(creatorRewardPercent) ||
+  !Number.isFinite(judgeRewardPercent) ||
+  creatorRewardPercent < 0 ||
+  judgeRewardPercent < 0 ||
+  creatorRewardPercent > 99.99 ||
+  judgeRewardPercent > 99.99 ||
+  creatorRewardPercent + judgeRewardPercent > 99.99
+) {
+  AURUM.showToast(
+    'Creator and judge rewards must leave at least 0.01% for participant prizes.',
+    'error'
+  );
+  return;
+}
+
+const creatorRewardBps = Math.round(creatorRewardPercent * 100);
+const judgeRewardBps = Math.round(judgeRewardPercent * 100);
     const duration = document.getElementById('ch-duration')?.value;
     const verificationMethod =
       document.getElementById('ch-verification')?.value;
@@ -7150,6 +7300,8 @@ if (Number(prizeTarget) > 0) {
 	    currency_code: currencyCode,
 		prize_target: prizeTarget,
 	    funding_deadline_at: fundingDeadlineAt,
+		creator_reward_bps: creatorRewardBps,
+        judge_reward_bps: judgeRewardBps,
       });
 
       document.getElementById('create-modal').style.display = 'none';
@@ -7164,6 +7316,8 @@ if (Number(prizeTarget) > 0) {
   'ch-skill-tags',
   'ch-prize-target',
 'ch-funding-deadline',
+'ch-creator-reward',
+'ch-judge-reward',
 ].forEach(id => {
         const field = document.getElementById(id);
         if (field) field.value = '';
