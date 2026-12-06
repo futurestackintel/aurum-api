@@ -564,9 +564,10 @@ export async function getChallengeSponsorships(
     );
     const fundedMinor = Number(row.funded_minor || 0);
 
-    return {
+        return {
       id: row.id,
       sponsor_user_id: row.sponsor_user_id,
+      sponsor_username: row.username || null,
       sponsor_name: row.display_name || row.username || 'AURUM member',
       currency_code: row.currency_code,
       status: row.status,
