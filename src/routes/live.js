@@ -4,6 +4,7 @@ import { requireAuth } from '../middleware/auth.js';
 import {
   createLiveSession,
   getLiveSession,
+  getLiveSessionForContext,
   startLiveSession,
   endLiveSession,
   cancelLiveSession,
@@ -17,6 +18,40 @@ export async function handleLiveRoutes(path, method, request, env) {
   if (user.error) {
     return jsonResponse({ error: user.error }, 401);
   }
+
+	
+  if (
+    path === '/api/arena/live-sessions' &&
+    method === 'GET'
+  ) {
+    const url = new URL(request.url);
+
+    try {
+      const result = await getLiveSessionForContext(
+        url.searchParams.get('context_type'),
+        url.searchParams.get('context_id'),
+        user.id,
+        env
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
+      return jsonResponse(result);
+    } catch (error) {
+      console.error(
+        '[AURUM Live] Context lookup failed',
+        error.message
+      );
+
+      return jsonResponse(
+        { error: 'Unable to retrieve Live Session' },
+        500
+      );
+    }
+  }
+
 
   if (
     path === '/api/arena/live-sessions' &&
