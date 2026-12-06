@@ -40,7 +40,6 @@ async function resolveUser(clerkId, db) {
     FROM users
     WHERE clerk_id = ?
       AND deleted_at IS NULL
-      AND account_deleted = 0
   `).bind(clerkId).first();
 }
 
@@ -160,7 +159,27 @@ function allowedPlacements(value) {
 }
 
 async function uploadSponsorAsset(challengeId, request, env) {
-  const auth = await requireAuth(request, env);
+  const contentType = request.headers.get('Content-Type') || '';
+  const contentLength = Number(
+    request.headers.get('Content-Length') || 0
+  );
+
+  const maximumRequestBytes = MAX_VIDEO_BYTES + 1024 * 1024;
+
+  if (!contentType.toLowerCase().startsWith('multipart/form-data;')) {
+    return response({ error: 'Multipart form upload required' }, 415);
+  }
+
+  if (
+    !Number.isFinite(contentLength) ||
+    contentLength <= 0 ||
+    contentLength > maximumRequestBytes
+  ) {
+    return response({
+      error: 'Upload request is missing a valid size or exceeds the upload limit',
+    }, 413);
+	}
+	const auth = await requireAuth(request, env);
 
   if (auth.error) {
     return response({ error: auth.error }, 401);
