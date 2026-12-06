@@ -993,6 +993,15 @@ const format =
   async openChallengeDetail(id) {
     const modal   = document.getElementById('challenge-detail-modal');
     const content = document.getElementById('challenge-detail-content');
+	const previousSponsorPanel = content.querySelector(
+      '#arena-sponsor-media-management'
+    );
+
+    if (previousSponsorPanel) {
+      clearInterval(previousSponsorPanel._sponsorOpeningTimer);
+      clearInterval(previousSponsorPanel._sponsorSideTimer);
+      clearInterval(previousSponsorPanel._sponsorLowerTimer);
+	}
     modal.style.display = 'flex';
 
     content.innerHTML = this.skeletons(1);
@@ -4671,9 +4680,40 @@ document.getElementById('btn-submit-arena-evidence')
     }
   },
 
-  sponsorAssetCardHTML(asset, ch) {
+    sponsorAssetCardHTML(asset, ch) {
     const approved = asset.status === 'approved';
     const creator = Boolean(ch.is_creator);
+
+    const sponsorships = Array.isArray(ch.sponsorships)
+      ? ch.sponsorships
+      : [];
+
+    const sponsorship = sponsorships.find(item =>
+      item.sponsor_user_id === asset.sponsor_user_id
+    );
+
+    const sponsorName =
+      sponsorship?.sponsor_name ||
+      asset.sponsor_username ||
+      'AURUM Sponsor';
+
+    const sponsorProfile = asset.sponsor_username
+      ? `/app.html?profile=${encodeURIComponent(asset.sponsor_username)}`
+      : null;
+
+    const sponsorOwnsAsset = sponsorships.some(item =>
+      item.is_current_user &&
+      item.sponsor_user_id === asset.sponsor_user_id
+    );
+
+    const canRemove = creator || sponsorOwnsAsset;
+
+    const fundedAmount = sponsorship
+      ? this.formatChallengeMoney(
+          sponsorship.funded_amount,
+          sponsorship.currency_code || ch.currency_code
+        )
+      : null;
 
     const mediaUrl = AURUM.ArenaAPI.getSponsorMediaUrl(asset.id);
 
@@ -4721,12 +4761,30 @@ document.getElementById('btn-submit-arena-evidence')
 
         <div style="display:flex;justify-content:space-between;
           align-items:center;gap:10px;margin-bottom:10px;">
+
           <div>
-            <p style="font-size:var(--text-sm);font-weight:600;">
-              ${this.escapeHTML(asset.sponsor_username || 'AURUM Sponsor')}
-            </p>
+            ${
+              sponsorProfile
+                ? `<a href="${this.escapeHTML(sponsorProfile)}"
+                    style="font-size:var(--text-sm);font-weight:600;">
+                    ${this.escapeHTML(sponsorName)}
+                  </a>`
+                : `<p style="font-size:var(--text-sm);font-weight:600;">
+                    ${this.escapeHTML(sponsorName)}
+                  </p>`
+            }
+
+            ${
+              fundedAmount
+                ? `<p style="font-size:var(--text-xs);
+                    color:var(--color-gold);margin-top:4px;">
+                    Contributed: ${this.escapeHTML(fundedAmount)}
+                  </p>`
+                : ''
+            }
+
             <p style="font-size:var(--text-xs);
-              color:var(--color-text-muted);">
+              color:var(--color-text-muted);margin-top:4px;">
               ${this.escapeHTML(asset.original_name || 'Sponsor media')}
             </p>
           </div>
@@ -4763,6 +4821,7 @@ document.getElementById('btn-submit-arena-evidence')
 
             <div style="display:grid;grid-template-columns:1fr 1fr;
               gap:8px;">
+
               ${Object.entries({
                 opening: 'Opening showcase',
                 lower_third: 'Live lower-third',
@@ -4773,11 +4832,24 @@ document.getElementById('btn-submit-arena-evidence')
               }).map(([key, label]) => `
                 <label style="font-size:var(--text-xs);
                   display:flex;align-items:center;gap:6px;">
-                  <input type="checkbox"
+
+                  <input
+                    type="checkbox"
                     class="arena-sponsor-placement"
                     value="${key}"
-                    ${asset.placements?.includes(key) ? 'checked' : ''}>
+                    ${asset.placements?.includes(key) ? 'checked' : ''}
+                    ${
+                      key === 'side_panel' && asset.media_type !== 'image'
+                        ? 'disabled'
+                        : ''
+                    }>
+
                   ${label}
+                  ${
+                    key === 'side_panel' && asset.media_type !== 'image'
+                      ? '(images only)'
+                      : ''
+                  }
                 </label>
               `).join('')}
             </div>
@@ -4786,15 +4858,17 @@ document.getElementById('btn-submit-arena-evidence')
               type="button"
               class="btn btn-primary btn-sm btn-approve-sponsor-media"
               data-asset-id="${this.escapeHTML(asset.id)}"
-              style="margin-top:12px;width:100%;"
-            >Approve selected placements</button>
+              style="margin-top:12px;width:100%;">
+              Approve selected placements
+            </button>
 
             <button
               type="button"
               class="btn btn-outline btn-sm btn-reject-sponsor-media"
               data-asset-id="${this.escapeHTML(asset.id)}"
-              style="margin-top:8px;width:100%;"
-            >Reject media</button>
+              style="margin-top:8px;width:100%;">
+              Reject media
+            </button>
           </div>
         ` : ''}
 
@@ -4803,18 +4877,19 @@ document.getElementById('btn-submit-arena-evidence')
             type="button"
             class="btn btn-outline btn-sm btn-pause-sponsor-media"
             data-asset-id="${this.escapeHTML(asset.id)}"
-            style="margin-top:12px;width:100%;"
-          >Pause placement</button>
+            style="margin-top:12px;width:100%;">
+            Pause placement
+          </button>
         ` : ''}
 
-        ${(asset.sponsor_user_id && !creator) ||
-          (creator && asset.status !== 'removed') ? `
+        ${canRemove && asset.status !== 'removed' ? `
           <button
             type="button"
             class="btn btn-ghost btn-sm btn-remove-sponsor-media"
             data-asset-id="${this.escapeHTML(asset.id)}"
-            style="margin-top:8px;width:100%;"
-          >Remove media</button>
+            style="margin-top:8px;width:100%;">
+            Remove media
+          </button>
         ` : ''}
       </article>
     `;
@@ -4990,88 +5065,7 @@ document.getElementById('btn-submit-arena-evidence')
       });
   },
 
-  renderSponsorPlacements(panel) {
-    const assets = (panel._sponsorAssets || []).filter(asset =>
-      asset.status === 'approved'
-    );
-
-    const showcase = panel.querySelector('#arena-sponsor-showcase');
-    const intermission = panel.querySelector('#arena-sponsor-intermission');
-
-    if (!showcase) return;
-
-    const openingAssets = assets.filter(asset =>
-      asset.placements?.includes('opening')
-    );
-
-    const scoreboardAssets = assets.filter(asset =>
-      asset.placements?.includes('scoreboard')
-    );
-
-    const closingAssets = assets.filter(asset =>
-      asset.placements?.includes('closing')
-    );
-
-    const sponsors = [
-      ...new Map(
-        assets.map(asset => [
-          asset.sponsor_user_id,
-          asset.sponsor_username || 'AURUM Sponsor',
-        ])
-      ).entries(),
-    ];
-
-    const names = sponsors.map(([id, name]) => name);
-
-    showcase.innerHTML = `
-      ${openingAssets.length ? `
-        <div style="padding:14px;
-          border:1px solid var(--color-border-gold);
-          border-radius:var(--radius-md);">
-          <p style="font-size:var(--text-xs);color:var(--color-gold);
-            text-transform:uppercase;letter-spacing:.08em;">
-            Sponsor showcase
-          </p>
-          <div id="arena-sponsor-opening"
-            style="margin-top:10px;"></div>
-        </div>
-      ` : ''}
-
-      ${scoreboardAssets.length ? `
-        <div style="margin-top:12px;padding:14px;
-          border:1px solid var(--color-border);
-          border-radius:var(--radius-md);">
-          <p style="font-size:var(--text-xs);font-weight:600;">
-            Challenge supporters
-          </p>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">
-            ${[
-              ...new Set(scoreboardAssets.map(asset =>
-                asset.sponsor_username || 'AURUM Sponsor'
-              )),
-            ].map(name => `
-              <span class="badge badge-gold">
-                ${this.escapeHTML(name)}
-              </span>
-            `).join('')}
-          </div>
-        </div>
-      ` : ''}
-
-      ${closingAssets.length ? `
-        <div style="margin-top:12px;padding:14px;
-          border:1px solid var(--color-border);
-          border-radius:var(--radius-md);">
-          <p style="font-size:var(--text-xs);color:var(--color-gold);
-            text-transform:uppercase;letter-spacing:.08em;">
-            With appreciation to our sponsors
-          </p>
-          <p style="font-size:var(--text-sm);margin-top:8px;">
-            ${this.escapeHTML([
-              ...new Set(closingAssets.map(asset =>
-                asset.sponsor_username || 'AURUM Sponsor'
-              )),
-            ].join(' · '))}
+  (' · '))}
           </p>
         </div>
       ` : ''}
@@ -5154,6 +5148,199 @@ document.getElementById('btn-submit-arena-evidence')
 
         this.trackSponsorView(asset);
       };
+  renderSponsorPlacements(panel) {
+    if (!panel) return;
+
+    clearInterval(panel._sponsorOpeningTimer);
+    panel._sponsorOpeningTimer = null;
+
+    const assets = (panel._sponsorAssets || []).filter(asset =>
+      asset.status === 'approved'
+    );
+
+    const challenge = panel._sponsorChallenge || {};
+    const liveSession = panel._sponsorLivePanel?._liveSession;
+
+    const showcase = panel.querySelector('#arena-sponsor-showcase');
+    const intermission = panel.querySelector('#arena-sponsor-intermission');
+
+    if (!showcase) return;
+
+    const sponsorships = Array.isArray(challenge.sponsorships)
+      ? challenge.sponsorships.filter(item => item.status === 'accepted')
+      : [];
+
+    const sponsorLink = item => {
+      const name = item.sponsor_name || 'AURUM Sponsor';
+
+      return `
+        <a href="/app.html?profile=${encodeURIComponent(
+          item.sponsor_name && item.sponsor_username
+            ? item.sponsor_username
+            : item.sponsor_username || ''
+        )}"
+          class="badge badge-gold"
+          style="text-decoration:none;">
+          ${this.escapeHTML(name)}
+        </a>
+      `;
+    };
+
+    const sponsorRows = sponsorships.map(item => `
+      <div style="display:flex;justify-content:space-between;
+        align-items:center;gap:12px;flex-wrap:wrap;
+        padding:9px 0;border-bottom:1px solid var(--color-border);">
+
+        <span style="font-size:var(--text-sm);font-weight:600;">
+          ${this.escapeHTML(item.sponsor_name || 'AURUM Sponsor')}
+        </span>
+
+        <span style="font-size:var(--text-xs);color:var(--color-gold);">
+          ${this.escapeHTML(
+            this.formatChallengeMoney(
+              item.funded_amount,
+              item.currency_code || challenge.currency_code
+            )
+          )}
+        </span>
+      </div>
+    `).join('');
+
+    const scoreboardAssets = assets.filter(asset =>
+      asset.placements?.includes('scoreboard')
+    );
+
+    const closingAssets = assets.filter(asset =>
+      asset.placements?.includes('closing')
+    );
+
+    // Opening showcase is only shown while a Live Session is ready.
+    const openingAssets =
+      liveSession?.status === 'ready'
+        ? assets.filter(asset => asset.placements?.includes('opening'))
+        : [];
+
+    showcase.innerHTML = `
+      ${openingAssets.length ? `
+        <div style="padding:14px;
+          border:1px solid var(--color-border-gold);
+          border-radius:var(--radius-md);">
+
+          <p style="font-size:var(--text-xs);color:var(--color-gold);
+            text-transform:uppercase;letter-spacing:.08em;">
+            Before the broadcast
+          </p>
+
+          <div id="arena-sponsor-opening"
+            style="margin-top:10px;"></div>
+        </div>
+      ` : ''}
+
+      ${scoreboardAssets.length || sponsorships.length ? `
+        <div style="margin-top:12px;padding:14px;
+          border:1px solid var(--color-border);
+          border-radius:var(--radius-md);">
+
+          <p style="font-size:var(--text-xs);font-weight:600;">
+            Challenge sponsors and contributions
+          </p>
+
+          <div style="margin-top:8px;">
+            ${sponsorRows || ''}
+          </div>
+        </div>
+      ` : ''}
+
+      ${closingAssets.length ? `
+        <div style="margin-top:12px;padding:14px;
+          border:1px solid var(--color-border);
+          border-radius:var(--radius-md);">
+
+          <p style="font-size:var(--text-xs);color:var(--color-gold);
+            text-transform:uppercase;letter-spacing:.08em;">
+            With appreciation to our sponsors
+          </p>
+
+          <div style="display:flex;flex-wrap:wrap;
+            gap:8px;margin-top:10px;">
+
+            ${sponsorships.map(item => `
+              <span class="badge badge-gold">
+                ${this.escapeHTML(item.sponsor_name || 'AURUM Sponsor')}
+              </span>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+    `;
+
+    // Intermission videos are approved here, but must not be
+    // played locally as though they were broadcast to all viewers.
+    const intermissionVideos = assets.filter(asset =>
+      asset.media_type === 'video' &&
+      asset.placements?.includes('intermission')
+    );
+
+    if (intermission) {
+      intermission.innerHTML = intermissionVideos.length
+        ? `
+          <div style="padding:12px;
+            border:1px solid var(--color-border);
+            border-radius:var(--radius-md);">
+
+            <p style="font-size:var(--text-xs);font-weight:600;">
+              Intermission sponsor media approved
+            </p>
+
+            <p style="font-size:var(--text-xs);
+              color:var(--color-text-muted);margin-top:6px;">
+              These videos are approved for intermission placement.
+              Synchronized playback for all Live viewers will be
+              connected through the Live event controls.
+            </p>
+          </div>
+        `
+        : '';
+    }
+
+    if (openingAssets.length) {
+      const target = showcase.querySelector('#arena-sponsor-opening');
+      let index = 0;
+
+      const showOpening = () => {
+        if (!target || !target.isConnected) return;
+
+        const asset = openingAssets[index % openingAssets.length];
+        index++;
+
+        target.innerHTML = asset.media_type === 'video'
+          ? `
+            <video
+              src="${AURUM.ArenaAPI.getSponsorMediaUrl(asset.id)}"
+              muted
+              autoplay
+              playsinline
+              controls
+              style="width:100%;max-height:180px;
+                object-fit:contain;border-radius:8px;">
+            </video>
+            <p style="font-size:var(--text-xs);margin-top:6px;">
+              ${this.escapeHTML(asset.sponsor_username || 'AURUM Sponsor')}
+            </p>
+          `
+          : `
+            <img
+              src="${AURUM.ArenaAPI.getSponsorMediaUrl(asset.id)}"
+              alt="Sponsor"
+              style="width:100%;max-height:180px;
+                object-fit:contain;border-radius:8px;">
+            <p style="font-size:var(--text-xs);margin-top:6px;">
+              ${this.escapeHTML(asset.sponsor_username || 'AURUM Sponsor')}
+            </p>
+          `;
+
+        this.trackSponsorView(asset);
+      };
 
       showOpening();
 
@@ -5163,14 +5350,22 @@ document.getElementById('btn-submit-arena-evidence')
     }
   },
 
-  attachSponsorLivePlacements(panel, livePanel) {
+    attachSponsorLivePlacements(panel, livePanel) {
     if (!panel || !livePanel) return;
+
+    clearInterval(panel._sponsorSideTimer);
+    clearInterval(panel._sponsorLowerTimer);
+
+    panel._sponsorSideTimer = null;
+    panel._sponsorLowerTimer = null;
 
     const assets = (panel._sponsorAssets || []).filter(asset =>
       asset.status === 'approved'
     );
 
+    // Side-panel placements are image/banner cards only.
     const sideAssets = assets.filter(asset =>
+      asset.media_type === 'image' &&
       asset.placements?.includes('side_panel')
     );
 
@@ -5178,42 +5373,129 @@ document.getElementById('btn-submit-arena-evidence')
       asset.placements?.includes('lower_third')
     );
 
-    if (!sideAssets.length && !lowerAssets.length) return;
-
     const stage = livePanel.querySelector('.arena-live-stage');
     if (!stage) return;
 
-    const placementSurface = document.createElement('div');
-    placementSurface.className = 'arena-live-sponsor-placements';
-    placementSurface.style.cssText = `
-      display:grid;
-      grid-template-columns:minmax(0,1fr) minmax(150px,220px);
-      gap:12px;
-      margin-top:12px;
-    `;
+    livePanel.querySelector('.arena-live-sponsor-layout')?.remove();
 
-    placementSurface.innerHTML = `
-      <div class="arena-live-sponsor-lower"
-        style="min-height:42px;"></div>
-      <div class="arena-live-sponsor-side"
-        style="padding:10px;border:1px solid var(--color-border);
-          border-radius:var(--radius-md);">
-        <p style="font-size:10px;color:var(--color-gold);
-          text-transform:uppercase;letter-spacing:.08em;">
+    const layout = document.createElement('div');
+    layout.className = 'arena-live-sponsor-layout';
+
+    layout.innerHTML = `
+      <div class="arena-live-sponsor-stage-column"></div>
+
+      <aside class="arena-live-sponsor-side">
+        <p class="arena-live-sponsor-heading">
           Supporting sponsors
         </p>
-        <div class="arena-live-sponsor-side-content"
-          style="margin-top:8px;"></div>
-      </div>
+
+        <div class="arena-live-sponsor-side-content"></div>
+      </aside>
     `;
 
-    stage.insertAdjacentElement('afterend', placementSurface);
+    const styleId = 'arena-live-sponsor-placement-styles';
+
+    if (!document.getElementById(styleId)) {
+      const style = document.createElement('style');
+      style.id = styleId;
+
+      style.textContent = `
+        .arena-live-sponsor-layout {
+          display:grid;
+          grid-template-columns:minmax(0,1fr) minmax(160px,230px);
+          gap:12px;
+          align-items:start;
+          margin-top:12px;
+        }
+
+        .arena-live-sponsor-stage-column {
+          min-width:0;
+        }
+
+        .arena-live-sponsor-side {
+          min-width:0;
+          padding:12px;
+          border:1px solid var(--color-border);
+          border-radius:var(--radius-md);
+          background:var(--color-surface-2);
+        }
+
+        .arena-live-sponsor-heading {
+          font-size:10px;
+          color:var(--color-gold);
+          text-transform:uppercase;
+          letter-spacing:.08em;
+          margin-bottom:10px;
+        }
+
+        .arena-live-sponsor-side img {
+          display:block;
+          width:100%;
+          max-height:150px;
+          object-fit:contain;
+          border-radius:6px;
+        }
+
+        .arena-live-sponsor-lower {
+          position:absolute;
+          z-index:5;
+          left:12px;
+          right:12px;
+          bottom:12px;
+          padding:10px 12px;
+          border:1px solid var(--color-border-gold);
+          border-radius:8px;
+          background:rgba(8,8,8,.88);
+          color:#fff;
+          pointer-events:none;
+        }
+
+        @media(max-width:680px) {
+          .arena-live-sponsor-layout {
+            grid-template-columns:minmax(0,1fr);
+          }
+
+          .arena-live-sponsor-side {
+            display:grid;
+            grid-template-columns:1fr;
+          }
+
+          .arena-live-sponsor-side img {
+            max-height:120px;
+          }
+        }
+      `;
+
+      document.head.appendChild(style);
+    }
+
+    stage.parentNode.insertBefore(layout, stage);
+    layout.querySelector('.arena-live-sponsor-stage-column')
+      .appendChild(stage);
+
+    const side = layout.querySelector('.arena-live-sponsor-side');
+
+    if (!sideAssets.length) {
+      side.remove();
+      layout.style.gridTemplateColumns = 'minmax(0,1fr)';
+    }
+
+    // The lower-third is positioned over the actual video stage.
+    stage.style.position = 'relative';
+
+    let lowerOverlay = stage.querySelector('.arena-live-sponsor-lower');
+
+    if (!lowerOverlay) {
+      lowerOverlay = document.createElement('div');
+      lowerOverlay.className = 'arena-live-sponsor-lower';
+      stage.appendChild(lowerOverlay);
+    }
 
     let sideIndex = 0;
     let lowerIndex = 0;
 
     const renderSide = () => {
-      const target = placementSurface.querySelector(
+      const target = layout.querySelector(
         '.arena-live-sponsor-side-content'
       );
 
@@ -5222,47 +5504,79 @@ document.getElementById('btn-submit-arena-evidence')
       const asset = sideAssets[sideIndex % sideAssets.length];
       sideIndex++;
 
+      const sponsorship = (panel._sponsorChallenge?.sponsorships || [])
+        .find(item => item.sponsor_user_id === asset.sponsor_user_id);
+
+      const amount = sponsorship
+        ? this.formatChallengeMoney(
+            sponsorship.funded_amount,
+            sponsorship.currency_code ||
+              panel._sponsorChallenge.currency_code
+          )
+        : '';
+
       target.innerHTML = `
-        ${
-          asset.media_type === 'video'
-            ? `<video src="${AURUM.ArenaAPI.getSponsorMediaUrl(asset.id)}"
-                muted autoplay playsinline controls
-                style="width:100%;border-radius:6px;"></video>`
-            : `<img src="${AURUM.ArenaAPI.getSponsorMediaUrl(asset.id)}"
-                alt="Sponsor"
-                style="width:100%;border-radius:6px;">`
-        }
-        <p style="font-size:var(--text-xs);margin-top:6px;">
+        <img
+          src="${AURUM.ArenaAPI.getSponsorMediaUrl(asset.id)}"
+          alt="Sponsor banner">
+
+        <p style="font-size:var(--text-xs);
+          font-weight:600;margin-top:7px;">
           ${this.escapeHTML(asset.sponsor_username || 'AURUM Sponsor')}
         </p>
+
+        ${
+          amount
+            ? `<p style="font-size:var(--text-xs);
+                color:var(--color-gold);margin-top:3px;">
+                ${this.escapeHTML(amount)}
+              </p>`
+            : ''
+        }
       `;
 
       this.trackSponsorView(asset);
     };
 
     const renderLower = () => {
-      const target = placementSurface.querySelector(
-        '.arena-live-sponsor-lower'
-      );
-
-      if (!target || !target.isConnected || !lowerAssets.length) return;
+      if (!lowerOverlay || !lowerAssets.length) {
+        lowerOverlay?.classList.add('is-hidden');
+        return;
+      }
 
       const asset = lowerAssets[lowerIndex % lowerAssets.length];
       lowerIndex++;
 
-      target.innerHTML = `
-        <div style="display:flex;align-items:center;gap:10px;
-          padding:9px 12px;background:var(--color-surface-2);
-          border:1px solid var(--color-border-gold);
-          border-radius:8px;">
-          <span style="font-size:10px;color:var(--color-gold);
-            text-transform:uppercase;letter-spacing:.08em;">
-            Sponsored
-          </span>
-          <strong style="font-size:var(--text-xs);">
-            ${this.escapeHTML(asset.sponsor_username || 'AURUM Sponsor')}
-          </strong>
-        </div>
+      const sponsorship = (panel._sponsorChallenge?.sponsorships || [])
+        .find(item => item.sponsor_user_id === asset.sponsor_user_id);
+
+      const amount = sponsorship
+        ? this.formatChallengeMoney(
+            sponsorship.funded_amount,
+            sponsorship.currency_code ||
+              panel._sponsorChallenge.currency_code
+          )
+        : '';
+
+      lowerOverlay.classList.remove('is-hidden');
+
+      lowerOverlay.innerHTML = `
+        <span style="font-size:10px;color:var(--color-gold);
+          text-transform:uppercase;letter-spacing:.08em;">
+          Sponsored
+        </span>
+
+        <strong style="font-size:var(--text-xs);margin-left:10px;">
+          ${this.escapeHTML(asset.sponsor_username || 'AURUM Sponsor')}
+        </strong>
+
+        ${
+          amount
+            ? `<span style="font-size:var(--text-xs);margin-left:8px;">
+                ${this.escapeHTML(amount)}
+              </span>`
+            : ''
+        }
       `;
 
       this.trackSponsorView(asset);
@@ -5352,6 +5666,14 @@ document.getElementById('btn-submit-arena-evidence')
         `;
 
         this.bindLivePanelButtons(panel);
+		        const sponsorPanel = document.getElementById(
+        'arena-sponsor-media-management'
+      );
+
+      if (sponsorPanel?._sponsorChallenge?.id === contextId) {
+        this.renderSponsorPlacements(sponsorPanel);
+        this.attachSponsorLivePlacements(sponsorPanel, panel);
+	  }
         return;
       }
 
