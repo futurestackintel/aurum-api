@@ -704,6 +704,17 @@ async function serveSponsorAsset(assetId, request, env) {
 }
 
 async function trackSponsorImpression(assetId, request, env) {
+  const impressionKey = request.headers.get('X-Aurum-Impression-ID');
+
+  if (
+    !impressionKey ||
+    !/^[a-f0-9-]{36}$/i.test(impressionKey)
+  ) {
+    return response({
+      error: 'A valid impression ID is required',
+    }, 400);
+  }
+
   const asset = await env.DB.prepare(`
     SELECT id, challenge_id
     FROM challenge_sponsor_assets
@@ -712,10 +723,39 @@ async function trackSponsorImpression(assetId, request, env) {
   `).bind(assetId).first();
 
   if (!asset) {
-    return response({ error: 'Approved sponsor asset not found' }, 404);
+    return response({
+      error: 'Approved sponsor asset not found',
+    }, 404);
   }
 
   const now = new Date().toISOString();
+
+  try {
+    await env.DB.prepare(`
+      INSERT INTO challenge_sponsor_impressions (
+        id,
+        asset_id,
+        challenge_id,
+        impression_key,
+        created_at
+      )
+      VALUES (?, ?, ?, ?, ?)
+    `).bind(
+      crypto.randomUUID(),
+      assetId,
+      asset.challenge_id,
+      impressionKey,
+      now
+    ).run();
+  } catch (error) {
+    if (
+      String(error.message || '').toLowerCase().includes('unique')
+    ) {
+      return response({ tracked: true, duplicate: true });
+    }
+
+    throw error;
+  }
 
   await env.DB.prepare(`
     UPDATE challenge_sponsor_assets
@@ -724,14 +764,6 @@ async function trackSponsorImpression(assetId, request, env) {
     WHERE id = ?
       AND status = 'approved'
   `).bind(now, assetId).run();
-
-  await recordEvent(
-    env.DB,
-    assetId,
-    asset.challenge_id,
-    null,
-    'impression'
-  );
 
   return response({ tracked: true });
 }
