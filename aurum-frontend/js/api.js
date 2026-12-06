@@ -361,6 +361,51 @@ getDuels:    (limit = 20, offset = 0) =>
   report:      (id, reason) =>
     apiRequest('POST', `/api/duels/${id}/report`, { reason }),
 };
+
+
+/* --- AURUM Live Sessions --- */
+const LiveAPI = {
+  getForContext: (contextType, contextId) =>
+    apiRequest(
+      'GET',
+      `/api/arena/live-sessions?context_type=${encodeURIComponent(contextType)}&context_id=${encodeURIComponent(contextId)}`
+    ),
+
+  create: (contextType, contextId) =>
+    apiRequest(
+      'POST',
+      '/api/arena/live-sessions',
+      {
+        context_type: contextType,
+        context_id: contextId,
+      }
+    ),
+
+  get: (sessionId) =>
+    apiRequest(
+      'GET',
+      `/api/arena/live-sessions/${encodeURIComponent(sessionId)}`
+    ),
+
+  start: (sessionId) =>
+    apiRequest(
+      'POST',
+      `/api/arena/live-sessions/${encodeURIComponent(sessionId)}/start`
+    ),
+
+  end: (sessionId) =>
+    apiRequest(
+      'POST',
+      `/api/arena/live-sessions/${encodeURIComponent(sessionId)}/end`
+    ),
+
+  cancel: (sessionId) =>
+    apiRequest(
+      'POST',
+      `/api/arena/live-sessions/${encodeURIComponent(sessionId)}/cancel`
+    ),
+};
+
 /* --- Tips --- */
 const TipsAPI = {
   send: (data) => apiRequest('POST', '/api/tips', data, true, {
@@ -1134,4 +1179,5 @@ window.AURUM = {
   getLeagueBadge,
   timeAgo,
   formatCountdown,
+  LiveAPI,
 };
