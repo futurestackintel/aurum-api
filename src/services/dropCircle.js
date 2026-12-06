@@ -99,7 +99,37 @@ function normalizePrizeDistribution(value) {
   return distribution;
 }
 
+function normalizeChallengeRewards(creatorRewardBps, judgeRewardBps) {
+  const creator = creatorRewardBps ?? 0;
+  const judges = judgeRewardBps ?? 0;
 
+  if (
+    !Number.isInteger(creator) ||
+    creator < 0 ||
+    creator > 9999
+  ) {
+    throw new Error('Creator reward must be between 0% and 99.99%');
+  }
+
+  if (
+    !Number.isInteger(judges) ||
+    judges < 0 ||
+    judges > 9999
+  ) {
+    throw new Error('Judge reward must be between 0% and 99.99%');
+  }
+
+  if (creator + judges > 9999) {
+    throw new Error(
+      'Creator and judge rewards must leave at least 0.01% for participant prizes'
+    );
+  }
+
+  return {
+    creator_reward_bps: creator,
+    judge_reward_bps: judges,
+  };
+}
 // ── STAGE 1: CREATE CHALLENGE (already correct — challenges
 //    table schema matches what's coded here) ──────────────────
 
@@ -121,6 +151,8 @@ export async function createChallenge(clerkId, body, db) {
     prize_target = '0',
     funding_deadline_at,
     prize_distribution = [],
+	creator_reward_bps = 0,
+    judge_reward_bps = 0,
   } = body;
 
 	  let prizeDistribution;
@@ -148,6 +180,17 @@ export async function createChallenge(clerkId, body, db) {
   if (!type) {
     return { error: 'Challenge type is required' };
   }
+
+	let challengeRewards;
+
+try {
+  challengeRewards = normalizeChallengeRewards(
+    creator_reward_bps,
+    judge_reward_bps
+  );
+} catch (error) {
+  return { error: error.message };
+}
 
   const normalizedSkill = typeof primary_skill === 'string'
     ? primary_skill.trim()
@@ -386,6 +429,8 @@ export async function createChallenge(clerkId, body, db) {
       funding_deadline_at,
       funding_status,
       prize_distribution_json,
+	  creator_reward_bps,
+      judge_reward_bps,
       financial_status,
       created_at,
       updated_at
@@ -415,6 +460,8 @@ export async function createChallenge(clerkId, body, db) {
     prizeTargetMinor,
     fundingDeadlineAt,
     JSON.stringify(prizeDistribution),
+	  challengeRewards.creator_reward_bps,
+challengeRewards.judge_reward_bps,
     prizeTargetMinor > 0
       ? 'seeking_sponsorship'
       : 'not_required',
@@ -461,6 +508,8 @@ export async function createChallenge(clerkId, body, db) {
         prizeTargetMinor,
         currency.minor_unit_exponent
       ),
+		creator_reward_bps: challengeRewards.creator_reward_bps,
+judge_reward_bps: challengeRewards.judge_reward_bps,
       funding_deadline_at: fundingDeadlineAt,
       funding_status: prizeTargetMinor > 0
         ? 'seeking_sponsorship'
@@ -619,6 +668,20 @@ if (activeSponsorship) {
   ) {
     return { error: 'Maximum entries must be a positive integer' };
   }
+	let challengeRewards;
+
+try {
+  challengeRewards = normalizeChallengeRewards(
+    body.creator_reward_bps === undefined
+      ? challenge.creator_reward_bps ?? 0
+      : body.creator_reward_bps,
+    body.judge_reward_bps === undefined
+      ? challenge.judge_reward_bps ?? 0
+      : body.judge_reward_bps
+  );
+} catch (error) {
+  return { error: error.message };
+}
 
   const startDate = new Date(startsAt);
   const endDate = new Date(endsAt);
@@ -675,6 +738,8 @@ if (activeSponsorship) {
         ends_at = ?,
         max_participants = ?,
         prize_distribution_json = ?,
+		creator_reward_bps = ?,
+        judge_reward_bps = ?,
         status = 'draft',
         moderation_status = 'pending',
         updated_at = ?
@@ -714,6 +779,8 @@ if (activeSponsorship) {
     endDate.toISOString(),
     maxEntries,
     JSON.stringify(prizeDistribution),
+	challengeRewards.creator_reward_bps,
+challengeRewards.judge_reward_bps,
     nowISO(),
     challengeId,
     userId,
