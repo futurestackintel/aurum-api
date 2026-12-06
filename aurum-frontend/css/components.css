@@ -549,3 +549,222 @@
   font-weight: var(--weight-light);
   margin-bottom: var(--space-6);
 }
+
+
+/* ==========================================================
+   AURUM ARENA — LIVE SESSION
+========================================================== */
+
+.arena-live-panel {
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-gold);
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(
+      ellipse at top right,
+      rgba(212, 175, 55, 0.10),
+      transparent 65%
+    ),
+    var(--color-surface);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.arena-live-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.arena-live-kicker {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--color-gold);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+}
+
+.arena-live-panel h4 {
+  margin: 0 0 5px;
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.arena-live-panel p {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.arena-live-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  border: 1px solid var(--color-border-gold);
+  border-radius: 12px;
+  color: var(--color-gold);
+  font-size: 23px;
+  background: rgba(212, 175, 55, 0.08);
+}
+
+.arena-live-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-text-muted);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.arena-live-status.is-live {
+  border-color: rgba(46, 204, 113, 0.35);
+  color: var(--color-success);
+  background: rgba(46, 204, 113, 0.08);
+}
+
+.arena-live-status.is-live i,
+.arena-live-pulse {
+  width: 7px;
+  height: 7px;
+  display: inline-block;
+  border-radius: 50%;
+  background: var(--color-success);
+  box-shadow: 0 0 0 4px rgba(46, 204, 113, 0.12);
+  animation: arenaLivePulse 1.6s ease infinite;
+}
+
+.arena-live-status.is-ready {
+  color: var(--color-gold);
+  border-color: var(--color-border-gold);
+}
+
+.arena-live-status.is-ended {
+  color: var(--color-text-muted);
+}
+
+.arena-live-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: #08090c;
+}
+
+.arena-live-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #08090c;
+}
+
+.arena-live-video-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  text-align: center;
+  background:
+    radial-gradient(
+      circle at center,
+      rgba(212, 175, 55, 0.10),
+      transparent 65%
+    ),
+    #08090c;
+  pointer-events: none;
+}
+
+.arena-live-video-placeholder > span {
+  color: var(--color-gold);
+  font-size: 32px;
+}
+
+.arena-live-video-placeholder p {
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.arena-live-video-placeholder.is-hidden {
+  display: none;
+}
+
+.arena-live-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.arena-live-actions .btn {
+  flex: 0 0 auto;
+}
+
+.arena-live-muted,
+.arena-live-feedback {
+  display: block;
+  margin-top: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.arena-live-error {
+  padding: var(--space-2);
+}
+
+.arena-live-error strong {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+}
+
+.arena-live-error p {
+  margin-bottom: var(--space-3);
+}
+
+.arena-live-loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+@keyframes arenaLivePulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+@media (max-width: 480px) {
+  .arena-live-panel {
+    padding: var(--space-3);
+  }
+
+  .arena-live-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .arena-live-actions .btn {
+    width: 100%;
+  }
+}
