@@ -45,6 +45,12 @@
                         }
                 ]
         },
+"r2_buckets": [
+  {
+    "binding": "SPONSOR_MEDIA",
+    "bucket_name": "aurum-sponsor-media"
+  }
+],
         "migrations": [
                 {
                         "tag": "v1",
