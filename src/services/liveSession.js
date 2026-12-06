@@ -322,6 +322,7 @@ export async function getLiveSession(sessionId, clerkId, env) {
   return { session: result };
 }
 
+
 export async function startLiveSession(sessionId, clerkId, env) {
   const db = env.DB;
   const userId = await resolveUserId(clerkId, db);
@@ -346,6 +347,19 @@ export async function startLiveSession(sessionId, clerkId, env) {
 
   if (session.status !== 'ready') {
     return { error: 'This Live Session cannot be started' };
+  }
+
+  const context = await getContext(
+    session.context_type,
+    session.challenge_id || session.duel_id,
+    userId,
+    db
+  );
+
+  if (context.error) {
+    return {
+      error: 'The underlying Challenge or Duel is no longer eligible for Live broadcasting',
+    };
   }
 
   const now = nowISO();
