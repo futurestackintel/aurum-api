@@ -199,6 +199,43 @@ export async function createLiveSession(clerkId, body, env) {
   }
 }
 
+
+export async function getLiveSessionForContext(
+  contextType,
+  contextId,
+  clerkId,
+  env
+) {
+  if (!['challenge', 'duel'].includes(contextType)) {
+    return { error: 'Unsupported Live Session context' };
+  }
+
+  if (
+    typeof contextId !== 'string' ||
+    !contextId.trim() ||
+    contextId.length > 100
+  ) {
+    return { error: 'A valid context_id is required' };
+  }
+
+  const column = contextType === 'challenge'
+    ? 'challenge_id'
+    : 'duel_id';
+
+  const session = await env.DB.prepare(`
+    SELECT id
+    FROM arena_live_sessions
+    WHERE ${column} = ?
+      AND status IN ('ready', 'live', 'ended')
+    ORDER BY created_at DESC
+    LIMIT 1
+  `).bind(contextId).first();
+
+  if (!session) return { session: null };
+
+  return getLiveSession(session.id, clerkId, env);
+}
+
 export async function getLiveSession(sessionId, clerkId, env) {
   const db = env.DB;
   const userId = await resolveUserId(clerkId, db);
@@ -213,12 +250,6 @@ export async function getLiveSession(sessionId, clerkId, env) {
 
   if (!session) return { error: 'Live Session not found' };
 
-  const context = await getContext(
-    session.context_type,
-    session.challenge_id || session.duel_id,
-    userId,
-    db
-  );
 
   // Context validation for a viewer is intentionally different
   // from host validation. Public viewing is available to signed-in
