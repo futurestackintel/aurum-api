@@ -266,132 +266,180 @@ export class FinancialService {
 
     let allocations = [];
 
-    if (recipientAllocations !== null) {
-      if (
-        !Array.isArray(recipientAllocations) ||
-        recipientAllocations.length < 1 ||
-        recipientAllocations.length > 3
-      ) {
-        throw new Error('Provide between one and three winner allocations');
-      }
+if (recipientAllocations !== null) {
+  if (
+    !Array.isArray(recipientAllocations) ||
+    recipientAllocations.length < 1 ||
+    recipientAllocations.length > 100
+  ) {
+    throw new Error('Provide between one and 100 recipient allocations');
+  }
 
-      const seenRecipients = new Set();
-      let totalShareBps = 0;
+  const seenRecipients = new Set();
+  const usesFixedAmounts = recipientAllocations.every(
+    item => Number.isSafeInteger(item?.amountMinor)
+  );
+  const usesShares = recipientAllocations.every(
+    item => Number.isInteger(item?.shareBps)
+  );
 
-      allocations = recipientAllocations.map(item => {
-        const type = validateOwnerType(item?.recipientType || 'user');
-        const id = requireText(item?.recipientId, 'Recipient ID');
-        const shareBps = item?.shareBps;
-        const place = item?.place;
+  if (!usesFixedAmounts && !usesShares) {
+    throw new Error(
+      'Allocations must use either fixed amounts or percentage shares, not a mixture'
+    );
+  }
 
-        if (
-          !Number.isInteger(shareBps) ||
-          shareBps < 1 ||
-          shareBps > BASIS_POINTS
-        ) {
-          throw new Error('Winner share must be between 1 and 10000 basis points');
-        }
+  allocations = recipientAllocations.map(item => {
+    const type = validateOwnerType(item?.recipientType || 'user');
+    const id = requireText(item?.recipientId, 'Recipient ID');
+    const recipientKey = `${type}:${id}`;
 
-        if (!Number.isInteger(place) || place < 1 || place > 3) {
-          throw new Error('Winner place must be between 1 and 3');
-        }
-
-        const recipientKey = `${type}:${id}`;
-
-        if (seenRecipients.has(recipientKey)) {
-          throw new Error('A participant cannot receive multiple prize positions');
-        }
-
-        seenRecipients.add(recipientKey);
-        totalShareBps += shareBps;
-
-        return {
-          recipientType: type,
-          recipientId: id,
-          shareBps,
-          place,
-        };
-      });
-
-      if (totalShareBps !== BASIS_POINTS) {
-        throw new Error('Winner allocations must total exactly 10000 basis points');
-      }
-
-      // Largest-remainder allocation ensures every minor unit is
-      // distributed without rounding leakage.
-      const calculated = allocations.map(item => {
-        const numerator =
-          BigInt(recipientAmountMinor) * BigInt(item.shareBps);
-
-        return {
-          ...item,
-          amountMinor: Number(numerator / BigInt(BASIS_POINTS)),
-          remainder: numerator % BigInt(BASIS_POINTS),
-        };
-      });
-
-      let distributed = calculated.reduce(
-        (total, item) => total + item.amountMinor,
-        0
+    if (seenRecipients.has(recipientKey)) {
+      throw new Error(
+        'Each recipient must appear only once in the settlement'
       );
-
-      const remainderOrder = [...calculated].sort((a, b) => {
-        if (a.remainder > b.remainder) return -1;
-        if (a.remainder < b.remainder) return 1;
-        return a.place - b.place;
-      });
-
-      let remaining = recipientAmountMinor - distributed;
-
-      for (const item of remainderOrder) {
-        if (remaining <= 0) break;
-
-        const target = calculated.find(
-          allocation => allocation.place === item.place
-        );
-
-        target.amountMinor += 1;
-        remaining -= 1;
-      }
-
-      if (remaining !== 0) {
-        throw new Error('Winner allocation rounding requires reconciliation');
-      }
-
-      allocations = calculated.map(item => ({
-        recipientType: item.recipientType,
-        recipientId: item.recipientId,
-        shareBps: item.shareBps,
-        place: item.place,
-        amountMinor: item.amountMinor,
-      }));
-
-      if (allocations.some(item => item.amountMinor <= 0)) {
-        throw new Error('The prize pool is too small to fund every configured winner');
-      }
-
-      const verifiedAllocationTotal = allocations.reduce(
-        (total, item) => total + item.amountMinor,
-        0
-      );
-
-      if (verifiedAllocationTotal !== recipientAmountMinor) {
-        throw new Error('Winner allocations do not reconcile with the net prize pool');
-      }
-    } else {
-      recipientType = validateOwnerType(recipientType);
-      recipientId = requireText(recipientId, 'Recipient ID');
-
-      allocations = [{
-        recipientType,
-        recipientId,
-        shareBps: BASIS_POINTS,
-        place: 1,
-        amountMinor: recipientAmountMinor,
-      }];
     }
 
-    const entries = [{
+    seenRecipients.add(recipientKey);
+
+    const place = item.place ?? null;
+
+    if (
+      place !== null &&
+      (!Number.isInteger(place) || place < 1 || place > 3)
+    ) {
+      throw new Error('Invalid prize placement');
+    }
+
+    const roles = Array.isArray(item.roles)
+      ? [...new Set(item.roles.map(role =>
+          requireText(role, 'Allocation role')
+        ))].sort()
+      : [];
+
+    return {
+      recipientType: type,
+      recipientId: id,
+      shareBps: usesShares ? item.shareBps : null,
+      amountMinor: usesFixedAmounts ? item.amountMinor : 0,
+      place,
+      roles,
+    };
+  });
+
+  if (usesFixedAmounts) {
+    for (const item of allocations) {
+      assertSafeMinorUnits(item.amountMinor);
+
+      if (item.amountMinor <= 0) {
+        throw new Error('Every recipient allocation must be positive');
+      }
+    }
+
+    const total = allocations.reduce(
+      (sum, item) => sum + item.amountMinor,
+      0
+    );
+
+    if (total !== recipientAmountMinor) {
+      throw new Error(
+        'Fixed recipient allocations must exactly equal the net settlement amount'
+      );
+    }
+  } else {
+    let totalShareBps = 0;
+
+    for (const item of allocations) {
+      if (
+        !Number.isInteger(item.shareBps) ||
+        item.shareBps < 1 ||
+        item.shareBps > BASIS_POINTS
+      ) {
+        throw new Error('Recipient share must be between 1 and 10000 basis points');
+      }
+
+      totalShareBps += item.shareBps;
+    }
+
+    if (totalShareBps !== BASIS_POINTS) {
+      throw new Error('Recipient shares must total exactly 10000 basis points');
+    }
+
+    const calculated = allocations.map((item, index) => {
+      const numerator =
+        BigInt(recipientAmountMinor) * BigInt(item.shareBps);
+
+      return {
+        ...item,
+        index,
+        amountMinor: Number(numerator / BigInt(BASIS_POINTS)),
+        remainder: numerator % BigInt(BASIS_POINTS),
+      };
+    });
+
+    let distributed = calculated.reduce(
+      (sum, item) => sum + item.amountMinor,
+      0
+    );
+
+    const remainderOrder = [...calculated].sort((a, b) => {
+      if (a.remainder > b.remainder) return -1;
+      if (a.remainder < b.remainder) return 1;
+
+      const aPlace = a.place ?? 999;
+      const bPlace = b.place ?? 999;
+
+      if (aPlace !== bPlace) return aPlace - bPlace;
+
+      return a.recipientId.localeCompare(b.recipientId);
+    });
+
+    let remaining = recipientAmountMinor - distributed;
+
+    for (const item of remainderOrder) {
+      if (remaining <= 0) break;
+      calculated[item.index].amountMinor += 1;
+      remaining -= 1;
+    }
+
+    if (remaining !== 0) {
+      throw new Error('Recipient allocation rounding requires reconciliation');
+    }
+
+    allocations = calculated.map(item => ({
+      ...item,
+      remainder: undefined,
+      index: undefined,
+    }));
+
+    if (allocations.some(item => item.amountMinor <= 0)) {
+      throw new Error('The settlement is too small to fund every configured recipient');
+    }
+  }
+
+  const verifiedTotal = allocations.reduce(
+    (sum, item) => sum + item.amountMinor,
+    0
+  );
+
+  if (verifiedTotal !== recipientAmountMinor) {
+    throw new Error('Recipient allocations do not reconcile with the net settlement');
+  }
+} else {
+  recipientType = validateOwnerType(recipientType);
+  recipientId = requireText(recipientId, 'Recipient ID');
+
+  allocations = [{
+    recipientType,
+    recipientId,
+    shareBps: BASIS_POINTS,
+    place: 1,
+    roles: ['winner'],
+    amountMinor: recipientAmountMinor,
+  }];
+}
+	  
+	  const entries = [{
       accountId: escrow.id,
       currencyCode,
       side: 'debit',
@@ -407,12 +455,16 @@ export class FinancialService {
       });
 
       entries.push({
-        accountId: recipient.id,
-        currencyCode,
-        side: 'credit',
-        amountMinor: allocation.amountMinor,
-        description: `Challenge prize for ${allocation.place}${allocation.place === 1 ? 'st' : allocation.place === 2 ? 'nd' : 'rd'} place`,
-      });
+  accountId: recipient.id,
+  currencyCode,
+  side: 'credit',
+  amountMinor: allocation.amountMinor,
+  description: allocation.roles?.length
+    ? `Challenge settlement: ${allocation.roles.join(', ')}`
+    : allocation.place
+      ? `Challenge prize for ${allocation.place}${allocation.place === 1 ? 'st' : allocation.place === 2 ? 'nd' : 'rd'} place`
+      : 'Challenge settlement',
+});
     }
 
     if (feeMinor > 0) {
