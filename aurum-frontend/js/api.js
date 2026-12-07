@@ -95,6 +95,23 @@ const LeaderboardAPI = {
   getFull:   (type) => apiRequest('GET', `/leaderboard?type=${type}`),
 };
 
+/* --- Hybrid Skill Rankings --- */
+const SkillRankingAPI = {
+  getSkills: () =>
+    apiRequest('GET', '/api/arena/skills', null, false),
+
+  getRankings: (skill, limit = 50, offset = 0) =>
+    apiRequest(
+      'GET',
+      `/api/arena/skills/rankings?skill=${encodeURIComponent(skill)}&limit=${limit}&offset=${offset}`,
+      null,
+      false
+    ),
+
+  submitEvidence: (data) =>
+    apiRequest('POST', '/api/arena/skills/evidence', data),
+};
+
 /* --- Public platform stats --- */
 const StatsAPI = {
   get: () => apiRequest('GET', '/api/stats/public', null, false),
@@ -511,6 +528,22 @@ const TipsAPI = {
 const AdminAPI = {
   checkStatus: () =>
     apiRequest('GET', '/api/admin/check'),
+
+	  getSkillEvidence: (status = 'pending', limit = 50, offset = 0) =>
+    apiRequest(
+      'GET',
+      `/api/admin/skill-evidence?status=${encodeURIComponent(status)}&limit=${limit}&offset=${offset}`
+    ),
+
+  reviewSkillEvidence: (id, decision, reviewNote = '') =>
+    apiRequest(
+      'POST',
+      `/api/admin/skill-evidence/${encodeURIComponent(id)}/review`,
+      {
+        decision,
+        review_note: reviewNote,
+      }
+    ),
 
   /* Disputed posts + appeals */
   getDisputes: () =>
@@ -1247,6 +1280,7 @@ window.AURUM = {
   BackNav,
   AdminAPI,
   LeaderboardAPI,
+  SkillRankingAPI,
   StatsAPI,
   LedgerAPI,
   ArenaAPI,
