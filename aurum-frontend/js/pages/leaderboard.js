@@ -51,12 +51,13 @@ window.LeaderboardPage = {
               </div>
             </div>
             <div style="text-align:right;">
-              <p id="lb-rank-caption"
-  style="font-size:10px;letter-spacing:0.08em;text-transform:uppercase;
-  color:var(--color-text-muted);">Your Rank</p>
-              <p style="font-size:10px;letter-spacing:0.08em;text-transform:uppercase;
-                color:var(--color-text-muted);">Your Rank</p>
-            </div>
+  <p class="mono"
+    style="font-size:var(--text-xl);color:var(--color-gold);"
+    id="lb-your-rank">#—</p>
+  <p id="lb-rank-caption"
+    style="font-size:10px;letter-spacing:0.08em;text-transform:uppercase;
+    color:var(--color-text-muted);">Your Rank</p>
+</div>
           </div>
         </div>
 
