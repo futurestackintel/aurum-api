@@ -807,26 +807,49 @@ export async function getLiveSponsorBreak(
   if (!userId) return { error: 'User not found' };
 
   const session = await db.prepare(`
-    SELECT id, context_type, status
+    SELECT id, context_type, challenge_id, status
     FROM arena_live_sessions
     WHERE id = ?
   `).bind(sessionId).first();
 
-  if (!session) return { error: 'Live Session not found' };
+  if (!session) {
+    return { error: 'Live Session not found' };
+  }
 
   if (session.context_type !== 'challenge') {
-    return { error: 'Sponsor breaks are only available for Challenges' };
+    return {
+      error: 'Sponsor breaks are only available for Challenges'
+    };
+  }
+
+  // Match the public viewing rules enforced by getLiveSession().
+  const challenge = await db.prepare(`
+    SELECT status
+    FROM challenges
+    WHERE id = ?
+      AND deleted_at IS NULL
+  `).bind(session.challenge_id).first();
+
+  const canView = Boolean(
+    challenge &&
+    ['open', 'active'].includes(challenge.status)
+  );
+
+  if (!canView && session.status !== 'ended') {
+    return {
+      error: 'This Live Session is not currently available'
+    };
   }
 
   if (session.status !== 'live') {
     return {
       status: session.status,
-      sponsor_break: null,
+      sponsor_break: null
     };
   }
 
   return {
     status: session.status,
-    sponsor_break: await getActiveSponsorBreak(sessionId, db),
+    sponsor_break: await getActiveSponsorBreak(sessionId, db)
   };
 }
