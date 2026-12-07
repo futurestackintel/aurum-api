@@ -768,6 +768,101 @@ async function trackSponsorImpression(assetId, request, env) {
   return response({ tracked: true });
 }
 
+async function trackSponsorDisplayDuration(
+  assetId,
+  request,
+  env
+) {
+  const displayEventId = request.headers.get(
+    'X-Aurum-Display-ID'
+  );
+
+  if (
+    !displayEventId ||
+    !/^[a-f0-9-]{36}$/i.test(displayEventId)
+  ) {
+    return response({
+      error: 'A valid display event ID is required',
+    }, 400);
+  }
+
+  let body;
+
+  try {
+    body = await request.json();
+  } catch {
+    return response({ error: 'Invalid JSON body' }, 400);
+  }
+
+  const durationMs = Number(body.duration_ms);
+
+  if (
+    !Number.isInteger(durationMs) ||
+    durationMs < 1000 ||
+    durationMs > 10000
+  ) {
+    return response({
+      error: 'Display duration must be between 1000 and 10000 milliseconds',
+    }, 400);
+  }
+
+  const asset = await env.DB.prepare(`
+    SELECT id
+    FROM challenge_sponsor_assets
+    WHERE id = ?
+      AND status = 'approved'
+  `).bind(assetId).first();
+
+  if (!asset) {
+    return response({
+      error: 'Approved sponsor asset not found',
+    }, 404);
+  }
+
+  const now = new Date().toISOString();
+
+  const result = await env.DB.prepare(`
+    INSERT INTO challenge_sponsor_display_events (
+      id,
+      asset_id,
+      display_event_id,
+      duration_ms,
+      created_at
+    )
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(asset_id, display_event_id) DO NOTHING
+  `).bind(
+    crypto.randomUUID(),
+    assetId,
+    displayEventId,
+    durationMs,
+    now
+  ).run();
+
+  const inserted = Number(result.meta?.changes || 0) > 0;
+
+  if (!inserted) {
+    return response({
+      tracked: true,
+      duplicate: true,
+    });
+  }
+
+  await env.DB.prepare(`
+    UPDATE challenge_sponsor_assets
+    SET
+      display_ms = display_ms + ?,
+      updated_at = ?
+    WHERE id = ?
+      AND status = 'approved'
+  `).bind(durationMs, now, assetId).run();
+
+  return response({
+    tracked: true,
+    duration_ms: durationMs,
+  });
+}
+
 export async function handleSponsorMediaRoutes(
   path,
   method,
@@ -797,6 +892,19 @@ export async function handleSponsorMediaRoutes(
       env
     );
   }
+
+	if (
+  (match = path.match(
+    /^\/api\/arena\/sponsor-media\/([^/]+)\/display-duration$/
+  )) &&
+  method === 'POST'
+) {
+  return trackSponsorDisplayDuration(
+    decodeURIComponent(match[1]),
+    request,
+    env
+  );
+}
 
   if (
     (match = path.match(/^\/api\/challenges\/([^/]+)\/sponsor-media$/))
