@@ -5933,9 +5933,10 @@ document.getElementById('btn-submit-arena-evidence')
     }, { once: true });
 
 	  video.addEventListener('playing', () => {
-  this.trackSponsorView({
-    id: sponsorBreak.asset_id,
-  });
+  this.trackSponsorDisplay(
+    { id: sponsorBreak.asset_id },
+    video
+  );
 }, { once: true });
 
     video.addEventListener('ended', () => {
@@ -5975,6 +5976,63 @@ document.getElementById('btn-submit-arena-evidence')
       asset.id,
       impressionId
     ).catch(() => {});
+  },
+
+	    trackSponsorDisplay(asset, element) {
+    if (!asset?.id || !element) return;
+
+    this.trackSponsorView(asset);
+
+    if (element._sponsorDisplayTimer) {
+      clearInterval(element._sponsorDisplayTimer);
+      element._sponsorDisplayTimer = null;
+    }
+
+    const tracker = {
+      accumulated: 0,
+      lastCheck: performance.now(),
+    };
+
+    element._sponsorDisplayTimer = setInterval(() => {
+      if (!element.isConnected) {
+        clearInterval(element._sponsorDisplayTimer);
+        element._sponsorDisplayTimer = null;
+        return;
+      }
+
+      const now = performance.now();
+      const elapsed = Math.min(
+        now - tracker.lastCheck,
+        1500
+      );
+
+      tracker.lastCheck = now;
+
+      const rect = element.getBoundingClientRect();
+
+      const visible =
+        !document.hidden &&
+        rect.width > 0 &&
+        rect.height > 0 &&
+        rect.bottom > 0 &&
+        rect.right > 0 &&
+        rect.top < window.innerHeight &&
+        rect.left < window.innerWidth;
+
+      if (visible) {
+        tracker.accumulated += elapsed;
+      }
+
+      if (tracker.accumulated >= 10000) {
+        tracker.accumulated -= 10000;
+
+        AURUM.ArenaAPI.trackSponsorDisplay(
+          asset.id,
+          crypto.randomUUID(),
+          10000
+        ).catch(() => {});
+      }
+    }, 1000);
   },
 	
   async mountLivePanel(panel, contextType, contextId, canHost) {
