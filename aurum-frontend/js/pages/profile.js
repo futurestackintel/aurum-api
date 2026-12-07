@@ -120,7 +120,21 @@ window.ProfilePage = {
 			  </div>
 			</div>
 
+				
+<!-- Arena Competition History -->
+<div class="card">
+  <p class="profile-section-title">Competition History</p>
+  <p style="font-size:var(--text-sm);color:var(--color-text-muted);margin-bottom:var(--space-4);">
+    Your completed Arena competitions and official results.
+  </p>
+  <div id="arena-history-list">
+    <p style="font-size:var(--text-sm);color:var(--color-text-muted);">
+      Loading competition history...
+    </p>
+  </div>
+</div>
 
+				
                 <!-- Future Ecosystem -->
         <div class="card">
           <p class="profile-section-title">Future Ecosystem</p>
@@ -264,6 +278,13 @@ window.ProfilePage = {
         this.user.arena_recognition =
           this.user.arena_recognition || [];
       }
+		      try {
+        const historyData = await AURUM.ArenaAPI.getMyHistory();
+
+        this.user.arena_history = historyData.history || [];
+      } catch (err) {
+        this.user.arena_history = this.user.arena_history || [];
+      }
       AURUM.ProfileCache.set(this.user);
       this.populateProfile();
       /* Sync wallet balance to stat card */
@@ -355,6 +376,7 @@ window.ProfilePage = {
     /* Badges */
     this.renderBadges(u.badges);
 	this.renderArenaRecognition(u.arena_recognition || []);
+	this.renderArenaHistory(u.arena_history || []);
 
     /* Passport */
     const pAvatar  = document.getElementById('passport-avatar');
@@ -431,8 +453,10 @@ window.ProfilePage = {
       return;
     }
 
-    const icons = {
+        const icons = {
       winner: '🏆',
+      second_place: '🥈',
+      third_place: '🥉',
       participant: '✦',
       organizer: '◆',
       judge: '⚖',
@@ -479,6 +503,99 @@ window.ProfilePage = {
 
       content.append(title, description, date);
       item.append(icon, content);
+      container.appendChild(item);
+    });
+  },
+
+	
+  renderArenaHistory(records) {
+    const container = document.getElementById('arena-history-list');
+
+    if (!container) return;
+
+    if (!Array.isArray(records) || records.length === 0) {
+      container.textContent =
+        'Your completed competitions will appear here.';
+      return;
+    }
+
+    container.replaceChildren();
+
+    records.forEach(record => {
+      const item = document.createElement('div');
+
+      item.style.cssText = [
+        'display:flex',
+        'flex-direction:column',
+        'gap:6px',
+        'padding:14px 0',
+        'border-bottom:1px solid var(--color-border)',
+      ].join(';');
+
+      const heading = document.createElement('strong');
+      heading.textContent = record.challenge_title || 'Arena Challenge';
+
+      const details = document.createElement('span');
+
+      const relationship = {
+        creator: 'Organizer',
+        participant: 'Participant',
+        creator_and_participant: 'Organizer and participant',
+      };
+
+      details.textContent =
+        relationship[record.relationship] || 'Arena member';
+
+      details.style.cssText =
+        'font-size:var(--text-xs);color:var(--color-text-muted);';
+
+      const result = document.createElement('span');
+
+      if (record.best_place === 1) {
+        result.textContent = '🏆 Official 1st Place';
+      } else if (record.best_place === 2) {
+        result.textContent = '🥈 Official 2nd Place';
+      } else if (record.best_place === 3) {
+        result.textContent = '🥉 Official 3rd Place';
+      } else if (record.relationship === 'creator') {
+        result.textContent = 'Challenge Organizer';
+      } else {
+        result.textContent = 'Completed participation';
+      }
+
+      result.style.cssText =
+        'font-size:var(--text-sm);color:var(--color-gold);';
+
+      const skills = document.createElement('span');
+
+      if (record.recorded_skills) {
+        skills.textContent = `Verified competition skills: ${
+          record.recorded_skills
+            .split(',')
+            .map(skill => skill.replace(/_/g, ' '))
+            .join(', ')
+        }`;
+
+        skills.style.cssText =
+          'font-size:var(--text-xs);color:var(--color-text-muted);';
+      }
+
+      const date = document.createElement('span');
+
+      const dateValue = record.ends_at || record.created_at;
+
+      date.textContent = dateValue
+        ? new Date(dateValue).toLocaleDateString()
+        : '';
+
+      date.style.cssText =
+        'font-size:10px;color:var(--color-text-muted);';
+
+      item.append(heading, details, result);
+
+      if (record.recorded_skills) item.appendChild(skills);
+
+      item.appendChild(date);
       container.appendChild(item);
     });
   },
