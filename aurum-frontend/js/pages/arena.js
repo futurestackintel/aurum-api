@@ -5170,42 +5170,43 @@ document.getElementById('btn-submit-arena-evidence')
       ? challenge.sponsorships.filter(item => item.status === 'accepted')
       : [];
 
-    const sponsorLink = item => {
-      const name = item.sponsor_name || 'AURUM Sponsor';
+        const sponsorRows = sponsorships.map(item => {
+      const profileUrl = item.sponsor_username
+        ? `/app.html?profile=${encodeURIComponent(item.sponsor_username)}`
+        : null;
+
+      const sponsorName = this.escapeHTML(
+        item.sponsor_name || 'AURUM Sponsor'
+      );
+
+      const sponsorLabel = profileUrl
+        ? `<a href="${this.escapeHTML(profileUrl)}"
+             style="font-size:var(--text-sm);font-weight:600;">
+             ${sponsorName}
+           </a>`
+        : `<span style="font-size:var(--text-sm);font-weight:600;">
+             ${sponsorName}
+           </span>`;
 
       return `
-        <a href="/app.html?profile=${encodeURIComponent(
-          item.sponsor_name && item.sponsor_username
-            ? item.sponsor_username
-            : item.sponsor_username || ''
-        )}"
-          class="badge badge-gold"
-          style="text-decoration:none;">
-          ${this.escapeHTML(name)}
-        </a>
+        <div style="display:flex;justify-content:space-between;
+          align-items:center;gap:12px;flex-wrap:wrap;
+          padding:9px 0;border-bottom:1px solid var(--color-border);">
+
+          ${sponsorLabel}
+
+          <span style="font-size:var(--text-xs);color:var(--color-gold);">
+            ${this.escapeHTML(
+              this.formatChallengeMoney(
+                item.funded_amount,
+                item.currency_code || challenge.currency_code
+              )
+            )}
+          </span>
+        </div>
       `;
-    };
-
-    const sponsorRows = sponsorships.map(item => `
-      <div style="display:flex;justify-content:space-between;
-        align-items:center;gap:12px;flex-wrap:wrap;
-        padding:9px 0;border-bottom:1px solid var(--color-border);">
-
-        <span style="font-size:var(--text-sm);font-weight:600;">
-          ${this.escapeHTML(item.sponsor_name || 'AURUM Sponsor')}
-        </span>
-
-        <span style="font-size:var(--text-xs);color:var(--color-gold);">
-          ${this.escapeHTML(
-            this.formatChallengeMoney(
-              item.funded_amount,
-              item.currency_code || challenge.currency_code
-            )
-          )}
-        </span>
-      </div>
-    `).join('');
-
+    }).join('');
+	  
     const scoreboardAssets = assets.filter(asset =>
       asset.placements?.includes('scoreboard')
     );
@@ -5303,53 +5304,100 @@ document.getElementById('btn-submit-arena-evidence')
         : '';
     }
 
-    if (openingAssets.length) {
+        if (openingAssets.length) {
       const target = showcase.querySelector('#arena-sponsor-opening');
-      let index = 0;
+
+      const assetSignature = openingAssets
+        .map(asset => asset.id)
+        .join('|');
+
+      if (panel._sponsorOpeningSignature !== assetSignature) {
+        clearInterval(panel._sponsorOpeningTimer);
+        panel._sponsorOpeningTimer = null;
+        panel._sponsorOpeningSignature = assetSignature;
+        panel._sponsorOpeningIndex = 0;
+      }
 
       const showOpening = () => {
         if (!target || !target.isConnected) return;
 
+        const index = panel._sponsorOpeningIndex || 0;
         const asset = openingAssets[index % openingAssets.length];
-        index++;
 
-        target.innerHTML = asset.media_type === 'video'
-          ? `
-            <video
-              src="${AURUM.ArenaAPI.getSponsorMediaUrl(asset.id)}"
-              muted
-              autoplay
-              playsinline
-              controls
-              style="width:100%;max-height:180px;
-                object-fit:contain;border-radius:8px;">
-            </video>
-            <p style="font-size:var(--text-xs);margin-top:6px;">
-              ${this.escapeHTML(asset.sponsor_username || 'AURUM Sponsor')}
-            </p>
-          `
-          : `
-            <img
-              src="${AURUM.ArenaAPI.getSponsorMediaUrl(asset.id)}"
-              alt="Sponsor"
-              style="width:100%;max-height:180px;
-                object-fit:contain;border-radius:8px;">
-            <p style="font-size:var(--text-xs);margin-top:6px;">
-              ${this.escapeHTML(asset.sponsor_username || 'AURUM Sponsor')}
-            </p>
-          `;
+        panel._sponsorOpeningIndex =
+          (index + 1) % openingAssets.length;
+
+        const mediaUrl = AURUM.ArenaAPI.getSponsorMediaUrl(asset.id);
+
+        const sponsorship = sponsorships.find(item =>
+          item.sponsor_user_id === asset.sponsor_user_id
+        );
+
+        const sponsorName = this.escapeHTML(
+          sponsorship?.sponsor_name ||
+          asset.sponsor_username ||
+          'AURUM Sponsor'
+        );
+
+        const profileUrl = sponsorship?.sponsor_username ||
+          asset.sponsor_username;
+
+        const sponsorLabel = profileUrl
+          ? `<a href="/app.html?profile=${encodeURIComponent(profileUrl)}"
+               style="font-size:var(--text-xs);font-weight:600;">
+               ${sponsorName}
+             </a>`
+          : `<span style="font-size:var(--text-xs);font-weight:600;">
+               ${sponsorName}
+             </span>`;
+
+        const amount = sponsorship
+          ? this.formatChallengeMoney(
+              sponsorship.funded_amount,
+              sponsorship.currency_code || challenge.currency_code
+            )
+          : '';
+
+        target.innerHTML = `
+          ${
+            asset.media_type === 'video'
+              ? `<video src="${mediaUrl}"
+                   muted autoplay playsinline
+                   style="width:100%;max-height:180px;
+                     object-fit:contain;border-radius:8px;">
+                 </video>`
+              : `<img src="${mediaUrl}"
+                   alt="Sponsor"
+                   style="width:100%;max-height:180px;
+                     object-fit:contain;border-radius:8px;">`
+          }
+
+          <div style="display:flex;justify-content:space-between;
+            align-items:center;gap:8px;margin-top:7px;flex-wrap:wrap;">
+            ${sponsorLabel}
+            ${
+              amount
+                ? `<span style="font-size:var(--text-xs);
+                    color:var(--color-gold);">${this.escapeHTML(amount)}</span>`
+                : ''
+            }
+          </div>
+        `;
 
         this.trackSponsorView(asset);
       };
 
       showOpening();
 
-      if (openingAssets.length > 1) {
+      if (openingAssets.length > 1 && !panel._sponsorOpeningTimer) {
         panel._sponsorOpeningTimer = setInterval(showOpening, 12000);
       }
+    } else {
+      clearInterval(panel._sponsorOpeningTimer);
+      panel._sponsorOpeningTimer = null;
+      panel._sponsorOpeningSignature = '';
+      panel._sponsorOpeningIndex = 0;
     }
-  },
-
     attachSponsorLivePlacements(panel, livePanel) {
     if (!panel || !livePanel) return;
 
