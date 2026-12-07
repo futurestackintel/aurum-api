@@ -476,6 +476,12 @@ const LiveAPI = {
       `/api/arena/live-sessions/${encodeURIComponent(sessionId)}/sponsor-break/end`
     ),
 
+	  getSponsorBreak: (sessionId) =>
+    apiRequest(
+      'GET',
+      `/api/arena/live-sessions/${encodeURIComponent(sessionId)}/sponsor-break`
+    ),
+
   cancel: (sessionId) =>
     apiRequest(
       'POST',
