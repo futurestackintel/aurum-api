@@ -55,6 +55,7 @@ import {
   submitChallengeJudgingConsensus,
   submitChallengeJudgingCorrection,
   getMyArenaRecognition,
+  getMyArenaHistory,
 } from '../services/dropCircle.js';
 import {
   requireAuth,
@@ -234,6 +235,69 @@ export async function handleChallengeRoutes(path, method, request, env) {
     }
   }
 
+
+  // ── GET /api/arena/history/me ────────────────────────────
+  if (
+    path === '/api/arena/history/me' &&
+    method === 'GET'
+  ) {
+    const user = await requireAuth(request, env);
+
+    if (user.error) {
+      return jsonResponse(
+        { error: user.error },
+        user.status || 401
+      );
+    }
+
+    const url = new URL(request.url);
+    const limit = Number(url.searchParams.get('limit') || 50);
+    const offset = Number(url.searchParams.get('offset') || 0);
+
+    if (
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 100 ||
+      !Number.isInteger(offset) ||
+      offset < 0
+    ) {
+      return jsonResponse(
+        { error: 'Invalid pagination parameters' },
+        400
+      );
+    }
+
+    try {
+      const member = await db.prepare(`
+        SELECT id
+        FROM users
+        WHERE clerk_id = ?
+          AND account_deleted = 0
+          AND deleted_at IS NULL
+          AND is_suspended = 0
+      `).bind(user.id).first();
+
+      if (!member) {
+        return jsonResponse({ error: 'User not found' }, 404);
+      }
+
+      const result = await getMyArenaHistory(
+        member.id,
+        db,
+        limit,
+        offset
+      );
+
+      return jsonResponse(result);
+    } catch (error) {
+      console.error('Arena history retrieval error:', error);
+
+      return jsonResponse(
+        { error: 'Unable to retrieve Arena history.' },
+        500
+      );
+    }
+  }
 
   
   // ── GET /api/challenges ─────────────────────────────────
