@@ -70,6 +70,11 @@ import {
   extendChallengeFundingDeadline,
   openChallengeForParticipation,
 } from '../services/challengeSponsorships.js';
+import {
+  submitSkillEvidence,
+  getSkillCategories,
+  getSkillRankings,
+} from '../services/skillRankings.js';
 
 async function getJudgeCredential(request, env) {
   const user = await optionalAuth(request, env);
@@ -94,7 +99,107 @@ async function getJudgeCredential(request, env) {
 
 export async function handleChallengeRoutes(path, method, request, env) {
   const db = env.DB;
+  // ── Stage 5.6 Task 2: Hybrid skill rankings ──────────────
 
+  if (path === '/api/arena/skills' && method === 'GET') {
+    try {
+      const result = await getSkillCategories(db);
+      return jsonResponse(result);
+    } catch (error) {
+      console.error('Skill category retrieval error:', error);
+      return jsonResponse(
+        { error: 'Unable to retrieve skill categories' },
+        500
+      );
+    }
+  }
+
+  if (
+    path === '/api/arena/skills/rankings' &&
+    method === 'GET'
+  ) {
+    const url = new URL(request.url);
+    const skill = url.searchParams.get('skill');
+
+    const limit = Number(url.searchParams.get('limit') || 50);
+    const offset = Number(url.searchParams.get('offset') || 0);
+
+    if (
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 100 ||
+      !Number.isInteger(offset) ||
+      offset < 0
+    ) {
+      return jsonResponse(
+        { error: 'Invalid pagination parameters' },
+        400
+      );
+    }
+
+    try {
+      const result = await getSkillRankings(
+        skill,
+        db,
+        limit,
+        offset
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error },
+          result.status || 400
+        );
+      }
+
+      return jsonResponse(result);
+    } catch (error) {
+      console.error('Skill ranking retrieval error:', error);
+      return jsonResponse(
+        { error: 'Unable to retrieve skill rankings' },
+        500
+      );
+    }
+  }
+
+  if (
+    path === '/api/arena/skills/evidence' &&
+    method === 'POST'
+  ) {
+    const user = await requireAuth(request, env);
+
+    if (user.error) {
+      return jsonResponse(
+        { error: user.error },
+        user.status || 401
+      );
+    }
+
+    try {
+      const body = await request.json();
+
+      const result = await submitSkillEvidence(
+        user.id,
+        body,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error },
+          result.status || 400
+        );
+      }
+
+      return jsonResponse(result, 201);
+    } catch (error) {
+      console.error('Skill evidence submission error:', error);
+      return jsonResponse(
+        { error: 'Unable to submit skill evidence' },
+        500
+      );
+    }
+  }
 	
   // ── GET /api/arena/recognition/me ────────────────────────
   if (
