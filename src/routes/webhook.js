@@ -664,12 +664,398 @@ async function processFlutterwaveTransferWebhook({
   }
 }
 
+function constantTimeStringEqual(left, right) {
+  if (
+    typeof left !== 'string' ||
+    typeof right !== 'string'
+  ) {
+    return false;
+  }
+
+  const encoder = new TextEncoder();
+  const a = encoder.encode(left);
+  const b = encoder.encode(right);
+
+  let difference = a.length ^ b.length;
+  const length = Math.max(a.length, b.length);
+
+  for (let i = 0; i < length; i++) {
+    difference |= (a[i] || 0) ^ (b[i] || 0);
+  }
+
+  return difference === 0;
+}
+
+async function processCloudflareLiveWebhook(request, env) {
+  const secret = env.CLOUDFLARE_LIVE_WEBHOOK_SECRET;
+  const suppliedSecret = request.headers.get('cf-webhook-auth');
+
+  if (
+    typeof secret !== 'string' ||
+    !secret ||
+    !constantTimeStringEqual(suppliedSecret, secret)
+  ) {
+    return new Response(
+      JSON.stringify({ error: 'Invalid webhook authentication' }),
+      {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+  }
+
+  const contentLength = Number(
+    request.headers.get('content-length') || 0
+  );
+
+  if (contentLength > 16384) {
+    return new Response(
+      JSON.stringify({ error: 'Webhook payload too large' }),
+      {
+        status: 413,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+  }
+
+  const rawBody = await request.text();
+
+  if (new TextEncoder().encode(rawBody).length > 16384) {
+    return new Response(
+      JSON.stringify({ error: 'Webhook payload too large' }),
+      {
+        status: 413,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+  }
+
+  let payload;
+
+  try {
+    payload = JSON.parse(rawBody);
+  } catch {
+    return new Response(
+      JSON.stringify({ error: 'Invalid JSON' }),
+      {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+  }
+
+  const data = payload?.data || {};
+  const eventType = data.event_type;
+  const inputId = data.input_id;
+
+  const allowedEvents = [
+    'live_input.connected',
+    'live_input.disconnected',
+    'live_input.errored',
+  ];
+
+  // Cloudflare's Save and Test notification can use a generic
+  // test payload rather than a Stream Live event.
+  if (
+    typeof eventType !== 'string' ||
+    !allowedEvents.includes(eventType)
+  ) {
+    return new Response(
+      JSON.stringify({ received: true, ignored: true }),
+      {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+  }
+
+  if (
+    typeof inputId !== 'string' ||
+    !inputId.trim() ||
+    inputId.length > 150
+  ) {
+    return new Response(
+      JSON.stringify({ error: 'Invalid Live Input ID' }),
+      {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+  }
+
+  const suppliedEventAt = data.updated_at;
+  const timestamp = Number(payload.ts);
+
+  let eventAt = null;
+
+  if (
+    typeof suppliedEventAt === 'string' &&
+    Number.isFinite(Date.parse(suppliedEventAt))
+  ) {
+    // Preserve Cloudflare's original timestamp precision.
+    eventAt = suppliedEventAt;
+  } else if (
+    Number.isFinite(timestamp) &&
+    timestamp > 0
+  ) {
+    eventAt = new Date(timestamp * 1000).toISOString();
+  }
+
+  if (!eventAt) {
+    return new Response(
+      JSON.stringify({ error: 'Invalid webhook event timestamp' }),
+      {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+  }
+
+  const session = await env.DB
+    .prepare(`
+      SELECT id
+      FROM arena_live_sessions
+      WHERE provider = 'cloudflare_stream'
+        AND provider_input_uid = ?
+      LIMIT 1
+    `)
+    .bind(inputId)
+    .first();
+
+  // Cloudflare may notify about other account inputs too.
+  if (!session) {
+    return new Response(
+      JSON.stringify({ received: true, ignored: true }),
+      {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+  }
+
+  const eventIdentity = [
+    inputId,
+    eventType,
+    eventAt,
+  ].join('|');
+
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(eventIdentity)
+  );
+
+  const eventKey = Array.from(new Uint8Array(digest))
+    .map(byte => byte.toString(16).padStart(2, '0'))
+    .join('');
+
+  const now = new Date().toISOString();
+  const eventId = crypto.randomUUID();
+
+  await env.DB
+    .prepare(`
+      INSERT INTO arena_live_provider_events (
+        id,
+        provider_event_key,
+        live_session_id,
+        provider_input_uid,
+        event_type,
+        event_at,
+        processing_status,
+        created_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, 'received', ?)
+      ON CONFLICT(provider_event_key) DO NOTHING
+    `)
+    .bind(
+      eventId,
+      eventKey,
+      session.id,
+      inputId,
+      eventType,
+      eventAt,
+      now
+    )
+    .run();
+
+  const storedEvent = await env.DB
+    .prepare(`
+      SELECT
+        id,
+        processing_status,
+        processing_started_at
+      FROM arena_live_provider_events
+      WHERE provider_event_key = ?
+      LIMIT 1
+    `)
+    .bind(eventKey)
+    .first();
+
+  if (!storedEvent) {
+    throw new Error('Unable to persist Cloudflare Live event');
+  }
+
+  if (storedEvent.processing_status === 'processed') {
+    return new Response(
+      JSON.stringify({ received: true, duplicate: true }),
+      {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+  }
+
+  const staleClaimBefore = new Date(
+    Date.now() - 5 * 60 * 1000
+  ).toISOString();
+
+  const claim = await env.DB
+    .prepare(`
+      UPDATE arena_live_provider_events
+      SET
+        processing_status = 'processing',
+        processing_started_at = ?,
+        attempt_count = attempt_count + 1,
+        last_error = NULL
+      WHERE id = ?
+        AND (
+          processing_status IN ('received', 'failed')
+          OR (
+            processing_status = 'processing'
+            AND processing_started_at < ?
+          )
+        )
+    `)
+    .bind(now, storedEvent.id, staleClaimBefore)
+    .run();
+
+  if (claim.meta?.changes !== 1) {
+    return new Response(
+      JSON.stringify({
+        received: true,
+        duplicate: true,
+        status: storedEvent.processing_status,
+      }),
+      {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+  }
+
+  const connectionStatus = {
+    'live_input.connected': 'connected',
+    'live_input.disconnected': 'disconnected',
+    'live_input.errored': 'errored',
+  }[eventType];
+
+  const errorCode =
+    eventType === 'live_input.errored'
+      ? (
+          payload.live_input_errored?.code ||
+          data.live_input_errored?.code ||
+          null
+        )
+      : null;
+
+  try {
+    // Older notifications must never overwrite newer connection state.
+    // Provider connection state is separate from AURUM's session lifecycle.
+    await env.DB
+      .prepare(`
+        UPDATE arena_live_sessions
+        SET
+          provider_connection_status = ?,
+          provider_last_event_at = ?,
+          provider_last_event_type = ?,
+          provider_error_code = ?,
+          updated_at = ?
+        WHERE id = ?
+          AND status IN ('ready', 'live')
+          AND (
+            provider_last_event_at IS NULL
+            OR provider_last_event_at < ?
+          )
+      `)
+      .bind(
+        connectionStatus,
+        eventAt,
+        eventType,
+        errorCode,
+        now,
+        session.id,
+        eventAt
+      )
+      .run();
+
+    await env.DB
+      .prepare(`
+        UPDATE arena_live_provider_events
+        SET
+          processing_status = 'processed',
+          processed_at = ?,
+          last_error = NULL
+        WHERE id = ?
+          AND processing_status = 'processing'
+      `)
+      .bind(now, storedEvent.id)
+      .run();
+
+    return new Response(
+      JSON.stringify({
+        received: true,
+        processed: true,
+        event_type: eventType,
+      }),
+      {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+  } catch (error) {
+    await env.DB
+      .prepare(`
+        UPDATE arena_live_provider_events
+        SET
+          processing_status = 'failed',
+          last_error = ?
+        WHERE id = ?
+          AND processing_status = 'processing'
+      `)
+      .bind(
+        String(error.message || 'Cloudflare Live webhook failed')
+          .slice(0, 500),
+        storedEvent.id
+      )
+      .run();
+
+    console.error(
+      '[AURUM Live] Cloudflare webhook processing failed',
+      error.message
+    );
+
+    return new Response(
+      JSON.stringify({ error: 'Live webhook processing failed' }),
+      {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+  }
+}
+
 export async function handleWebhookRoutes(
   pathname,
   request,
   env,
   { DepositServiceClass = DepositService } = {}
 ) {
+	  if (
+    pathname === '/webhook/cloudflare/live' &&
+    request.method === 'POST'
+  ) {
+    return processCloudflareLiveWebhook(request, env);
+  }
+	
 	if (pathname === '/webhook/flutterwave' && request.method === 'POST') {
   const signature = request.headers.get('verif-hash');
   const secretHash = env.FLUTTERWAVE_SECRET_HASH;
