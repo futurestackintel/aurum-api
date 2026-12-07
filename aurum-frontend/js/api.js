@@ -383,6 +383,17 @@ openChallengeForParticipation: (id, data) =>
       }
     ),
 
+	  trackSponsorDisplay: (assetId, displayEventId, durationMs) =>
+    apiRequest(
+      'POST',
+      `/api/arena/sponsor-media/${encodeURIComponent(assetId)}/display-duration`,
+      { duration_ms: durationMs },
+      'optional',
+      {
+        'X-Aurum-Display-ID': displayEventId,
+      }
+    ),
+
   getSponsorMediaUrl: (assetId) =>
     `${API_BASE}/api/arena/sponsor-media/${encodeURIComponent(assetId)}`,
 };
