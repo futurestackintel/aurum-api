@@ -498,7 +498,12 @@ export async function endLiveSession(sessionId, clerkId, env) {
         status: 'ended',
       };
     }
-		  await db.prepare(`
+
+    return {
+      error: 'Live Session state changed. Refresh and check its current status.',
+    };
+  }
+  await db.prepare(`
     UPDATE arena_live_sponsor_breaks
     SET status = 'ended',
         ended_at = ?,
@@ -506,18 +511,13 @@ export async function endLiveSession(sessionId, clerkId, env) {
     WHERE live_session_id = ?
       AND status = 'playing'
   `).bind(now, now, sessionId).run();
-
-    return {
-      error: 'Live Session state changed. Refresh and check its current status.',
-    };
-  }
-
   return {
     ended: true,
     status: 'ended',
     ended_at: now,
   };
 }
+
 
 export async function cancelLiveSession(sessionId, clerkId, env) {
   const db = env.DB;
@@ -793,5 +793,40 @@ export async function endLiveSponsorBreak(
     ended: true,
     already_ended: !update.meta?.changes,
     sponsor_break: null,
+  };
+}
+
+export async function getLiveSponsorBreak(
+  sessionId,
+  clerkId,
+  env
+) {
+  const db = env.DB;
+  const userId = await resolveUserId(clerkId, db);
+
+  if (!userId) return { error: 'User not found' };
+
+  const session = await db.prepare(`
+    SELECT id, context_type, status
+    FROM arena_live_sessions
+    WHERE id = ?
+  `).bind(sessionId).first();
+
+  if (!session) return { error: 'Live Session not found' };
+
+  if (session.context_type !== 'challenge') {
+    return { error: 'Sponsor breaks are only available for Challenges' };
+  }
+
+  if (session.status !== 'live') {
+    return {
+      status: session.status,
+      sponsor_break: null,
+    };
+  }
+
+  return {
+    status: session.status,
+    sponsor_break: await getActiveSponsorBreak(sessionId, db),
   };
 }
