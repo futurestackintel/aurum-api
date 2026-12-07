@@ -9,13 +9,10 @@ async function resolveUserId(clerkId, db) {
     SELECT id
     FROM users
     WHERE clerk_id = ?
+      AND COALESCE(is_suspended, 0) = 0
   `).bind(clerkId).first();
 
   return user?.id ?? null;
-}
-
-function getProvider(env) {
-  return new CloudflareStreamProvider(env);
 }
 
 async function getContext(contextType, contextId, userId, db) {
@@ -337,7 +334,9 @@ export async function getLiveSession(sessionId, clerkId, env) {
     context_id: session.challenge_id || session.duel_id,
     status: session.status,
     recording_status: session.recording_status,
-    playback_url: session.playback_url,
+    playback_url: session.status === 'live'
+  ? session.playback_url
+  : null,
     started_at: session.started_at,
     ended_at: session.ended_at,
     is_host: session.creator_id === userId,
@@ -518,6 +517,94 @@ export async function endLiveSession(sessionId, clerkId, env) {
   };
 }
 
+export async function forceEndLiveSession(sessionId, env) {
+  const db = env.DB;
+
+  const session = await db.prepare(`
+    SELECT id, provider_input_uid, status
+    FROM arena_live_sessions
+    WHERE id = ?
+  `).bind(sessionId).first();
+
+  if (!session) {
+    return { error: 'Live Session not found' };
+  }
+
+  if (['ended', 'cancelled'].includes(session.status)) {
+    return {
+      ended: true,
+      already_ended: true,
+      status: session.status,
+    };
+  }
+
+  if (!['ready', 'live'].includes(session.status)) {
+    return {
+      error: 'This Live Session cannot be ended',
+    };
+  }
+
+  const now = nowISO();
+
+  const update = await db.prepare(`
+    UPDATE arena_live_sessions
+    SET status = 'ended',
+        ended_at = ?,
+        updated_at = ?
+    WHERE id = ?
+      AND status IN ('ready', 'live')
+  `).bind(now, now, sessionId).run();
+
+  if (!update.meta?.changes) {
+    const latest = await db.prepare(`
+      SELECT status
+      FROM arena_live_sessions
+      WHERE id = ?
+    `).bind(sessionId).first();
+
+    if (['ended', 'cancelled'].includes(latest?.status)) {
+      return {
+        ended: true,
+        already_ended: true,
+        status: latest.status,
+      };
+    }
+
+    return {
+      error: 'Live Session state changed. Refresh and try again.',
+    };
+  }
+
+  await db.prepare(`
+    UPDATE arena_live_sponsor_breaks
+    SET status = 'ended',
+        ended_at = ?,
+        updated_at = ?
+    WHERE live_session_id = ?
+      AND status = 'playing'
+  `).bind(now, now, sessionId).run();
+
+  let providerStopRequested = true;
+
+  try {
+    const provider = getProvider(env);
+    await provider.stopSession(session.provider_input_uid);
+  } catch (error) {
+    providerStopRequested = false;
+
+    console.error(
+      '[AURUM Live] Admin intervention provider stop failed',
+      error.message
+    );
+  }
+
+  return {
+    ended: true,
+    status: 'ended',
+    ended_at: now,
+    provider_stop_requested: providerStopRequested,
+  };
+}
 
 export async function cancelLiveSession(sessionId, clerkId, env) {
   const db = env.DB;
