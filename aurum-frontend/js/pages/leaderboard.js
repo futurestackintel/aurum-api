@@ -1298,6 +1298,7 @@ window.LeaderboardPage = {
         .skill-ranking-row {
           padding: 11px 8px;
         }
+	   }
     `;
     document.head.appendChild(style);
   },
