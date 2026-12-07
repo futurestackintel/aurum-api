@@ -160,6 +160,12 @@ const ArenaAPI = {
 
   getMyRecognition: () =>
     apiRequest('GET', '/api/arena/recognition/me'),
+	
+	getMyHistory: (limit = 50, offset = 0) =>
+  apiRequest(
+    'GET',
+    `/api/arena/history/me?limit=${limit}&offset=${offset}`
+  ),
 
   createChallenge: (data) =>
     apiRequest('POST', '/api/challenges', data),
