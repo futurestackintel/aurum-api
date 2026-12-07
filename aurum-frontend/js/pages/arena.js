@@ -5148,7 +5148,7 @@ document.getElementById('btn-submit-arena-evidence')
             </p>
           `;
 
-        this.trackSponsorView(asset);
+        this.trackSponsorDisplay(asset, target);
       };
   renderSponsorPlacements(panel) {
     if (!panel) return;
@@ -5442,8 +5442,7 @@ document.getElementById('btn-submit-arena-evidence')
           </div>
         `;
 
-        this.trackSponsorView(asset);
-      };
+        this.trackSponsorDisplay(asset, target);
 
       showOpening();
 
@@ -5651,8 +5650,7 @@ document.getElementById('btn-submit-arena-evidence')
         }
       `;
 
-      this.trackSponsorView(asset);
-    };
+      this.trackSponsorDisplay(asset, target);
 
     const renderLower = () => {
       if (!lowerOverlay || !lowerAssets.length) {
@@ -5695,7 +5693,7 @@ document.getElementById('btn-submit-arena-evidence')
         }
       `;
 
-      this.trackSponsorView(asset);
+      this.trackSponsorDisplay(asset, lowerOverlay);
     };
 
     renderSide();
