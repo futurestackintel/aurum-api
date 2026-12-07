@@ -951,12 +951,10 @@ async function processCloudflareLiveWebhook(request, env) {
   const errorCode =
     eventType === 'live_input.errored'
       ? (
-          payload.live_input_errored?.code ||
-          data.live_input_errored?.code ||
+          data.live_input_errored?.error?.code ||
           null
         )
       : null;
-
   try {
     // Older notifications must never overwrite newer connection state.
     // Provider connection state is separate from AURUM's session lifecycle.
