@@ -1001,6 +1001,8 @@ const format =
       clearInterval(previousSponsorPanel._sponsorOpeningTimer);
       clearInterval(previousSponsorPanel._sponsorSideTimer);
       clearInterval(previousSponsorPanel._sponsorLowerTimer);
+	  clearInterval(previousSponsorPanel._sponsorBreakPollTimer);
+      previousSponsorPanel._sponsorBreakPollTimer = null;
 	}
     modal.style.display = 'flex';
 
@@ -5282,7 +5284,11 @@ document.getElementById('btn-submit-arena-evidence')
       asset.placements?.includes('intermission')
     );
 
-    if (intermission) {
+        if (intermission) {
+      const hostCanControl =
+        liveSession?.is_host &&
+        liveSession?.status === 'live';
+
       intermission.innerHTML = intermissionVideos.length
         ? `
           <div style="padding:12px;
@@ -5290,19 +5296,71 @@ document.getElementById('btn-submit-arena-evidence')
             border-radius:var(--radius-md);">
 
             <p style="font-size:var(--text-xs);font-weight:600;">
-              Intermission sponsor media approved
+              Sponsor intermission
             </p>
 
             <p style="font-size:var(--text-xs);
               color:var(--color-text-muted);margin-top:6px;">
-              These videos are approved for intermission placement.
-              Synchronized playback for all Live viewers will be
-              connected through the Live event controls.
+              Approved sponsor videos can be played for all connected
+              Live viewers. Starting or ending playback is controlled
+              by the Live host.
             </p>
+
+            ${
+              hostCanControl
+                ? `
+                  <div style="display:grid;gap:9px;margin-top:12px;">
+
+                    <label for="arena-sponsor-break-asset"
+                      style="font-size:var(--text-xs);font-weight:600;">
+                      Choose approved intermission video
+                    </label>
+
+                    <select id="arena-sponsor-break-asset" class="input">
+                      <option value="">Select a sponsor video</option>
+
+                      ${intermissionVideos.map(asset => `
+                        <option value="${this.escapeHTML(asset.id)}">
+                          ${this.escapeHTML(
+                            asset.original_name || 'Sponsor video'
+                          )}
+                        </option>
+                      `).join('')}
+                    </select>
+
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                      <button type="button"
+                        class="btn btn-primary btn-sm"
+                        id="btn-start-sponsor-break">
+                        Start sponsor break
+                      </button>
+
+                      <button type="button"
+                        class="btn btn-outline btn-sm"
+                        id="btn-end-sponsor-break">
+                        End sponsor break
+                      </button>
+                    </div>
+
+                    <p id="arena-sponsor-break-feedback"
+                      aria-live="polite"
+                      style="font-size:var(--text-xs);
+                        color:var(--color-text-muted);">
+                    </p>
+                  </div>
+                `
+                : ''
+            }
           </div>
         `
         : '';
     }
+
+    this.bindSponsorBreakControls(
+      panel,
+      panel._sponsorLivePanel,
+      intermissionVideos
+    );
 
         if (openingAssets.length) {
       const target = showcase.querySelector('#arena-sponsor-opening');
@@ -5652,6 +5710,248 @@ document.getElementById('btn-submit-arena-evidence')
     }
   },
 
+	    startSponsorBreakPolling(sponsorPanel, livePanel) {
+    const sessionId = livePanel?._liveSession?.id;
+
+    if (!sessionId) return;
+
+    if (
+      sponsorPanel._sponsorBreakPollSessionId === sessionId &&
+      sponsorPanel._sponsorBreakPollTimer
+    ) {
+      return;
+    }
+
+    clearInterval(sponsorPanel._sponsorBreakPollTimer);
+
+    sponsorPanel._sponsorBreakPollSessionId = sessionId;
+
+    this.pollSponsorBreak(sponsorPanel, livePanel);
+
+    sponsorPanel._sponsorBreakPollTimer = setInterval(() => {
+      this.pollSponsorBreak(sponsorPanel, livePanel);
+    }, 2500);
+  },
+
+  stopSponsorBreakPolling(sponsorPanel, livePanel = null) {
+    if (sponsorPanel) {
+      clearInterval(sponsorPanel._sponsorBreakPollTimer);
+      sponsorPanel._sponsorBreakPollTimer = null;
+      sponsorPanel._sponsorBreakPollSessionId = null;
+    }
+
+    const stage = livePanel?.querySelector('.arena-live-stage');
+
+    stage?.querySelector(
+      '.arena-live-sponsor-break-overlay'
+    )?.remove();
+  },
+
+  async pollSponsorBreak(sponsorPanel, livePanel) {
+    if (
+      !sponsorPanel?.isConnected ||
+      !livePanel?.isConnected
+    ) {
+      this.stopSponsorBreakPolling(sponsorPanel, livePanel);
+      return;
+    }
+
+    const session = livePanel._liveSession;
+
+    if (!session?.id) return;
+
+    try {
+      const state = await AURUM.LiveAPI.getSponsorBreak(session.id);
+
+      if (state.status !== 'live') {
+        livePanel._liveSession.sponsor_break = null;
+        this.stopSponsorBreakPolling(sponsorPanel, livePanel);
+        return;
+      }
+
+      const sponsorBreak = state.sponsor_break || null;
+
+      livePanel._liveSession.sponsor_break = sponsorBreak;
+
+      const startedAt = sponsorBreak
+        ? Date.parse(sponsorBreak.started_at)
+        : 0;
+
+      const joinedAt = livePanel._liveJoinedAt || Date.now();
+
+      // Do not interrupt a viewer who opened the Live panel
+      // after this sponsor break had already started.
+      if (!sponsorBreak || !startedAt || startedAt <= joinedAt) {
+        this.removeSponsorBreakOverlay(livePanel);
+      } else {
+        this.renderSponsorBreakOverlay(livePanel, sponsorBreak);
+      }
+
+      const endButton = sponsorPanel.querySelector(
+        '#btn-end-sponsor-break'
+      );
+
+      const startButton = sponsorPanel.querySelector(
+        '#btn-start-sponsor-break'
+      );
+
+      if (endButton) endButton.disabled = !sponsorBreak;
+      if (startButton) startButton.disabled = Boolean(sponsorBreak);
+    } catch (error) {
+      // A temporary polling failure must not tear down the main broadcast.
+      console.warn(
+        '[AURUM Live] Sponsor break refresh failed',
+        error.message
+      );
+    }
+  },
+
+  removeSponsorBreakOverlay(livePanel) {
+    livePanel?.querySelector(
+      '.arena-live-sponsor-break-overlay'
+    )?.remove();
+  },
+
+  renderSponsorBreakOverlay(livePanel, sponsorBreak) {
+    const stage = livePanel.querySelector('.arena-live-stage');
+
+    if (!stage || !sponsorBreak?.media_url) return;
+
+    const elapsed = Math.max(
+      0,
+      (Date.now() - Date.parse(sponsorBreak.started_at)) / 1000
+    );
+
+    if (
+      !Number.isFinite(elapsed) ||
+      elapsed >= Number(sponsorBreak.duration_seconds)
+    ) {
+      this.removeSponsorBreakOverlay(livePanel);
+      return;
+    }
+
+    let overlay = stage.querySelector(
+      '.arena-live-sponsor-break-overlay'
+    );
+
+    if (
+      overlay &&
+      overlay.dataset.breakId === sponsorBreak.id
+    ) {
+      return;
+    }
+
+    overlay?.remove();
+
+    overlay = document.createElement('div');
+    overlay.className = 'arena-live-sponsor-break-overlay';
+    overlay.dataset.breakId = sponsorBreak.id;
+
+    overlay.style.cssText = `
+      position:absolute;
+      z-index:20;
+      inset:0;
+      display:flex;
+      flex-direction:column;
+      justify-content:center;
+      align-items:center;
+      padding:12px;
+      background:rgba(0,0,0,.96);
+      color:#fff;
+    `;
+
+    const sponsorName = this.escapeHTML(
+      sponsorBreak.sponsor_username || 'AURUM Sponsor'
+    );
+
+    overlay.innerHTML = `
+      <div style="width:100%;display:flex;
+        justify-content:space-between;align-items:center;
+        gap:8px;margin-bottom:8px;">
+
+        <span style="font-size:10px;color:#d9b45b;
+          text-transform:uppercase;letter-spacing:.1em;">
+          Sponsor intermission
+        </span>
+
+        <strong style="font-size:12px;">
+          ${sponsorName}
+        </strong>
+      </div>
+
+      <video
+        class="arena-live-sponsor-break-video"
+        playsinline
+        autoplay
+        muted
+        controls
+        preload="auto"
+        style="width:100%;height:100%;min-height:0;
+          object-fit:contain;background:#000;">
+      </video>
+
+      <button type="button"
+        class="btn btn-outline btn-sm"
+        data-sponsor-break-sound
+        style="margin-top:8px;">
+        Enable sound
+      </button>
+    `;
+
+    stage.appendChild(overlay);
+
+    const video = overlay.querySelector(
+      '.arena-live-sponsor-break-video'
+    );
+
+    const soundButton = overlay.querySelector(
+      '[data-sponsor-break-sound]'
+    );
+
+    video.addEventListener('loadedmetadata', () => {
+      if (!overlay.isConnected) return;
+
+      const currentElapsed = Math.max(
+        0,
+        (Date.now() - Date.parse(sponsorBreak.started_at)) / 1000
+      );
+
+      if (currentElapsed >= video.duration) {
+        overlay.remove();
+        return;
+      }
+
+      try {
+        video.currentTime = currentElapsed;
+      } catch (error) {
+        console.warn('[AURUM Live] Sponsor video seek failed', error);
+      }
+
+      video.play().catch(() => {
+        soundButton.textContent = 'Tap to play sponsor video';
+      });
+    }, { once: true });
+
+    video.addEventListener('ended', () => {
+      this.removeSponsorBreakOverlay(livePanel);
+    }, { once: true });
+
+    soundButton.addEventListener('click', async () => {
+      video.muted = false;
+
+      try {
+        await video.play();
+        soundButton.textContent = 'Sound enabled';
+        soundButton.disabled = true;
+      } catch {
+        soundButton.textContent = 'Playback unavailable';
+      }
+    });
+
+    video.src = sponsorBreak.media_url;
+    video.load();
+  },
+
   trackSponsorView(asset) {
     if (!asset?.id) return;
 
@@ -5673,6 +5973,7 @@ document.getElementById('btn-submit-arena-evidence')
 	
   async mountLivePanel(panel, contextType, contextId, canHost) {
     if (!panel) return;
+	    panel._liveJoinedAt = Date.now();
 
     panel.dataset.liveContext = contextType;
     panel.dataset.liveId = String(contextId);
@@ -5728,11 +6029,21 @@ document.getElementById('btn-submit-arena-evidence')
         return;
       }
 
+	        const sponsorPanel = document.getElementById(
+          'arena-sponsor-media-management'
+        );
+
+        this.stopSponsorBreakPolling(sponsorPanel, panel);
       const isHost = Boolean(session.is_host);
       const isLive = session.status === 'live';
       const isReady = session.status === 'ready';
 
       if (session.status === 'ended' || session.status === 'cancelled') {
+		          const sponsorPanel = document.getElementById(
+          'arena-sponsor-media-management'
+        );
+
+        this.stopSponsorBreakPolling(sponsorPanel, panel);
         panel.innerHTML = `
           <div class="arena-live-panel-head">
             <div>
