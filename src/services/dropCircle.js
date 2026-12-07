@@ -23,6 +23,9 @@ import {
 import { ChallengeFinancialService } from './challengeFinancials.js';
 import { publishNotification } from './notificationPublisher.js';
 import { getChallengeSponsorships } from './challengeSponsorships.js';
+import {
+  recordSkillCompetitionResults,
+} from './skillRankings.js';
 
 const PLATFORM_FEE_PERCENT = 5;
 
@@ -5591,7 +5594,28 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
       settlement,
     };
   }
+  // Stage 5.6 Task 2: preserve official placements for skill rankings.
+  // INSERT OR IGNORE makes this safe during settlement reconciliation.
+  try {
+    await recordSkillCompetitionResults(
+      challenge,
+      rankedEntries,
+      now,
+      db
+    );
+  } catch (error) {
+    console.error(
+      'Skill competition result recording failed:',
+      challengeId,
+      error
+    );
 
+    return {
+      error: 'Challenge completed, but skill ranking records require reconciliation.',
+      status: 409,
+      settlement,
+    };
+  }
   // Create immutable recognition records.
   // UNIQUE(challenge_id, user_id, recognition_type) prevents duplicates.
   const recordRecognition = async (
