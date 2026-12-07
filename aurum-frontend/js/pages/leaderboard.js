@@ -8,8 +8,8 @@ window.LeaderboardPage = {
   initialized:  false,
   currentBoard: 'earners',
   cachedBoards: {},
-  previousRanks: {},
-
+  cachedUserRanks: {},
+  loadRequestId: 0,
   init(containerId) {
     this.container = document.getElementById(containerId);
     if (!this.container) return;
@@ -51,8 +51,9 @@ window.LeaderboardPage = {
               </div>
             </div>
             <div style="text-align:right;">
-              <p class="mono" style="font-size:var(--text-xl);color:var(--color-gold);"
-                id="lb-your-rank">#—</p>
+              <p id="lb-rank-caption"
+  style="font-size:10px;letter-spacing:0.08em;text-transform:uppercase;
+  color:var(--color-text-muted);">Your Rank</p>
               <p style="font-size:10px;letter-spacing:0.08em;text-transform:uppercase;
                 color:var(--color-text-muted);">Your Rank</p>
             </div>
@@ -116,65 +117,106 @@ window.LeaderboardPage = {
     });
   },
 
+  
   async loadBoard(type) {
     const list = document.getElementById('lb-full-list');
     if (!list) return;
 
-    /* Show cached instantly while refetching */
-    if (this.cachedBoards[type]) {
-      this.renderBoard(this.cachedBoards[type], type);
+    const requestId = ++this.loadRequestId;
+    const cached = this.cachedBoards[type];
+
+    if (cached) {
+      this.renderBoard(cached, type);
+      this.updateUserRank(this.cachedUserRanks[type], type);
     } else {
       list.innerHTML = this.skeletons(7);
     }
 
     try {
-      const data    = await AURUM.LeaderboardAPI.getFull(type);
-      const entries = data.entries || data[type] || [];
+      const data = await AURUM.LeaderboardAPI.getFull(type);
 
-      if (entries.length) {
-        const prevRanks = this.previousRanks[type] || {};
-        entries.forEach((entry, i) => {
-          if (!entry.username) return;
-          const key = entry.username.toLowerCase();
-          const prevRank = prevRanks[key];
-          entry.rankDelta = prevRank ? (prevRank - (i + 1)) : 0;
-        });
-        const newRanks = {};
-        entries.forEach((entry, i) => {
-          if (entry.username) newRanks[entry.username.toLowerCase()] = i + 1;
-        });
-        this.previousRanks[type] = newRanks;
+      // Prevent an older tab request from replacing the active board.
+      if (
+        requestId !== this.loadRequestId ||
+        type !== this.currentBoard
+      ) return;
 
-        this.cachedBoards[type] = entries;
-        this.renderBoard(entries, type);
-        this.updateUserRank(entries, type);
-      } else {
-        /* API returned empty — use mock */
-        const mock = getMockLeaderboardFull(type);
-        this.renderBoard(mock, type);
-      }
+      const entries = Array.isArray(data.entries)
+        ? data.entries
+        : [];
+
+      const userRank = data.user_rank || null;
+
+      this.cachedBoards[type] = entries;
+      this.cachedUserRanks[type] = userRank;
+
+      this.renderBoard(entries, type);
+      this.updateUserRank(userRank, type);
+
     } catch (err) {
-      if (!this.cachedBoards[type]) {
-        this.renderBoard(getMockLeaderboardFull(type), type);
+      console.error('[Leaderboard] Failed to load board:', err);
+
+      if (
+        requestId !== this.loadRequestId ||
+        type !== this.currentBoard
+      ) return;
+
+      if (cached) {
+        this.renderBoard(cached, type);
+        this.updateUserRank(this.cachedUserRanks[type], type);
+        return;
       }
+
+      list.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-state-icon">⚠️</div>
+          <h4>Leaderboard unavailable</h4>
+          <p>We couldn't retrieve the latest rankings. Please try again.</p>
+          <button class="btn btn-secondary" id="lb-retry">
+            Try again
+          </button>
+        </div>
+      `;
+
+      document.getElementById('lb-retry')
+        ?.addEventListener('click', () => this.loadBoard(type));
     }
   },
 
-  updateUserRank(entries, type) {
-    const user   = window.App?.user;
-    if (!user) return;
+  
+  updateUserRank(userRank, type) {
     const rankEl = document.getElementById('lb-your-rank');
+    const captionEl = document.getElementById('lb-rank-caption');
+
     if (!rankEl) return;
 
-    const username = user.username || user.firstName;
-    const index    = entries.findIndex(e =>
-      e.username?.toLowerCase() === username?.toLowerCase()
-    );
+    const rank = userRank?.rank ?? null;
+    const movement = userRank?.rank_delta ?? null;
 
-    if (index !== -1) {
-      rankEl.textContent = `#${index + 1}`;
-    } else {
+    if (!rank) {
       rankEl.textContent = '#—';
+
+      if (captionEl) {
+        captionEl.textContent = userRank?.in_snapshot === false
+          ? 'Outside top 100 snapshot'
+          : 'Rank unavailable';
+      }
+
+      return;
+    }
+
+    rankEl.textContent = `#${rank}`;
+
+    if (!captionEl) return;
+
+    if (movement === null) {
+      captionEl.textContent = 'Your Rank';
+    } else if (movement > 0) {
+      captionEl.textContent = `↑ ${movement} since previous snapshot`;
+    } else if (movement < 0) {
+      captionEl.textContent = `↓ ${Math.abs(movement)} since previous snapshot`;
+    } else {
+      captionEl.textContent = 'No movement';
     }
   },
 
@@ -200,7 +242,9 @@ window.LeaderboardPage = {
     }
 
     list.innerHTML = entries.map((entry, index) => {
-      const rank     = index + 1;
+            const rank = Number.isInteger(entry.rank)
+        ? entry.rank
+        : index + 1;
       const isTop3   = rank <= 3;
       const isStealth = entry.stealth || entry.hide_identity || false;
 
@@ -233,10 +277,10 @@ window.LeaderboardPage = {
 
           <div class="lb-full-rank">
             ${rankDisplay}
-            ${entry.rankDelta > 0
-              ? `<span class="rank-move rank-move-up">▲${entry.rankDelta}</span>`
-              : entry.rankDelta < 0
-                ? `<span class="rank-move rank-move-down">▼${Math.abs(entry.rankDelta)}</span>`
+                        ${entry.rank_delta > 0
+              ? `<span class="rank-move rank-move-up">▲${entry.rank_delta}</span>`
+              : entry.rank_delta < 0
+                ? `<span class="rank-move rank-move-down">▼${Math.abs(entry.rank_delta)}</span>`
                 : ''}
           </div>
 
@@ -543,19 +587,3 @@ window.LeaderboardPage = {
     document.head.appendChild(style);
   },
 };
-
-/* ---- Mock fallback ---- */
-function getMockLeaderboardFull(type) {
-  return [
-    { username: 'ShadowKing', initials: 'SK', league: 'Sovereign', value: 284000, aurum_score: 9840, verified: true  },
-    { username: 'NovaBuild',  initials: 'NB', league: 'Gold',      value: 197500, aurum_score: 8210, verified: true  },
-    { stealth: true,                           league: 'Sovereign', value: 156000, aurum_score: 7650                  },
-    { username: 'IronFounder',initials: 'IF', league: 'Gold',      value: 134200, aurum_score: 6890, verified: false },
-    { username: 'ZeroToOne',  initials: 'ZO', league: 'Silver',    value: 98700,  aurum_score: 5420, verified: false },
-    { username: 'ApexStar',   initials: 'AS', league: 'Gold',      value: 87300,  aurum_score: 4980, verified: true  },
-    { username: 'VaultMind',  initials: 'VM', league: 'Silver',    value: 65100,  aurum_score: 3760, verified: false },
-    { username: 'CodeEmpire', initials: 'CE', league: 'Bronze',    value: 43200,  aurum_score: 2840, verified: false },
-    { username: 'RiseFirst',  initials: 'RF', league: 'Bronze',    value: 28900,  aurum_score: 1920, verified: false },
-    { username: 'BuildMode',  initials: 'BM', league: 'Bronze',    value: 14500,  aurum_score: 980,  verified: false },
-  ];
-}
