@@ -338,6 +338,14 @@ export async function getLiveSession(sessionId, clerkId, env) {
     context_id: session.challenge_id || session.duel_id,
     status: session.status,
     recording_status: session.recording_status,
+	      provider_connection_status:
+      session.provider_connection_status || 'unknown',
+    provider_last_event_at:
+      session.provider_last_event_at || null,
+    provider_last_event_type:
+      session.provider_last_event_type || null,
+    provider_error_code:
+      session.provider_error_code || null,
     playback_url: session.status === 'live'
   ? session.playback_url
   : null,
