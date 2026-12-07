@@ -7075,3 +7075,71 @@ export async function getMyArenaRecognition(userId, db) {
 
   return { records: results };
 }
+
+
+export async function getMyArenaHistory(userId, db, limit = 50, offset = 0) {
+  const safeLimit = Math.min(100, Math.max(1, Number(limit) || 50));
+  const safeOffset = Math.max(0, Number(offset) || 0);
+
+  const { results = [] } = await db.prepare(`
+    SELECT
+      c.id AS challenge_id,
+      c.title AS challenge_title,
+      c.primary_skill,
+      c.status AS challenge_status,
+      c.created_at,
+      c.ends_at,
+      c.creator_id,
+      ce.status AS entry_status,
+      ce.submitted_at,
+      CASE
+        WHEN c.creator_id = ? AND ce.user_id IS NOT NULL
+          THEN 'creator_and_participant'
+        WHEN c.creator_id = ?
+          THEN 'creator'
+        ELSE 'participant'
+      END AS relationship,
+      sr.best_place,
+      sr.skills AS recorded_skills
+    FROM challenges c
+    LEFT JOIN challenge_entries ce
+      ON ce.challenge_id = c.id
+      AND ce.user_id = ?
+    LEFT JOIN (
+      SELECT
+        challenge_id,
+        user_id,
+        MIN(place) AS best_place,
+        GROUP_CONCAT(DISTINCT skill_key) AS skills
+      FROM skill_competition_results
+      GROUP BY challenge_id, user_id
+    ) sr
+      ON sr.challenge_id = c.id
+      AND sr.user_id = ?
+    WHERE c.status = 'completed'
+      AND c.moderation_status = 'approved'
+      AND c.deleted_at IS NULL
+      AND (
+        c.creator_id = ?
+        OR ce.user_id IS NOT NULL
+      )
+    ORDER BY
+      COALESCE(c.ends_at, c.created_at) DESC,
+      c.id DESC
+    LIMIT ? OFFSET ?
+  `).bind(
+    userId,
+    userId,
+    userId,
+    userId,
+    userId,
+    safeLimit,
+    safeOffset
+  ).all();
+
+  return {
+    history: results,
+    limit: safeLimit,
+    offset: safeOffset,
+  };
+}
