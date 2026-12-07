@@ -185,74 +185,94 @@ function buildPeriods(now) {
 // Also corrected buildMostWinsQuery: `drop_circles` -> `challenges`
 // (confirmed via sqlite_master query — drop_circles does not exist).
 
+
 function buildMostGenerousQuery(since) {
-  const conditions = [`t.status = 'completed'`];
+  const conditions = [
+    `t.status = 'completed'`,
+    `u.deleted_at IS NULL`,
+    `u.is_suspended = 0`,
+  ];
+
   if (since) conditions.push(`t.created_at >= ?`);
+
   const whereClause = `WHERE ${conditions.join(' AND ')}`;
 
   return `
     SELECT
-      t.sender_id                                       as user_id,
+      t.sender_id AS user_id,
       CASE WHEN u.stealth_mode = 1
         THEN 'Anonymous'
         ELSE u.username
-      END                                               as display_name,
+      END AS display_name,
       u.avatar_url,
       u.league,
-      CAST(SUM(t.amount_cents) / 100.0 AS REAL)         as score
+      CAST(SUM(t.amount_cents) / 100.0 AS REAL) AS score
     FROM tips t
     JOIN users u ON u.id = t.sender_id
     ${whereClause}
     GROUP BY t.sender_id
-    ORDER BY score DESC
+    ORDER BY score DESC, user_id ASC
     LIMIT 100
   `;
 }
 
 function buildHighestEarnerQuery(since) {
-  const conditions = [`t.status = 'completed'`];
+  const conditions = [
+    `t.status = 'completed'`,
+    `u.deleted_at IS NULL`,
+    `u.is_suspended = 0`,
+  ];
+
   if (since) conditions.push(`t.created_at >= ?`);
+
   const whereClause = `WHERE ${conditions.join(' AND ')}`;
 
   return `
     SELECT
-      t.receiver_id                                     as user_id,
+      t.receiver_id AS user_id,
       CASE WHEN u.stealth_mode = 1
         THEN 'Anonymous'
         ELSE u.username
-      END                                               as display_name,
+      END AS display_name,
       u.avatar_url,
       u.league,
-      CAST(SUM(t.amount_cents) / 100.0 AS REAL)         as score
+      CAST(SUM(t.amount_cents) / 100.0 AS REAL) AS score
     FROM tips t
     JOIN users u ON u.id = t.receiver_id
     ${whereClause}
     GROUP BY t.receiver_id
-    ORDER BY score DESC
+    ORDER BY score DESC, user_id ASC
     LIMIT 100
   `;
 }
 
 function buildMostWinsQuery(since) {
-  const conditions = [`c.status = 'completed'`, `c.winner_id IS NOT NULL`];
+  const conditions = [
+    `c.status = 'completed'`,
+    `c.winner_id IS NOT NULL`,
+    `u.deleted_at IS NULL`,
+    `u.is_suspended = 0`,
+  ];
+
   if (since) conditions.push(`c.updated_at >= ?`);
+
   const whereClause = `WHERE ${conditions.join(' AND ')}`;
 
   return `
     SELECT
-      c.winner_id                                       as user_id,
+      c.winner_id AS user_id,
       CASE WHEN u.stealth_mode = 1
         THEN 'Anonymous'
         ELSE u.username
-      END                                               as display_name,
+      END AS display_name,
       u.avatar_url,
       u.league,
-      COUNT(*)                                          as score
+      COUNT(*) AS score
     FROM challenges c
     JOIN users u ON u.id = c.winner_id
     ${whereClause}
     GROUP BY c.winner_id
-    ORDER BY score DESC
+    ORDER BY score DESC, user_id ASC
     LIMIT 100
   `;
 }
@@ -260,18 +280,20 @@ function buildMostWinsQuery(since) {
 function buildAurumScoreQuery(since) {
   return `
     SELECT
-      u.id                                              as user_id,
+      u.id AS user_id,
       CASE WHEN u.stealth_mode = 1
         THEN 'Anonymous'
         ELSE u.username
-      END                                               as display_name,
+      END AS display_name,
       u.avatar_url,
       u.league,
-      u.aurum_score                                     as score
+      u.aurum_score AS score
     FROM users u
     WHERE u.aurum_score > 0
       AND u.hide_aurum_score = 0
-    ORDER BY score DESC
+      AND u.deleted_at IS NULL
+      AND u.is_suspended = 0
+    ORDER BY score DESC, user_id ASC
     LIMIT 100
   `;
 }
