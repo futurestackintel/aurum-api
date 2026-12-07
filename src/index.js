@@ -176,46 +176,91 @@ function rateLimitResponse(retryAfter, corsHeaders) {
   );
 }
 
+
+// ── Leaderboard snapshot helpers ──────────────────────────────
+
+async function getLatestDailySnapshotKey(db, boardType, today) {
+  const row = await db.prepare(`
+    SELECT MAX(period_key) AS period_key
+    FROM leaderboard_snapshots
+    WHERE board_type = ?
+      AND period = 'daily'
+      AND period_key <= ?
+  `).bind(boardType, today).first();
+
+  return row?.period_key ?? null;
+}
+
 // ── Public leaderboard ────────────────────────────────────────
+
 async function handlePublicLeaderboard(env) {
-  const db     = env.DB;
-  const today  = new Date().toISOString().slice(0, 10);
+  const db = env.DB;
+  const today = new Date().toISOString().slice(0, 10);
   const boards = ['most_generous', 'highest_earner', 'most_wins', 'aurum_score'];
   const result = {};
+  const snapshotPeriods = {};
 
   for (const board of boards) {
-    const leaderboardQuery = (periodKey) => db.prepare(`
+    const periodKey = await getLatestDailySnapshotKey(db, board, today);
+
+    if (!periodKey) {
+      result[board] = [];
+      snapshotPeriods[board] = null;
+      continue;
+    }
+
+    const { results } = await db.prepare(`
       WITH eligible_rows AS (
-        SELECT ls.rank AS stored_rank, ls.display_name, ls.score,
-          CASE WHEN u.hide_league = 1 THEN NULL ELSE ls.league_at_snapshot END AS league_at_snapshot
+        SELECT
+          ls.user_id,
+          ls.rank AS stored_rank,
+          ls.display_name,
+          ls.score,
+          CASE
+            WHEN u.hide_league = 1 THEN NULL
+            ELSE ls.league_at_snapshot
+          END AS league_at_snapshot
         FROM leaderboard_snapshots ls
         JOIN users u ON u.id = ls.user_id
-        WHERE ls.board_type = ? AND ls.period = 'daily'
-          ${periodKey ? 'AND ls.period_key = ?' : ''}
+        WHERE ls.board_type = ?
+          AND ls.period = 'daily'
+          AND ls.period_key = ?
+          AND u.deleted_at IS NULL
+          AND u.is_suspended = 0
           AND (? != 'aurum_score' OR u.hide_aurum_score = 0)
-      ), ranked_rows AS (
-        SELECT ROW_NUMBER() OVER (ORDER BY stored_rank ASC) AS rank,
-          display_name, score, league_at_snapshot
+      ),
+      ranked_rows AS (
+        SELECT
+          ROW_NUMBER() OVER (
+            ORDER BY stored_rank ASC, user_id ASC
+          ) AS rank,
+          display_name,
+          score,
+          league_at_snapshot
         FROM eligible_rows
       )
       SELECT rank, display_name, score, league_at_snapshot
-      FROM ranked_rows ORDER BY rank ASC LIMIT 10
-    `).bind(...(periodKey ? [board, periodKey, board] : [board, board]));
-
-    let { results } = await leaderboardQuery(today).all();
-
-    if (!results.length) {
-      const fallback = await leaderboardQuery(null).all();
-      results = fallback.results;
-    }
+      FROM ranked_rows
+      ORDER BY rank ASC
+      LIMIT 10
+    `).bind(board, periodKey, board).all();
 
     result[board] = results;
+    snapshotPeriods[board] = periodKey;
   }
 
-  return jsonResponse({ leaderboard: result, as_of: today });
+  return jsonResponse({
+    leaderboard: result,
+    as_of: today,
+    snapshot_periods: snapshotPeriods,
+  });
 }
-async function handleAuthenticatedLeaderboard(type, env) {
+
+// ── Authenticated full leaderboard ────────────────────────────
+
+async function handleAuthenticatedLeaderboard(type, env, clerkUserId) {
   const db = env.DB;
+
   const TYPE_MAP = {
     earners: 'highest_earner',
     generous: 'most_generous',
@@ -226,42 +271,152 @@ async function handleAuthenticatedLeaderboard(type, env) {
   const boardType = TYPE_MAP[type] || 'aurum_score';
   const today = new Date().toISOString().slice(0, 10);
 
-  const leaderboardQuery = (periodKey) => db.prepare(`
-    WITH eligible_rows AS (
-      SELECT ls.rank AS stored_rank, ls.score, ls.avatar_url,
-        CASE WHEN u.hide_league = 1 THEN NULL ELSE ls.league_at_snapshot END AS league_at_snapshot,
-        u.username, u.league, u.is_verified
-      FROM leaderboard_snapshots ls
-      JOIN users u ON u.id = ls.user_id
-      WHERE ls.board_type = ? AND ls.period = 'daily'
-        ${periodKey ? 'AND ls.period_key = ?' : ''}
-        AND (? != 'aurum_score' OR u.hide_aurum_score = 0)
-    ), ranked_rows AS (
-      SELECT ROW_NUMBER() OVER (ORDER BY stored_rank ASC) AS rank,
-        score, avatar_url, league_at_snapshot, username, league, is_verified
-      FROM eligible_rows
-    )
-    SELECT rank, score, avatar_url, league_at_snapshot, username, league, is_verified
-    FROM ranked_rows ORDER BY rank ASC LIMIT 20
-  `).bind(...(periodKey ? [boardType, periodKey, boardType] : [boardType, boardType]));
+  // Resolve the authenticated Clerk identity to AURUM's internal user ID.
+  const currentUser = await db.prepare(`
+    SELECT id
+    FROM users
+    WHERE clerk_id = ?
+      AND deleted_at IS NULL
+      AND is_suspended = 0
+  `).bind(clerkUserId).first();
 
-  let { results } = await leaderboardQuery(today).all();
-
-  if (!results.length) {
-    const fallback = await leaderboardQuery(null).all();
-    results = fallback.results;
+  if (!currentUser) {
+    return jsonResponse({ error: 'User not found' }, 404);
   }
 
-  const entries = results.map(r => ({
-    username: r.username,
-    league: r.league_at_snapshot || r.league,
-    value: r.score,
-    verified: !!r.is_verified,
-    avatar_url: r.avatar_url,
+  const periodKey = await getLatestDailySnapshotKey(db, boardType, today);
+
+  if (!periodKey) {
+    return jsonResponse({
+      entries: [],
+      user_rank: {
+        rank: null,
+        rank_delta: null,
+        in_snapshot: false,
+      },
+      as_of: null,
+      ranking_limit: 100,
+    });
+  }
+
+  // Read the top 100 snapshot rows once. The API displays the top 20,
+  // while also finding the authenticated user's actual position within
+  // the available snapshot.
+  const { results: rankedRows } = await db.prepare(`
+    WITH current_rows AS (
+      SELECT
+        ls.user_id,
+        ls.rank AS stored_rank,
+        ls.score,
+        ls.avatar_url,
+        CASE
+          WHEN u.hide_league = 1 THEN NULL
+          ELSE ls.league_at_snapshot
+        END AS league_at_snapshot,
+        u.username,
+        u.is_verified,
+        CASE
+          WHEN u.hide_aurum_score = 1 THEN NULL
+          ELSE u.aurum_score
+        END AS aurum_score
+      FROM leaderboard_snapshots ls
+      JOIN users u ON u.id = ls.user_id
+      WHERE ls.board_type = ?
+        AND ls.period = 'daily'
+        AND ls.period_key = ?
+        AND u.deleted_at IS NULL
+        AND u.is_suspended = 0
+        AND (? != 'aurum_score' OR u.hide_aurum_score = 0)
+    ),
+    ranked_rows AS (
+      SELECT
+        user_id,
+        ROW_NUMBER() OVER (
+          ORDER BY stored_rank ASC, user_id ASC
+        ) AS rank,
+        score,
+        avatar_url,
+        league_at_snapshot,
+        username,
+        is_verified,
+        aurum_score
+      FROM current_rows
+    ),
+    previous_rows AS (
+      SELECT
+        p.user_id,
+        ROW_NUMBER() OVER (
+          ORDER BY p.rank ASC, p.user_id ASC
+        ) AS previous_rank
+      FROM leaderboard_snapshots p
+      JOIN users pu ON pu.id = p.user_id
+      WHERE p.board_type = ?
+        AND p.period = 'daily'
+        AND p.period_key = (
+          SELECT MAX(period_key)
+          FROM leaderboard_snapshots
+          WHERE board_type = ?
+            AND period = 'daily'
+            AND period_key < ?
+        )
+        AND pu.deleted_at IS NULL
+        AND pu.is_suspended = 0
+        AND (? != 'aurum_score' OR pu.hide_aurum_score = 0)
+    )
+    SELECT
+      r.user_id,
+      r.rank,
+      r.score,
+      r.avatar_url,
+      r.league_at_snapshot,
+      r.username,
+      r.is_verified,
+      r.aurum_score,
+      CASE
+        WHEN previous.previous_rank IS NULL THEN NULL
+        ELSE previous.previous_rank - r.rank
+      END AS rank_delta
+    FROM ranked_rows r
+    LEFT JOIN previous_rows previous
+      ON previous.user_id = r.user_id
+    ORDER BY r.rank ASC
+    LIMIT 100
+  `).bind(
+    boardType,
+    periodKey,
+    boardType,
+    boardType,
+    periodKey,
+    boardType,
+  ).all();
+
+  const userRankRow = rankedRows.find(
+    row => row.user_id === currentUser.id
+  );
+
+  const entries = rankedRows.slice(0, 20).map(row => ({
+    rank: row.rank,
+    rank_delta: row.rank_delta,
+    username: row.username,
+    league: row.league_at_snapshot,
+    value: row.score,
+    aurum_score: row.aurum_score,
+    verified: !!row.is_verified,
+    avatar_url: row.avatar_url,
   }));
 
-  return jsonResponse({ entries });
+  return jsonResponse({
+    entries,
+    user_rank: {
+      rank: userRankRow?.rank ?? null,
+      rank_delta: userRankRow?.rank_delta ?? null,
+      in_snapshot: !!userRankRow,
+    },
+    as_of: periodKey,
+    ranking_limit: 100,
+  });
 }
+
 // ── Wealth Passport ───────────────────────────────────────────
 async function handlePassport(username, env) {
   const db = env.DB;
