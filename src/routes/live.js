@@ -1,5 +1,12 @@
 
-import { requireAuth } from '../middleware/auth.js';
+import {
+  requireAuth,
+  requireAdmin,
+} from '../middleware/auth.js';
+
+import {
+  recordSecurityEvent,
+} from '../services/securityAudit.js';
 
 import {
   createLiveSession,
@@ -7,12 +14,12 @@ import {
   getLiveSessionForContext,
   startLiveSession,
   endLiveSession,
+  forceEndLiveSession,
   cancelLiveSession,
   startLiveSponsorBreak,
   endLiveSponsorBreak,
   getLiveSponsorBreak
 } from '../services/liveSession.js';
-
 import { jsonResponse } from '../http.js';
 
 export async function handleLiveRoutes(path, method, request, env) {
@@ -22,6 +29,75 @@ export async function handleLiveRoutes(path, method, request, env) {
     return jsonResponse({ error: user.error }, 401);
   }
 
+	  // Admin emergency intervention: end an active or ready Live Session.
+  const adminLiveEndMatch = path.match(
+    /^\/api\/admin\/arena\/live-sessions\/([^/]+)\/end$/
+  );
+
+  if (adminLiveEndMatch && method === 'POST') {
+    const admin = await requireAdmin(request, env);
+
+    if (admin.error) {
+      return jsonResponse(
+        { error: admin.error },
+        admin.error === 'Admin access required' ? 403 : 401
+      );
+    }
+
+    try {
+      const body = await request.json().catch(() => ({}));
+
+      const allowedReasons = [
+        'policy_violation',
+        'safety_concern',
+        'technical_abuse',
+        'other',
+      ];
+
+      if (!allowedReasons.includes(body.reason_code)) {
+        return jsonResponse({
+          error: 'A valid moderation reason_code is required',
+        }, 400);
+      }
+
+      const result = await forceEndLiveSession(
+        adminLiveEndMatch[1],
+        env
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error },
+          result.error === 'Live Session not found' ? 404 : 400
+        );
+      }
+
+      await recordSecurityEvent(env, {
+        actorId: admin.id,
+        actorType: 'platform_admin',
+        action: 'arena.live_session.admin_ended',
+        resourceType: 'arena_live_session',
+        resourceId: adminLiveEndMatch[1],
+        outcome: 'success',
+        request,
+        metadata: {
+          reason_code: body.reason_code,
+          source: 'admin_intervention',
+        },
+      });
+
+      return jsonResponse(result);
+    } catch (error) {
+      console.error(
+        '[AURUM Live] Admin intervention failed',
+        error.message
+      );
+
+      return jsonResponse({
+        error: 'Unable to process the Live moderation action',
+      }, 500);
+    }
+  }
 	
   if (
     path === '/api/arena/live-sessions' &&
