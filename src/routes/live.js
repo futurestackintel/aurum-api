@@ -8,6 +8,8 @@ import {
   startLiveSession,
   endLiveSession,
   cancelLiveSession,
+  startLiveSponsorBreak,
+  endLiveSponsorBreak,
 } from '../services/liveSession.js';
 
 import { jsonResponse } from '../http.js';
@@ -69,6 +71,50 @@ export async function handleLiveRoutes(path, method, request, env) {
     } catch (error) {
       console.error('[AURUM Live] Create route failed', error.message);
       return jsonResponse({ error: 'Unable to create Live Session' }, 500);
+    }
+  }
+	  const sponsorBreakMatch = path.match(
+    /^\/api\/arena\/live-sessions\/([^/]+)\/sponsor-break\/(start|end)$/
+  );
+
+  if (sponsorBreakMatch) {
+    const sessionId = sponsorBreakMatch[1];
+    const action = sponsorBreakMatch[2];
+
+    try {
+      let result;
+
+      if (action === 'start' && method === 'POST') {
+        const body = await request.json();
+
+        result = await startLiveSponsorBreak(
+          sessionId,
+          user.id,
+          body,
+          env
+        );
+      } else if (action === 'end' && method === 'POST') {
+        result = await endLiveSponsorBreak(
+          sessionId,
+          user.id,
+          env
+        );
+      } else {
+        return jsonResponse({ error: 'Method not allowed' }, 405);
+      }
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
+      return jsonResponse(result);
+    } catch (error) {
+      console.error('[AURUM Live] Sponsor break route failed', error.message);
+
+      return jsonResponse(
+        { error: 'Unable to process sponsor intermission' },
+        500
+      );
     }
   }
 
