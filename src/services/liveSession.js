@@ -1,4 +1,3 @@
-
 import { CloudflareStreamProvider } from '../live/cloudflareStream.js';
 
 function nowISO() {
@@ -199,6 +198,50 @@ export async function createLiveSession(clerkId, body, env) {
   }
 }
 
+async function getActiveSponsorBreak(sessionId, db) {
+  const now = nowISO();
+
+  const row = await db.prepare(`
+    SELECT
+      b.id,
+      b.live_session_id,
+      b.challenge_id,
+      b.asset_id,
+      b.started_by,
+      b.duration_seconds,
+      b.started_at,
+      b.ends_at,
+      a.original_name,
+      a.mime_type,
+      u.username AS sponsor_username
+    FROM arena_live_sponsor_breaks b
+    JOIN challenge_sponsor_assets a
+      ON a.id = b.asset_id
+    LEFT JOIN users u
+      ON u.id = a.sponsor_user_id
+    WHERE b.live_session_id = ?
+      AND b.status = 'playing'
+      AND b.ends_at > ?
+      AND a.status = 'approved'
+    LIMIT 1
+  `).bind(sessionId, now).first();
+
+  if (!row) return null;
+
+  return {
+    id: row.id,
+    asset_id: row.asset_id,
+    challenge_id: row.challenge_id,
+    duration_seconds: row.duration_seconds,
+    started_at: row.started_at,
+    ends_at: row.ends_at,
+    original_name: row.original_name,
+    mime_type: row.mime_type,
+    sponsor_username: row.sponsor_username || null,
+    media_url:
+      `/api/arena/sponsor-media/${encodeURIComponent(row.asset_id)}`,
+  };
+}
 
 export async function getLiveSessionForContext(
   contextType,
@@ -299,6 +342,13 @@ export async function getLiveSession(sessionId, clerkId, env) {
     ended_at: session.ended_at,
     is_host: session.creator_id === userId,
   };
+
+	  if (session.status === 'live' && session.context_type === 'challenge') {
+    result.sponsor_break = await getActiveSponsorBreak(
+      session.id,
+      db
+    );
+  }
 
   // Publishing credentials are returned only to the host,
   // and only while the session is ready or live.
@@ -448,6 +498,14 @@ export async function endLiveSession(sessionId, clerkId, env) {
         status: 'ended',
       };
     }
+		  await db.prepare(`
+    UPDATE arena_live_sponsor_breaks
+    SET status = 'ended',
+        ended_at = ?,
+        updated_at = ?
+    WHERE live_session_id = ?
+      AND status = 'playing'
+  `).bind(now, now, sessionId).run();
 
     return {
       error: 'Live Session state changed. Refresh and check its current status.',
@@ -540,5 +598,200 @@ export async function cancelLiveSession(sessionId, clerkId, env) {
   return {
     cancelled: true,
     status: 'cancelled',
+  };
+}
+
+export async function startLiveSponsorBreak(
+  sessionId,
+  clerkId,
+  body,
+  env
+) {
+  const db = env.DB;
+  const userId = await resolveUserId(clerkId, db);
+
+  if (!userId) return { error: 'User not found' };
+
+  const session = await db.prepare(`
+    SELECT id, context_type, challenge_id, creator_id, status
+    FROM arena_live_sessions
+    WHERE id = ?
+  `).bind(sessionId).first();
+
+  if (!session) return { error: 'Live Session not found' };
+
+  if (session.creator_id !== userId) {
+    return { error: 'Only the Live host can start a sponsor break' };
+  }
+
+  if (session.context_type !== 'challenge' || !session.challenge_id) {
+    return { error: 'Sponsor breaks are only available for Challenge Live Sessions' };
+  }
+
+  if (session.status !== 'live') {
+    return { error: 'The Live broadcast must be active before a sponsor break can start' };
+  }
+
+  const assetId = body?.asset_id;
+  const durationSeconds = Number(body?.duration_seconds);
+
+  if (
+    typeof assetId !== 'string' ||
+    !assetId.trim() ||
+    assetId.length > 100
+  ) {
+    return { error: 'A valid sponsor video asset is required' };
+  }
+
+  if (
+    !Number.isInteger(durationSeconds) ||
+    durationSeconds < 5 ||
+    durationSeconds > 300
+  ) {
+    return { error: 'Sponsor videos must be between 5 and 300 seconds' };
+  }
+
+  const asset = await db.prepare(`
+    SELECT id, challenge_id, media_type, status, placement_json
+    FROM challenge_sponsor_assets
+    WHERE id = ?
+      AND challenge_id = ?
+  `).bind(assetId, session.challenge_id).first();
+
+  if (!asset) return { error: 'Sponsor media was not found for this Challenge' };
+
+  if (asset.status !== 'approved') {
+    return { error: 'Only approved sponsor media can be played' };
+  }
+
+  if (asset.media_type !== 'video') {
+    return { error: 'Only sponsor videos can be used for intermissions' };
+  }
+
+  let placements = [];
+
+  try {
+    placements = JSON.parse(asset.placement_json || '[]');
+  } catch {
+    return { error: 'Sponsor placement configuration is invalid' };
+  }
+
+  if (!Array.isArray(placements) || !placements.includes('intermission')) {
+    return { error: 'This sponsor video is not approved for intermission placement' };
+  }
+
+  const nowDate = new Date();
+  const startedAt = nowDate.toISOString();
+  const endsAt = new Date(
+    nowDate.getTime() + durationSeconds * 1000
+  ).toISOString();
+
+  // Expire any previous break whose playback window has elapsed.
+  await db.prepare(`
+    UPDATE arena_live_sponsor_breaks
+    SET status = 'ended',
+        ended_at = ends_at,
+        updated_at = ?
+    WHERE live_session_id = ?
+      AND status = 'playing'
+      AND ends_at <= ?
+  `).bind(startedAt, sessionId, startedAt).run();
+
+  const existing = await getActiveSponsorBreak(sessionId, db);
+
+  if (existing) {
+    return {
+      error: 'A sponsor intermission is already playing',
+      sponsor_break: existing,
+    };
+  }
+
+  const breakId = crypto.randomUUID();
+
+  try {
+    await db.prepare(`
+      INSERT INTO arena_live_sponsor_breaks (
+        id,
+        live_session_id,
+        challenge_id,
+        asset_id,
+        started_by,
+        status,
+        duration_seconds,
+        started_at,
+        ends_at,
+        created_at,
+        updated_at
+      )
+      VALUES (?, ?, ?, ?, ?, 'playing', ?, ?, ?, ?, ?)
+    `).bind(
+      breakId,
+      sessionId,
+      session.challenge_id,
+      assetId,
+      userId,
+      durationSeconds,
+      startedAt,
+      endsAt,
+      startedAt,
+      startedAt
+    ).run();
+  } catch (error) {
+    console.error('[AURUM Live] Sponsor break creation failed', error.message);
+
+    return {
+      error: 'A sponsor break could not be started. Refresh and try again.',
+    };
+  }
+
+  return {
+    started: true,
+    sponsor_break: await getActiveSponsorBreak(sessionId, db),
+  };
+}
+
+
+export async function endLiveSponsorBreak(
+  sessionId,
+  clerkId,
+  env
+) {
+  const db = env.DB;
+  const userId = await resolveUserId(clerkId, db);
+
+  if (!userId) return { error: 'User not found' };
+
+  const session = await db.prepare(`
+    SELECT id, creator_id, status
+    FROM arena_live_sessions
+    WHERE id = ?
+  `).bind(sessionId).first();
+
+  if (!session) return { error: 'Live Session not found' };
+
+  if (session.creator_id !== userId) {
+    return { error: 'Only the Live host can end a sponsor break' };
+  }
+
+  if (session.status !== 'live') {
+    return { error: 'The Live broadcast is no longer active' };
+  }
+
+  const now = nowISO();
+
+  const update = await db.prepare(`
+    UPDATE arena_live_sponsor_breaks
+    SET status = 'ended',
+        ended_at = ?,
+        updated_at = ?
+    WHERE live_session_id = ?
+      AND status = 'playing'
+      AND ends_at > ?
+  `).bind(now, now, sessionId, now).run();
+
+  return {
+    ended: true,
+    already_ended: !update.meta?.changes,
+    sponsor_break: null,
   };
 }
