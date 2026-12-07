@@ -983,7 +983,7 @@ export default {
         if (authUser.error) return withCors(jsonResponse({ error: authUser.error }, 401), cors);
         const url  = new URL(request.url);
         const type = url.searchParams.get('type') || 'score';
-        const res  = await handleAuthenticatedLeaderboard(type, env);
+        const res = await handleAuthenticatedLeaderboard(type, env, authUser.id);
         return withCors(res, cors);
       }
 
