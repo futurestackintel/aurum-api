@@ -81,6 +81,10 @@ import {
   getJudgingCorrectionQueue,
   reviewJudgingCorrection,
 } from '../services/dropCircle.js';
+import {
+  getSkillEvidenceQueue,
+  reviewSkillEvidence,
+} from '../services/skillRankings.js';
 
 async function auditAdminAction(request, env, admin, action, resourceType, resourceId) {
   await recordSecurityEvent(env, {
@@ -144,6 +148,92 @@ export async function handleAdminRoutes(path, method, request, env) {
 
   const admin = await requireAdmin(request, env);
   if (admin.error) return json({ error: admin.error }, 403);
+	  // ── Stage 5.6 Task 2: Skill evidence verification ───────
+
+  if (path === '/api/admin/skill-evidence' && method === 'GET') {
+    const url = new URL(request.url);
+    const status = url.searchParams.get('status') || 'pending';
+    const limit = Number(url.searchParams.get('limit') || 50);
+    const offset = Number(url.searchParams.get('offset') || 0);
+
+    if (
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 100 ||
+      !Number.isInteger(offset) ||
+      offset < 0
+    ) {
+      return json(
+        { error: 'Invalid pagination parameters' },
+        400
+      );
+    }
+
+    try {
+      const result = await getSkillEvidenceQueue(
+        env.DB,
+        status,
+        limit,
+        offset
+      );
+
+      if (result.error) {
+        return json(
+          { error: result.error },
+          result.status || 400
+        );
+      }
+
+      return json(result);
+    } catch (error) {
+      console.error('Skill evidence queue error:', error);
+      return json(
+        { error: 'Unable to retrieve skill evidence queue' },
+        500
+      );
+    }
+  }
+
+  const skillEvidenceReviewMatch = path.match(
+    /^\/api\/admin\/skill-evidence\/([^/]+)\/review$/
+  );
+
+  if (skillEvidenceReviewMatch && method === 'POST') {
+    try {
+      const body = await request.json();
+
+      const result = await reviewSkillEvidence(
+        skillEvidenceReviewMatch[1],
+        admin.id,
+        body,
+        env.DB
+      );
+
+      if (result.error) {
+        return json(
+          { error: result.error },
+          result.status || 400
+        );
+      }
+
+      await auditAdminAction(
+        request,
+        env,
+        admin,
+        `skill_evidence.${body.decision}`,
+        'skill_evidence',
+        skillEvidenceReviewMatch[1]
+      );
+
+      return json(result);
+    } catch (error) {
+      console.error('Skill evidence review error:', error);
+      return json(
+        { error: 'Unable to review skill evidence' },
+        500
+      );
+    }
+  }
 	  // ── Stage 5.3: Judging correction administration ─────────
   if (path === '/api/admin/judging-corrections' && method === 'GET') {
     const status = new URL(request.url).searchParams.get('status') || 'pending';
