@@ -15,6 +15,10 @@ async function resolveUserId(clerkId, db) {
   return user?.id ?? null;
 }
 
+function getProvider(env) {
+  return new CloudflareStreamProvider(env);
+}
+
 async function getContext(contextType, contextId, userId, db) {
   if (contextType === 'challenge') {
     const challenge = await db.prepare(`
