@@ -5932,6 +5932,12 @@ document.getElementById('btn-submit-arena-evidence')
       });
     }, { once: true });
 
+	  video.addEventListener('playing', () => {
+  this.trackSponsorView({
+    id: sponsorBreak.asset_id,
+  });
+}, { once: true });
+
     video.addEventListener('ended', () => {
       this.removeSponsorBreakOverlay(livePanel);
     }, { once: true });
