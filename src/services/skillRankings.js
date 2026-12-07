@@ -1,6 +1,4 @@
 
-import { randomUUID } from 'node:crypto';
-
 function nowISO() {
   return new Date().toISOString();
 }
@@ -27,7 +25,8 @@ async function resolveUserId(clerkId, db) {
   const user = await db.prepare(`
     SELECT id
     FROM users
-    WHERE clerk_id = ?
+        WHERE clerk_id = ?
+      AND account_deleted = 0
       AND deleted_at IS NULL
       AND is_suspended = 0
   `).bind(clerkId).first();
@@ -92,7 +91,7 @@ export async function recordSkillCompetitionResults(
         )
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `).bind(
-        randomUUID(),
+        crypto.randomUUID(),
         challenge.id,
         entry.user_id,
         skill.key,
@@ -178,7 +177,7 @@ export async function submitSkillEvidence(
     };
   }
 
-  const id = randomUUID();
+  const id = crypto.randomUUID();
 
   await db.prepare(`
     INSERT INTO skill_evidence (
@@ -288,7 +287,8 @@ export async function getSkillRankings(
       FROM users u
       LEFT JOIN competition c ON c.user_id = u.id
       LEFT JOIN evidence e ON e.user_id = u.id
-      WHERE u.deleted_at IS NULL
+            WHERE u.account_deleted = 0
+        AND u.deleted_at IS NULL
         AND u.is_suspended = 0
         AND (
           c.user_id IS NOT NULL
@@ -322,22 +322,28 @@ export async function getSkillRankings(
     offset
   ).all();
 
-  const total = await db.prepare(`
-    SELECT COUNT(DISTINCT user_id) AS total
-    FROM (
-      SELECT user_id
-      FROM skill_competition_results
-      WHERE skill_key = ?
-
-      UNION
-
-      SELECT user_id
-      FROM skill_evidence
-      WHERE skill_key = ?
-        AND status = 'verified'
-    )
+    const total = await db.prepare(`
+    SELECT COUNT(*) AS total
+    FROM users u
+    WHERE u.account_deleted = 0
+      AND u.deleted_at IS NULL
+      AND u.is_suspended = 0
+      AND (
+        EXISTS (
+          SELECT 1
+          FROM skill_competition_results r
+          WHERE r.user_id = u.id
+            AND r.skill_key = ?
+        )
+        OR EXISTS (
+          SELECT 1
+          FROM skill_evidence e
+          WHERE e.user_id = u.id
+            AND e.skill_key = ?
+            AND e.status = 'verified'
+        )
+      )
   `).bind(skill.key, skill.key).first();
-
   return {
     skill: skill.name,
     rankings: results ?? [],
