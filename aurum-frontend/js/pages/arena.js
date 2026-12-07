@@ -6260,6 +6260,12 @@ document.getElementById('btn-submit-arena-evidence')
 
       button.addEventListener('click', async () => {
         const action = button.dataset.liveAction;
+		  if (action === 'watch' || action === 'reconnect') {
+  clearTimeout(panel._liveReconnectTimer);
+  panel._liveReconnectTimer = null;
+  panel._liveReconnectAttempts = 0;
+  panel._liveReconnectInProgress = false;
+}
         const contextType = panel.dataset.liveContext;
         const contextId = panel.dataset.liveId;
         const session = panel._liveSession;
@@ -6319,7 +6325,10 @@ document.getElementById('btn-submit-arena-evidence')
             return;
           }
 
-          if (action === 'start' || action === 'reconnect') {
+          if (
+  action === 'start' ||
+  (action === 'reconnect' && session?.is_host)
+) {
             if (!session?.is_host || !session.publish_url) {
               throw new Error('Host broadcast credentials are unavailable. Refresh and try again.');
             }
@@ -6374,7 +6383,10 @@ document.getElementById('btn-submit-arena-evidence')
             return;
           }
 
-          if (action === 'watch') {
+          if (
+  action === 'watch' ||
+  (action === 'reconnect' && !session?.is_host)
+) {
             if (!session?.playback_url) {
               throw new Error('The playback address is unavailable.');
             }
@@ -6429,6 +6441,124 @@ document.getElementById('btn-submit-arena-evidence')
       });
     });
   },
+
+		
+  scheduleLiveReconnect(panel, role) {
+    if (
+      !panel?.isConnected ||
+      !panel._liveEverConnected ||
+      panel._liveReconnectTimer ||
+      panel._liveReconnectInProgress
+    ) {
+      return;
+    }
+
+    const delays = [1500, 3000, 6000];
+    const attempt = Number(panel._liveReconnectAttempts || 0);
+
+    if (attempt >= delays.length) {
+      const feedback = panel.querySelector('.arena-live-feedback');
+      if (feedback) {
+        feedback.textContent =
+          'Automatic reconnect could not restore Live. Please reconnect manually.';
+      }
+      return;
+    }
+
+    panel._liveReconnectAttempts = attempt + 1;
+
+    const feedback = panel.querySelector('.arena-live-feedback');
+    if (feedback) {
+      feedback.textContent =
+        `Connection interrupted. Automatic reconnect attempt ${attempt + 1} of ${delays.length}…`;
+    }
+
+    panel._liveReconnectTimer = setTimeout(async () => {
+      panel._liveReconnectTimer = null;
+
+      if (!panel.isConnected) return;
+
+      if (panel._livePeer?.connectionState === 'connected') {
+        panel._liveReconnectAttempts = 0;
+        return;
+      }
+
+      panel._liveReconnectInProgress = true;
+
+      try {
+        this.closeLivePeer(panel);
+
+        if (role === 'host') {
+          const sessionId = panel._liveSession?.id;
+
+          if (!sessionId) {
+            throw new Error('Live Session is unavailable.');
+          }
+
+          const latest = await AURUM.LiveAPI.get(sessionId);
+          const publishUrl = latest.session?.publish_url;
+          const stream = panel._livePreviewStream;
+
+          if (!publishUrl) {
+            throw new Error('Fresh broadcast credentials are unavailable.');
+          }
+
+          if (!stream?.active) {
+            throw new Error(
+              'Camera or microphone is no longer available. Please reconnect manually.'
+            );
+          }
+
+          const peer = await this.connectLivePublisher(
+            publishUrl,
+            stream,
+            panel
+          );
+
+          panel._livePeer = peer;
+        } else {
+          const playbackUrl = panel._liveSession?.playback_url;
+
+          if (!playbackUrl) {
+            throw new Error('Live playback is unavailable.');
+          }
+
+          const peer = await this.connectLiveViewer(
+            playbackUrl,
+            panel
+          );
+
+          panel._livePeer = peer;
+        }
+
+        panel._liveReconnectInProgress = false;
+
+        if (panel._livePeer?.connectionState === 'connected') {
+          panel._liveReconnectAttempts = 0;
+        } else if (
+          ['failed', 'disconnected'].includes(
+            panel._livePeer?.connectionState
+          )
+        ) {
+          this.scheduleLiveReconnect(panel, role);
+        }
+      } catch (error) {
+        panel._liveReconnectInProgress = false;
+
+        const currentFeedback = panel.querySelector(
+          '.arena-live-feedback'
+        );
+
+        if (currentFeedback) {
+          currentFeedback.textContent =
+            `Automatic reconnect attempt failed: ${error.message}`;
+        }
+
+        this.scheduleLiveReconnect(panel, role);
+      }
+    }, delays[attempt]);
+  },
+
   waitForLiveIce(peer) {
     if (peer.iceGatheringState === 'complete') {
       return Promise.resolve();
@@ -6455,6 +6585,7 @@ document.getElementById('btn-submit-arena-evidence')
 
     async connectLivePublisher(publishUrl, stream, panel) {
     const peer = new RTCPeerConnection();
+		panel._livePeer = peer;
 
     try {
       stream.getTracks().forEach(track => {
@@ -6462,19 +6593,30 @@ document.getElementById('btn-submit-arena-evidence')
       });
 
       peer.onconnectionstatechange = () => {
-        const state = peer.connectionState;
-        const feedback = panel.querySelector('.arena-live-feedback');
+  const state = peer.connectionState;
+  const feedback = panel.querySelector('.arena-live-feedback');
 
-        if (state === 'connected' && feedback) {
-          feedback.textContent = 'Your broadcast is connected.';
-        } else if (
-          ['failed', 'disconnected'].includes(state) &&
-          feedback
-        ) {
-          feedback.textContent =
-            'Broadcast connection interrupted. Use Reconnect to try again.';
-        }
-      };
+  if (state === 'connected') {
+    panel._liveEverConnected = true;
+    panel._liveReconnectAttempts = 0;
+    panel._liveReconnectInProgress = false;
+    clearTimeout(panel._liveReconnectTimer);
+    panel._liveReconnectTimer = null;
+
+    if (feedback) {
+      feedback.textContent = 'Your broadcast is connected.';
+    }
+  } else if (
+    ['failed', 'disconnected'].includes(state)
+  ) {
+    if (feedback) {
+      feedback.textContent =
+        'Broadcast connection interrupted. Attempting automatic recovery…';
+    }
+
+    this.scheduleLiveReconnect(panel, 'host');
+  }
+};
 
       const offer = await peer.createOffer();
       await peer.setLocalDescription(offer);
@@ -6521,6 +6663,7 @@ document.getElementById('btn-submit-arena-evidence')
 	
     async connectLiveViewer(playbackUrl, panel) {
     const peer = new RTCPeerConnection();
+		panel._livePeer = peer;
 
     try {
       peer.addTransceiver('video', { direction: 'recvonly' });
@@ -6543,19 +6686,30 @@ document.getElementById('btn-submit-arena-evidence')
       };
 
       peer.onconnectionstatechange = () => {
-        const state = peer.connectionState;
-        const feedback = panel.querySelector('.arena-live-feedback');
+  const state = peer.connectionState;
+  const feedback = panel.querySelector('.arena-live-feedback');
 
-        if (state === 'connected' && feedback) {
-          feedback.textContent = 'Connected to the live broadcast.';
-        } else if (
-          ['failed', 'disconnected'].includes(state) &&
-          feedback
-        ) {
-          feedback.textContent =
-            'Live connection interrupted. Use Reconnect to try again.';
-        }
-      };
+  if (state === 'connected') {
+    panel._liveEverConnected = true;
+    panel._liveReconnectAttempts = 0;
+    panel._liveReconnectInProgress = false;
+    clearTimeout(panel._liveReconnectTimer);
+    panel._liveReconnectTimer = null;
+
+    if (feedback) {
+      feedback.textContent = 'Connected to the live broadcast.';
+    }
+  } else if (
+    ['failed', 'disconnected'].includes(state)
+  ) {
+    if (feedback) {
+      feedback.textContent =
+        'Live connection interrupted. Attempting automatic recovery…';
+    }
+
+    this.scheduleLiveReconnect(panel, 'viewer');
+  }
+};
 
       const offer = await peer.createOffer();
       await peer.setLocalDescription(offer);
@@ -6611,6 +6765,11 @@ document.getElementById('btn-submit-arena-evidence')
 
   closeLiveConnection(panel) {
     if (!panel) return;
+	  clearTimeout(panel._liveReconnectTimer);
+panel._liveReconnectTimer = null;
+panel._liveReconnectAttempts = 0;
+panel._liveReconnectInProgress = false;
+panel._liveEverConnected = false;
 
     this.closeLivePeer(panel);
 
