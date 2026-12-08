@@ -186,6 +186,7 @@ export async function getCrewTreasury(crewId, clerkId, db) {
       request.reason,
       request.status,
       request.requested_by_role,
+			request.independent_approver_user_id,
       request.independent_approver_role,
       request.required_cosigns,
       request.approved_at,
