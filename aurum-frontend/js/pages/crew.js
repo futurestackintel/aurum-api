@@ -988,9 +988,7 @@ window.CrewPage = {
             );
 
             const isRequester =
-              String(request.requested_by_username || '') ===
-              String(member.username || '');
-
+  String(request.requested_by_user_id) === currentUserId;
             const isDesignatedApprover =
               String(request.independent_approver_user_id) === currentUserId;
 
@@ -1091,7 +1089,8 @@ window.CrewPage = {
         </option>
       `).join('');
 
-      const requestFormHTML = canInitiate && balances.length
+      const requestFormHTML =
+  canInitiate && balances.length && !treasury.is_frozen
         ? `
           <div class="crew-detail-section">
             <h3>Prepare a Spending Request</h3>
