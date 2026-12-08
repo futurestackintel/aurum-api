@@ -469,6 +469,8 @@ window.CrewPage = {
         throw new Error('Crew details could not be loaded.');
       }
 
+		this.activeCrewMembers = crew.members;
+
       document.getElementById('crew-detail-modal')?.remove();
 
       let recruitmentConfig = {};
@@ -493,6 +495,8 @@ window.CrewPage = {
           `).join('')
         : '<p class="crew-detail-empty">No members found.</p>';
 
+		this.activeCrewMembers = crew.members;
+
       const modal = document.createElement('div');
       modal.id = 'crew-detail-modal';
       modal.className = 'modal-overlay';
@@ -516,6 +520,15 @@ window.CrewPage = {
             <h3>Members (${crew.members.length})</h3>
             <div class="crew-detail-members">${membersHTML}</div>
           </section>
+
+		  
+<section class="crew-detail-section" id="crew-governance-panel">
+  <h3>Crew Governance</h3>
+  <div id="crew-governance-content">
+    <p class="crew-detail-empty">Loading your role workspace...</p>
+  </div>
+</section>
+
 
           <section class="crew-detail-section">
             <h3>Invite a Member</h3>
@@ -590,6 +603,8 @@ window.CrewPage = {
 
       document.body.appendChild(modal);
 
+		await this.loadCrewGovernance(crewId, modal);
+
       modal.querySelector('#crew-detail-close')
         ?.addEventListener('click', () => modal.remove());
 
@@ -653,6 +668,336 @@ window.CrewPage = {
       AURUM.showToast(error.message || 'Could not open this crew.', 'error');
     }
   },
+
+	
+  async loadCrewGovernance(crewId, modal) {
+    const container = modal.querySelector('#crew-governance-content');
+    if (!container) return;
+
+    try {
+      const result = await AURUM.CrewAPI.getGovernanceWorkspace(crewId);
+      if (!modal.isConnected) return;
+
+      const workspace = result.workspace;
+      const member = workspace.member;
+      const permissions = workspace.permissions || [];
+      const canManageRoles = permissions.includes('manage_roles');
+
+      const permissionLabels = {
+        view_treasury: 'View Crew Treasury',
+        manage_treasury_reports: 'Manage Treasury Reports',
+        initiate_crew_spend: 'Prepare Spending Requests',
+        approve_crew_spend: 'Approve Spending Requests',
+        cosign_crew_spend: 'Co-sign Spending Requests',
+        veto_crew_spend: 'Veto Spending Requests',
+        manage_members: 'Manage Members',
+        manage_roles: 'Manage Officer Roles',
+        manage_delegations: 'Manage Vice Captain Permissions',
+        manage_crew_rules: 'Manage Crew Rules',
+        view_governance_history: 'View Governance History',
+        manage_recruitment: 'Manage Recruitment',
+        moderate_discussions: 'Moderate Crew Discussions',
+        report_crew_spend: 'Report a Financial Concern',
+        manage_invites: 'Manage Crew Invitations',
+        manage_join_requests: 'Review Join Requests',
+        remove_members: 'Remove Crew Members',
+        manage_crew_lock: 'Lock or Unlock Crew',
+        edit_crew_rules: 'Edit Crew Rules',
+        moderate_discussions: 'Moderate Crew Discussions',
+        submit_work_proposals: 'Submit Crew Work Proposals'
+      };
+
+      const roleLabel = String(member.role || 'member')
+        .replaceAll('_', ' ')
+        .replace(/\b\w/g, letter => letter.toUpperCase());
+
+      const permissionsHTML = permissions.length
+        ? permissions.map(permission => `
+            <span class="badge badge-muted">
+              ${this.escape(permissionLabels[permission] || permission)}
+            </span>
+          `).join('')
+        : '<p class="crew-detail-empty">No additional permissions are assigned.</p>';
+
+      let appointmentHTML = '';
+
+      if (workspace.pending_appointment) {
+        const appointment = workspace.pending_appointment;
+
+        appointmentHTML = `
+          <div class="crew-review-card">
+            <strong>Officer appointment awaiting your response</strong>
+            <p>
+              The Captain has invited you to serve as
+              ${this.escape(String(appointment.role).replaceAll('_', ' '))}.
+            </p>
+            <div class="crew-review-actions">
+              <button class="btn btn-primary btn-sm"
+                id="crew-officer-appointment-accept"
+                data-appointment-id="${this.escape(appointment.id)}">
+                Accept Appointment
+              </button>
+              <button class="btn btn-outline btn-sm"
+                id="crew-officer-appointment-decline"
+                data-appointment-id="${this.escape(appointment.id)}">
+                Decline
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
+      let appointHTML = '';
+
+      if (canManageRoles) {
+        const eligibleMembers = (this.activeCrewMembers || [])
+          .filter(item => item.role === 'member');
+
+        appointHTML = `
+          <div class="crew-detail-section">
+            <h3>Appoint an Officer</h3>
+            <p class="crew-detail-empty">
+              An appointment only becomes active after the selected member accepts it.
+            </p>
+
+            <form id="crew-officer-appointment-form" class="crew-detail-form">
+              <div class="input-group">
+                <label class="input-label" for="crew-officer-target">
+                  Select a crew member
+                </label>
+                <select class="input" id="crew-officer-target" required>
+                  <option value="">Choose a member</option>
+                  ${eligibleMembers.map(item => `
+                    <option value="${this.escape(item.user_id)}">
+                      ${this.escape(item.username || 'AURUM member')}
+                    </option>
+                  `).join('')}
+                </select>
+              </div>
+
+              <div class="input-group">
+                <label class="input-label" for="crew-officer-role">
+                  Officer position
+                </label>
+                <select class="input" id="crew-officer-role" required>
+                  <option value="vice_captain">Vice Captain</option>
+                  <option value="moderator">Moderator</option>
+                  <option value="treasurer">Treasurer</option>
+                </select>
+              </div>
+
+              <button class="btn btn-primary" type="submit"
+                id="crew-officer-appointment-submit">
+                Send Appointment
+              </button>
+            </form>
+          </div>
+        `;
+      }
+
+      const historyHTML = `
+        <div class="crew-detail-section">
+          <h3>Recent Governance Activity</h3>
+          <div id="crew-governance-history">
+            <p class="crew-detail-empty">Loading governance history...</p>
+          </div>
+        </div>
+      `;
+
+      container.innerHTML = `
+        <div class="crew-card-meta">
+          <span class="badge badge-muted">${this.escape(roleLabel)}</span>
+        </div>
+
+        <p class="crew-detail-empty">
+          Your role-based tools and responsibilities are shown below.
+        </p>
+
+        <div class="crew-card-meta">
+          ${permissionsHTML}
+        </div>
+
+        ${appointmentHTML}
+        ${appointHTML}
+        ${historyHTML}
+      `;
+
+      const acceptButton = container.querySelector(
+        '#crew-officer-appointment-accept'
+      );
+
+      const declineButton = container.querySelector(
+        '#crew-officer-appointment-decline'
+      );
+
+      acceptButton?.addEventListener('click', () => {
+        this.respondToOfficerAppointment(
+          acceptButton.dataset.appointmentId,
+          true,
+          crewId,
+          modal,
+          acceptButton
+        );
+      });
+
+      declineButton?.addEventListener('click', () => {
+        this.respondToOfficerAppointment(
+          declineButton.dataset.appointmentId,
+          false,
+          crewId,
+          modal,
+          declineButton
+        );
+      });
+
+      container.querySelector('#crew-officer-appointment-form')
+        ?.addEventListener('submit', event => {
+          event.preventDefault();
+          this.proposeOfficerAppointment(crewId, modal);
+        });
+
+      await this.loadCrewGovernanceHistory(crewId, modal);
+    } catch (error) {
+      if (!modal.isConnected) return;
+
+      container.innerHTML = `
+        <p class="crew-detail-empty">
+          ${this.escape(error.message || 'Governance workspace is unavailable.')}
+        </p>
+      `;
+    }
+  },
+
+  async loadCrewGovernanceHistory(crewId, modal) {
+    const container = modal.querySelector('#crew-governance-history');
+    if (!container) return;
+
+    try {
+      const result = await AURUM.CrewAPI.getGovernanceHistory(crewId, 20);
+      if (!modal.isConnected) return;
+
+      const events = result.events || [];
+
+      if (!events.length) {
+        container.innerHTML = `
+          <p class="crew-detail-empty">
+            No governance activity has been recorded yet.
+          </p>
+        `;
+        return;
+      }
+
+      const labels = {
+        officer_appointment_proposed: 'Officer appointment proposed',
+        officer_appointment_accepted: 'Officer appointment accepted',
+        officer_appointment_declined: 'Officer appointment declined'
+      };
+
+      container.innerHTML = events.map(event => {
+        const details = event.details || {};
+        const role = details.role
+          ? ` · ${String(details.role).replaceAll('_', ' ')}`
+          : '';
+
+        return `
+          <article class="crew-review-card">
+            <strong>
+              ${this.escape(labels[event.event_type] || event.event_type)}
+            </strong>
+            <p>
+              ${this.escape(event.actor_username || 'Crew member')}
+              ${event.target_username
+                ? ` → ${this.escape(event.target_username)}`
+                : ''}
+              ${this.escape(role)}
+            </p>
+            <small class="crew-field-hint">
+              ${this.escape(new Date(event.created_at).toLocaleString())}
+            </small>
+          </article>
+        `;
+      }).join('');
+    } catch {
+      container.innerHTML = `
+        <p class="crew-detail-empty">
+          Governance history could not be loaded.
+        </p>
+      `;
+    }
+  },
+
+  async proposeOfficerAppointment(crewId, modal) {
+    const targetUserId = modal.querySelector('#crew-officer-target')?.value;
+    const role = modal.querySelector('#crew-officer-role')?.value;
+    const button = modal.querySelector('#crew-officer-appointment-submit');
+
+    if (!targetUserId || !role || !button) {
+      AURUM.showToast('Select a member and officer position.', 'error');
+      return;
+    }
+
+    button.disabled = true;
+    button.textContent = 'Sending...';
+
+    try {
+      await AURUM.CrewAPI.setRole(crewId, targetUserId, role);
+
+      AURUM.showToast(
+        'Officer appointment sent. The member must accept it.',
+        'gold'
+      );
+
+      await this.openCrewDetail(crewId);
+    } catch (error) {
+      AURUM.showToast(
+        error.message || 'Could not send officer appointment.',
+        'error'
+      );
+    } finally {
+      if (button.isConnected) {
+        button.disabled = false;
+        button.textContent = 'Send Appointment';
+      }
+    }
+  },
+
+  async respondToOfficerAppointment(
+    appointmentId,
+    accept,
+    crewId,
+    modal,
+    button
+  ) {
+    if (!appointmentId || !button) return;
+
+    button.disabled = true;
+    button.textContent = accept ? 'Accepting...' : 'Declining...';
+
+    try {
+      await AURUM.CrewAPI.respondToOfficerAppointment(
+        appointmentId,
+        accept
+      );
+
+      AURUM.showToast(
+        accept
+          ? 'Officer appointment accepted. Your role is now active.'
+          : 'Officer appointment declined.',
+        'gold'
+      );
+
+      await this.openCrewDetail(crewId);
+    } catch (error) {
+      AURUM.showToast(
+        error.message || 'Could not respond to the appointment.',
+        'error'
+      );
+
+      button.disabled = false;
+      button.textContent = accept ? 'Accept Appointment' : 'Decline';
+    }
+  },
+
 
   safeExternalUrl(value) {
     if (!value) return '';
