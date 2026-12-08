@@ -339,6 +339,7 @@ window.CrewPage = {
   button.addEventListener('click', () => {
     this.openCrewDetail(button.dataset.crewOpen);
   });
+});		  
 
     list.querySelectorAll('[data-crew-request]').forEach(button => {
       button.addEventListener('click', () => this.requestToJoin(button.dataset.crewRequest, button));
