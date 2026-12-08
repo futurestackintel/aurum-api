@@ -1071,16 +1071,30 @@ export async function grantCrewRoleDelegation(
   const id = crypto.randomUUID();
   const createdAt = nowISO();
 
-  try {
-    await db
-      .prepare(`
+    try {
+    await db.batch([
+      db.prepare(`
         INSERT INTO crew_role_delegations
           (id, crew_id, vice_captain_user_id, permission,
            granted_by_user_id, created_at)
         VALUES (?, ?, ?, ?, ?, ?)
-      `)
-      .bind(id, crewId, targetUserId, permission, userRow.id, createdAt)
-      .run();
+      `).bind(id, crewId, targetUserId, permission, userRow.id, createdAt),
+
+      db.prepare(`
+        INSERT INTO crew_governance_events (
+          id, crew_id, actor_user_id, target_user_id,
+          event_type, details_json, created_at
+        )
+        VALUES (?, ?, ?, ?, 'vice_captain_permission_granted', ?, ?)
+      `).bind(
+        crypto.randomUUID(),
+        crewId,
+        userRow.id,
+        targetUserId,
+        JSON.stringify({ permission }),
+        createdAt
+      ),
+    ]);
   } catch (error) {
     if (String(error?.message || '').includes('UNIQUE')) {
       return { error: 'This permission has already been granted' };
@@ -1123,19 +1137,43 @@ export async function revokeCrewRoleDelegation(
     return { error: 'Only the crew captain can revoke permissions' };
   }
 
-  const result = await db
-    .prepare(`
+    const existing = await db.prepare(`
+    SELECT id
+    FROM crew_role_delegations
+    WHERE crew_id = ?
+      AND vice_captain_user_id = ?
+      AND permission = ?
+  `).bind(crewId, targetUserId, permission).first();
+
+  if (!existing) {
+    return { error: 'Delegation not found' };
+  }
+
+  const revokedAt = nowISO();
+
+  await db.batch([
+    db.prepare(`
       DELETE FROM crew_role_delegations
       WHERE crew_id = ?
         AND vice_captain_user_id = ?
         AND permission = ?
-    `)
-    .bind(crewId, targetUserId, permission)
-    .run();
+    `).bind(crewId, targetUserId, permission),
 
-  if (!result.meta?.changes) {
-    return { error: 'Delegation not found' };
-  }
+    db.prepare(`
+      INSERT INTO crew_governance_events (
+        id, crew_id, actor_user_id, target_user_id,
+        event_type, details_json, created_at
+      )
+      VALUES (?, ?, ?, ?, 'vice_captain_permission_revoked', ?, ?)
+    `).bind(
+      crypto.randomUUID(),
+      crewId,
+      userRow.id,
+      targetUserId,
+      JSON.stringify({ permission }),
+      revokedAt
+    ),
+  ]);
 
   return { success: true, revoked: true };
 }
@@ -1236,6 +1274,26 @@ export async function setCrewMemberRole(crewId, clerkId, targetUserId, newRole, 
       action,
       previousRole,
       newRole,
+      now
+    ),
+	      db.prepare(`
+      INSERT INTO crew_governance_events (
+        id, crew_id, actor_user_id, target_user_id,
+        event_type, details_json, created_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).bind(
+      crypto.randomUUID(),
+      crewId,
+      actorId,
+      targetUserId,
+      newRole === 'member' && previousRole !== 'member'
+        ? 'officer_role_removed'
+        : 'officer_role_changed',
+      JSON.stringify({
+        previous_role: previousRole,
+        new_role: newRole,
+      }),
       now
     ),
 	  ...(previousRole === 'vice_captain' && newRole !== 'vice_captain'
