@@ -769,6 +769,38 @@ if (roleMatch && method === 'POST') {
       return jsonResponse({ error: 'role is required' }, 400);
     }
 
+	  if (roleMatch && method === 'DELETE') {
+  const user = await requireAuth(request, env);
+  if (user.error) return jsonResponse({ error: user.error }, 401);
+
+  try {
+    const body = await request.json();
+
+    if (!body.target_user_id) {
+      return jsonResponse({ error: 'target_user_id is required' }, 400);
+    }
+
+    const result = await setCrewMemberRole(
+      roleMatch[1],
+      user.id,
+      body.target_user_id,
+      'member',
+      db
+    );
+
+    if (result.error) {
+      return jsonResponse({ error: result.error }, 400);
+    }
+
+    return jsonResponse(result);
+  } catch (err) {
+    console.error('Remove crew officer role error:', err);
+    return jsonResponse({
+      error: 'Unable to remove officer role. Please try again.',
+    }, 500);
+  }
+}
+
     
 const result = await proposeCrewOfficerAppointment(
   roleMatch[1],
