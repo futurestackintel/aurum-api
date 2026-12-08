@@ -1,0 +1,875 @@
+
+import { AccountProvisioningService } from './accountProvisioning.js';
+import { LedgerService } from './ledger.js';
+import { toMinorUnits } from './money.js';
+
+const LAUNCH_CURRENCIES = ['NGN', 'USD', 'GHS', 'KES', 'ZAR'];
+
+function nowISO() {
+  return new Date().toISOString();
+}
+
+async function getUserId(clerkId, db) {
+  const user = await db.prepare(`
+    SELECT id FROM users WHERE clerk_id = ?
+  `).bind(clerkId).first();
+
+  return user?.id || null;
+}
+
+async function getMember(crewId, userId, db) {
+  return db.prepare(`
+    SELECT role
+    FROM crew_members
+    WHERE crew_id = ? AND user_id = ?
+  `).bind(crewId, userId).first();
+}
+
+async function getRequest(requestId, db) {
+  return db.prepare(`
+    SELECT *
+    FROM crew_treasury_spend_requests
+    WHERE id = ?
+  `).bind(requestId).first();
+}
+
+async function getAccountBalance(accountId, db) {
+  const row = await db.prepare(`
+    SELECT COALESCE(
+      SUM(
+        CASE
+          WHEN entry.entry_side = 'credit' THEN entry.amount_minor
+          ELSE -entry.amount_minor
+        END
+      ),
+      0
+    ) AS balance_minor
+    FROM ledger_entries entry
+    JOIN ledger_transactions transaction
+      ON transaction.id = entry.transaction_id
+    WHERE entry.account_id = ?
+      AND transaction.status = 'posted'
+  `).bind(accountId).first();
+
+  return Number(row?.balance_minor || 0);
+}
+
+async function getCrewAccounts(crewId, currencyCode, db) {
+  const provisioning = new AccountProvisioningService(db);
+  const provisioned = await provisioning.provisionCrewAccounts(
+    crewId,
+    currencyCode
+  );
+
+  const available = provisioned.accounts.find(
+    account => account.account_code ===
+      `CREW:AVAILABLE:${crewId}:${currencyCode}`
+  );
+
+  const held = provisioned.accounts.find(
+    account => account.account_code ===
+      `CREW:HELD:${crewId}:${currencyCode}`
+  );
+
+  if (!available || !held) {
+    throw new Error(`Crew Treasury accounts are unavailable for ${currencyCode}`);
+  }
+
+  return { available, held };
+}
+
+async function getEnabledLaunchCurrencies(db) {
+  const { results } = await db.prepare(`
+    SELECT currency_code, minor_unit_exponent
+    FROM financial_currencies
+    WHERE is_enabled = 1
+      AND currency_code IN ('NGN', 'USD', 'GHS', 'KES', 'ZAR')
+    ORDER BY CASE currency_code
+      WHEN 'NGN' THEN 1
+      WHEN 'USD' THEN 2
+      WHEN 'GHS' THEN 3
+      WHEN 'KES' THEN 4
+      WHEN 'ZAR' THEN 5
+      ELSE 6
+    END
+  `).all();
+
+  return results || [];
+}
+
+async function writeAuditEvent(
+  db,
+  crewId,
+  requestId,
+  actorUserId,
+  eventType,
+  details = {}
+) {
+  await db.prepare(`
+    INSERT INTO crew_treasury_audit_events (
+      id,
+      crew_id,
+      request_id,
+      actor_user_id,
+      event_type,
+      details_json,
+      created_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).bind(
+    crypto.randomUUID(),
+    crewId,
+    requestId || null,
+    actorUserId || null,
+    eventType,
+    JSON.stringify(details),
+    nowISO()
+  ).run();
+}
+
+export async function getCrewTreasury(crewId, clerkId, db) {
+  const userId = await getUserId(clerkId, db);
+  if (!userId) return { error: 'User not found' };
+
+  const membership = await getMember(crewId, userId, db);
+  if (!membership) {
+    return { error: 'You are not a member of this crew' };
+  }
+
+  const crew = await db.prepare(`
+    SELECT id, is_frozen
+    FROM crews
+    WHERE id = ?
+  `).bind(crewId).first();
+
+  if (!crew) return { error: 'Crew not found' };
+
+  const currencies = await getEnabledLaunchCurrencies(db);
+  const balances = [];
+
+  for (const currency of currencies) {
+    const accounts = await getCrewAccounts(
+      crewId,
+      currency.currency_code,
+      db
+    );
+
+    const [availableMinor, heldMinor] = await Promise.all([
+      getAccountBalance(accounts.available.id, db),
+      getAccountBalance(accounts.held.id, db),
+    ]);
+
+    balances.push({
+      currency_code: currency.currency_code,
+      minor_unit_exponent: currency.minor_unit_exponent,
+      available_minor: availableMinor,
+      held_minor: heldMinor,
+    });
+  }
+
+  const legacy = await db.prepare(`
+    SELECT
+      balance_usd_text,
+      total_funded_usd_text,
+      total_spent_usd_text,
+      status,
+      captured_at
+    FROM crew_treasury_legacy_snapshots
+    WHERE crew_id = ?
+  `).bind(crewId).first();
+
+  const { results: requests } = await db.prepare(`
+    SELECT
+      request.id,
+      request.currency_code,
+      request.amount_minor,
+      request.reason,
+      request.status,
+      request.requested_by_role,
+      request.independent_approver_role,
+      request.required_cosigns,
+      request.approved_at,
+      request.created_at,
+      requester.username AS requested_by_username,
+      approver.username AS approver_username,
+      (
+        SELECT COUNT(*)
+        FROM crew_treasury_spend_approvals approval
+        WHERE approval.request_id = request.id
+          AND approval.approval_type = 'moderator_cosign'
+      ) AS cosigns_received
+    FROM crew_treasury_spend_requests request
+    LEFT JOIN users requester
+      ON requester.id = request.requested_by_user_id
+    LEFT JOIN users approver
+      ON approver.id = request.independent_approver_user_id
+    WHERE request.crew_id = ?
+    ORDER BY request.created_at DESC
+    LIMIT 50
+  `).bind(crewId).all();
+
+  return {
+    treasury: {
+      crew_id: crewId,
+      is_frozen: Boolean(crew.is_frozen),
+      balances,
+      legacy_reconciliation: legacy || null,
+      spend_requests: requests || [],
+    },
+  };
+}
+
+export async function createCrewSpendRequest(
+  crewId,
+  clerkId,
+  body,
+  db
+) {
+  const userId = await getUserId(clerkId, db);
+  if (!userId) return { error: 'User not found' };
+
+  const membership = await getMember(crewId, userId, db);
+  if (!membership) {
+    return { error: 'You are not a member of this crew' };
+  }
+
+  if (!['captain', 'treasurer'].includes(membership.role)) {
+    return {
+      error: 'Only the Captain or Treasurer can prepare a Crew spending request',
+    };
+  }
+
+  const crew = await db.prepare(`
+    SELECT is_frozen
+    FROM crews
+    WHERE id = ?
+  `).bind(crewId).first();
+
+  if (!crew) return { error: 'Crew not found' };
+  if (crew.is_frozen) {
+    return { error: 'Crew Treasury is frozen. New spending requests are blocked.' };
+  }
+
+  const currencyCode = String(body.currency_code || '').trim().toUpperCase();
+  if (!LAUNCH_CURRENCIES.includes(currencyCode)) {
+    return { error: 'Choose one of AURUM’s enabled launch currencies' };
+  }
+
+  const currency = await db.prepare(`
+    SELECT minor_unit_exponent
+    FROM financial_currencies
+    WHERE currency_code = ?
+      AND is_enabled = 1
+  `).bind(currencyCode).first();
+
+  if (!currency) return { error: `${currencyCode} is not currently enabled` };
+
+  const reason = String(body.reason || '').trim();
+  if (!reason || reason.length > 1000) {
+    return { error: 'A reason of 1–1000 characters is required' };
+  }
+
+  let amountMinor;
+
+  try {
+    amountMinor = toMinorUnits(
+      String(body.amount ?? '').trim(),
+      currency.minor_unit_exponent
+    );
+  } catch (error) {
+    return { error: error.message };
+  }
+
+  if (amountMinor <= 0) {
+    return { error: 'The requested amount must be greater than zero' };
+  }
+
+  const approverRole = membership.role === 'captain'
+    ? 'treasurer'
+    : 'captain';
+
+  const independentApprover = await db.prepare(`
+    SELECT user_id
+    FROM crew_members
+    WHERE crew_id = ?
+      AND role = ?
+    LIMIT 1
+  `).bind(crewId, approverRole).first();
+
+  if (!independentApprover) {
+    return {
+      error: `A ${approverRole.replace('_', ' ')} must be appointed before this request can be submitted. The requester cannot approve their own request.`,
+    };
+  }
+
+  const { results: moderators } = await db.prepare(`
+    SELECT user_id
+    FROM crew_members
+    WHERE crew_id = ?
+      AND role = 'moderator'
+  `).bind(crewId).all();
+
+  const accounts = await getCrewAccounts(crewId, currencyCode, db);
+  const availableMinor = await getAccountBalance(
+    accounts.available.id,
+    db
+  );
+
+  if (availableMinor < amountMinor) {
+    return {
+      error: 'The Crew Treasury does not have enough available funds in this currency',
+      available_minor: availableMinor,
+      requested_minor: amountMinor,
+      currency_code: currencyCode,
+    };
+  }
+
+  const requestId = crypto.randomUUID();
+  const reservationTransactionId = crypto.randomUUID();
+  const now = nowISO();
+  const ledger = new LedgerService(db);
+
+  await ledger.postTransaction({
+    transactionId: reservationTransactionId,
+    idempotencyScope: 'crew-treasury-reservation',
+    idempotencyKey: requestId,
+    sourceModule: 'crew_treasury',
+    transactionType: 'reservation',
+    actorType: 'member',
+    actorId: userId,
+    description: 'Reserve funds for a Crew spending request',
+    reference: requestId,
+    metadata: {
+      crew_id: crewId,
+      request_id: requestId,
+      currency_code: currencyCode,
+      amount_minor: amountMinor,
+    },
+    entries: [
+      {
+        accountId: accounts.available.id,
+        currencyCode,
+        side: 'debit',
+        amountMinor,
+        description: 'Crew funds reserved for pending spend',
+      },
+      {
+        accountId: accounts.held.id,
+        currencyCode,
+        side: 'credit',
+        amountMinor,
+        description: 'Crew spending request reserve',
+      },
+    ],
+    atomicStatements: [
+      db.prepare(`
+        INSERT INTO crew_treasury_spend_requests (
+          id,
+          crew_id,
+          requested_by_user_id,
+          requested_by_role,
+          independent_approver_user_id,
+          independent_approver_role,
+          currency_code,
+          amount_minor,
+          reason,
+          status,
+          required_cosigns,
+          reservation_transaction_id,
+          created_at,
+          updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_approval', ?, ?, ?, ?)
+      `).bind(
+        requestId,
+        crewId,
+        userId,
+        membership.role,
+        independentApprover.user_id,
+        approverRole,
+        currencyCode,
+        amountMinor,
+        reason,
+        moderators.length,
+        reservationTransactionId,
+        now,
+        now
+      ),
+
+      db.prepare(`
+        INSERT INTO crew_treasury_audit_events (
+          id,
+          crew_id,
+          request_id,
+          actor_user_id,
+          event_type,
+          details_json,
+          created_at
+        )
+        VALUES (?, ?, ?, ?, 'spend_request_created', ?, ?)
+      `).bind(
+        crypto.randomUUID(),
+        crewId,
+        requestId,
+        userId,
+        JSON.stringify({
+          currency_code: currencyCode,
+          amount_minor: amountMinor,
+          required_cosigns: moderators.length,
+          independent_approver_role: approverRole,
+        }),
+        now
+      ),
+    ],
+  });
+
+  return {
+    spend_request: {
+      id: requestId,
+      status: 'pending_approval',
+      currency_code: currencyCode,
+      amount_minor: amountMinor,
+      required_cosigns: moderators.length,
+      independent_approver_role: approverRole,
+    },
+  };
+}
+
+export async function approveCrewSpendRequest(
+  requestId,
+  clerkId,
+  db
+) {
+  const userId = await getUserId(clerkId, db);
+  if (!userId) return { error: 'User not found' };
+
+  const request = await getRequest(requestId, db);
+  if (!request) return { error: 'Spending request not found' };
+
+  if (!['pending_approval', 'pending_cosign'].includes(request.status)) {
+    return { error: `This request is already ${request.status}` };
+  }
+
+  if (request.independent_approver_user_id !== userId) {
+    return {
+      error: `Only the independent ${request.independent_approver_role.replace('_', ' ')} can approve this request`,
+    };
+  }
+
+  if (request.requested_by_user_id === userId) {
+    return { error: 'You cannot approve your own spending request' };
+  }
+
+  const membership = await getMember(request.crew_id, userId, db);
+  if (!membership || membership.role !== request.independent_approver_role) {
+    return {
+      error: 'Your officer appointment has changed. This approval is no longer valid.',
+    };
+  }
+
+  const existing = await db.prepare(`
+    SELECT id
+    FROM crew_treasury_spend_approvals
+    WHERE request_id = ?
+      AND user_id = ?
+      AND approval_type = 'independent_approval'
+  `).bind(requestId, userId).first();
+
+  if (existing) return { error: 'You have already approved this request' };
+
+  const { results: cosigns } = await db.prepare(`
+    SELECT id
+    FROM crew_treasury_spend_approvals
+    WHERE request_id = ?
+      AND approval_type = 'moderator_cosign'
+  `).bind(requestId).all();
+
+  const nextStatus = cosigns.length >= request.required_cosigns
+    ? 'approved'
+    : request.required_cosigns > 0
+      ? 'pending_cosign'
+      : 'approved';
+
+  const now = nowISO();
+
+  try {
+    await db.batch([
+      db.prepare(`
+        INSERT INTO crew_treasury_spend_approvals (
+          id, request_id, user_id, approval_type, created_at
+        )
+        VALUES (?, ?, ?, 'independent_approval', ?)
+      `).bind(crypto.randomUUID(), requestId, userId, now),
+
+      db.prepare(`
+        UPDATE crew_treasury_spend_requests
+        SET status = ?,
+            approved_at = ?,
+            updated_at = ?
+        WHERE id = ?
+          AND status IN ('pending_approval', 'pending_cosign')
+      `).bind(nextStatus, now, now, requestId),
+
+      db.prepare(`
+        INSERT INTO crew_treasury_audit_events (
+          id, crew_id, request_id, actor_user_id,
+          event_type, details_json, created_at
+        )
+        VALUES (?, ?, ?, ?, 'spend_request_independently_approved', '{}', ?)
+      `).bind(
+        crypto.randomUUID(),
+        request.crew_id,
+        requestId,
+        userId,
+        now
+      ),
+    ]);
+  } catch (error) {
+    if (String(error.message).includes('UNIQUE')) {
+      return { error: 'This approval has already been recorded' };
+    }
+    throw error;
+  }
+
+  return {
+    spend_request: {
+      id: requestId,
+      status: nextStatus,
+      approved_at: now,
+    },
+  };
+}
+
+export async function cosignCrewTreasurySpend(
+  requestId,
+  clerkId,
+  db
+) {
+  const userId = await getUserId(clerkId, db);
+  if (!userId) return { error: 'User not found' };
+
+  const request = await getRequest(requestId, db);
+  if (!request) return { error: 'Spending request not found' };
+
+  if (!['pending_approval', 'pending_cosign'].includes(request.status)) {
+    return { error: `This request is already ${request.status}` };
+  }
+
+  if (request.requested_by_user_id === userId) {
+    return { error: 'The requester cannot co-sign their own spending request' };
+  }
+
+  const membership = await getMember(request.crew_id, userId, db);
+  if (!membership || membership.role !== 'moderator') {
+    return { error: 'Only an appointed Crew Moderator can co-sign spending requests' };
+  }
+
+  const existing = await db.prepare(`
+    SELECT id
+    FROM crew_treasury_spend_approvals
+    WHERE request_id = ?
+      AND user_id = ?
+      AND approval_type = 'moderator_cosign'
+  `).bind(requestId, userId).first();
+
+  if (existing) return { error: 'You have already co-signed this request' };
+
+  const { results: previousCosigns } = await db.prepare(`
+    SELECT id
+    FROM crew_treasury_spend_approvals
+    WHERE request_id = ?
+      AND approval_type = 'moderator_cosign'
+  `).bind(requestId).all();
+
+  const independentApproval = await db.prepare(`
+    SELECT id
+    FROM crew_treasury_spend_approvals
+    WHERE request_id = ?
+      AND approval_type = 'independent_approval'
+  `).bind(requestId).first();
+
+  const cosignsAfterThis = previousCosigns.length + 1;
+  const approved = Boolean(independentApproval) &&
+    cosignsAfterThis >= request.required_cosigns;
+
+  const nextStatus = approved
+    ? 'approved'
+    : independentApproval
+      ? 'pending_cosign'
+      : 'pending_approval';
+
+  const now = nowISO();
+
+  try {
+    await db.batch([
+      db.prepare(`
+        INSERT INTO crew_treasury_spend_approvals (
+          id, request_id, user_id, approval_type, created_at
+        )
+        VALUES (?, ?, ?, 'moderator_cosign', ?)
+      `).bind(crypto.randomUUID(), requestId, userId, now),
+
+      db.prepare(`
+        UPDATE crew_treasury_spend_requests
+        SET status = ?,
+            updated_at = ?
+        WHERE id = ?
+          AND status IN ('pending_approval', 'pending_cosign')
+      `).bind(nextStatus, now, requestId),
+
+      db.prepare(`
+        INSERT INTO crew_treasury_audit_events (
+          id, crew_id, request_id, actor_user_id,
+          event_type, details_json, created_at
+        )
+        VALUES (?, ?, ?, ?, 'spend_request_moderator_cosigned', ?, ?)
+      `).bind(
+        crypto.randomUUID(),
+        request.crew_id,
+        requestId,
+        userId,
+        JSON.stringify({
+          cosigns_received: cosignsAfterThis,
+          required_cosigns: request.required_cosigns,
+        }),
+        now
+      ),
+    ]);
+  } catch (error) {
+    if (String(error.message).includes('UNIQUE')) {
+      return { error: 'You have already co-signed this request' };
+    }
+    throw error;
+  }
+
+  return {
+    spend_request: {
+      id: requestId,
+      status: nextStatus,
+      cosigns_received: cosignsAfterThis,
+      required_cosigns: request.required_cosigns,
+    },
+  };
+}
+
+async function releaseCrewSpendReservation(
+  request,
+  actorUserId,
+  terminalStatus,
+  reason,
+  db,
+  extraStatements = []
+) {
+  const accounts = await getCrewAccounts(
+    request.crew_id,
+    request.currency_code,
+    db
+  );
+
+  const ledger = new LedgerService(db);
+  const transactionId = crypto.randomUUID();
+  const now = nowISO();
+
+  await ledger.postTransaction({
+    transactionId,
+    idempotencyScope: 'crew-treasury-reservation-release',
+    idempotencyKey: `${request.id}:${terminalStatus}`,
+    sourceModule: 'crew_treasury',
+    transactionType: 'reservation_release',
+    actorType: 'member',
+    actorId: actorUserId,
+    description: `Release reserved Crew spending funds (${terminalStatus})`,
+    reference: request.id,
+    metadata: {
+      crew_id: request.crew_id,
+      request_id: request.id,
+      currency_code: request.currency_code,
+      amount_minor: request.amount_minor,
+      terminal_status: terminalStatus,
+      reason,
+    },
+    entries: [
+      {
+        accountId: accounts.held.id,
+        currencyCode: request.currency_code,
+        side: 'debit',
+        amountMinor: request.amount_minor,
+        description: 'Release reserved Crew funds',
+      },
+      {
+        accountId: accounts.available.id,
+        currencyCode: request.currency_code,
+        side: 'credit',
+        amountMinor: request.amount_minor,
+        description: 'Return funds to Crew available balance',
+      },
+    ],
+    atomicStatements: [
+      db.prepare(`
+        UPDATE crew_treasury_spend_requests
+        SET status = 'releasing',
+            updated_at = ?
+        WHERE id = ?
+          AND status IN ('pending_approval', 'pending_cosign')
+      `).bind(now, request.id),
+
+      ...extraStatements,
+
+      db.prepare(`
+        INSERT INTO crew_treasury_audit_events (
+          id, crew_id, request_id, actor_user_id,
+          event_type, details_json, created_at
+        )
+        VALUES (?, ?, ?, ?, 'spend_reservation_release_started', ?, ?)
+      `).bind(
+        crypto.randomUUID(),
+        request.crew_id,
+        request.id,
+        actorUserId,
+        JSON.stringify({ terminal_status: terminalStatus, reason }),
+        now
+      ),
+    ],
+    atomicStatementsAfterPosting: [
+      db.prepare(`
+        UPDATE crew_treasury_spend_requests
+        SET status = ?,
+            updated_at = ?
+        WHERE id = ?
+          AND status = 'releasing'
+      `).bind(terminalStatus, now, request.id),
+
+      db.prepare(`
+        INSERT INTO crew_treasury_audit_events (
+          id, crew_id, request_id, actor_user_id,
+          event_type, details_json, created_at
+        )
+        VALUES (?, ?, ?, ?, 'spend_reservation_released', ?, ?)
+      `).bind(
+        crypto.randomUUID(),
+        request.crew_id,
+        request.id,
+        actorUserId,
+        JSON.stringify({ terminal_status: terminalStatus }),
+        now
+      ),
+    ],
+  });
+
+  return {
+    spend_request: {
+      id: request.id,
+      status: terminalStatus,
+      currency_code: request.currency_code,
+      amount_minor: request.amount_minor,
+    },
+  };
+}
+
+export async function vetoCrewTreasurySpend(
+  requestId,
+  clerkId,
+  reason,
+  db
+) {
+  const userId = await getUserId(clerkId, db);
+  if (!userId) return { error: 'User not found' };
+
+  const request = await getRequest(requestId, db);
+  if (!request) return { error: 'Spending request not found' };
+
+  if (!['pending_approval', 'pending_cosign'].includes(request.status)) {
+    return { error: `This request is already ${request.status}` };
+  }
+
+  if (request.requested_by_user_id === userId) {
+    return { error: 'The requester cannot veto their own spending request' };
+  }
+
+  const membership = await getMember(request.crew_id, userId, db);
+  if (!membership || membership.role !== 'moderator') {
+    return { error: 'Only an appointed Crew Moderator can veto a spending request' };
+  }
+
+  const vetoReason = String(reason || '').trim();
+  if (!vetoReason || vetoReason.length > 1000) {
+    return { error: 'A veto reason of 1–1000 characters is required' };
+  }
+
+  const now = nowISO();
+
+  const approvalStatement = db.prepare(`
+    INSERT INTO crew_treasury_spend_approvals (
+      id, request_id, user_id, approval_type, reason, created_at
+    )
+    VALUES (?, ?, ?, 'veto', ?, ?)
+  `).bind(
+    crypto.randomUUID(),
+    requestId,
+    userId,
+    vetoReason,
+    now
+  );
+
+  return releaseCrewSpendReservation(
+    request,
+    userId,
+    'rejected',
+    vetoReason,
+    db,
+    [approvalStatement]
+  );
+}
+
+export async function getCrewTreasuryAuditHistory(
+  crewId,
+  clerkId,
+  limit = 50,
+  db
+) {
+  const userId = await getUserId(clerkId, db);
+  if (!userId) return { error: 'User not found' };
+
+  const membership = await getMember(crewId, userId, db);
+  if (!membership) {
+    return { error: 'You are not a member of this crew' };
+  }
+
+  const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
+
+  const { results } = await db.prepare(`
+    SELECT
+      event.id,
+      event.request_id,
+      event.event_type,
+      event.details_json,
+      event.created_at,
+      actor.username AS actor_username
+    FROM crew_treasury_audit_events event
+    LEFT JOIN users actor
+      ON actor.id = event.actor_user_id
+    WHERE event.crew_id = ?
+    ORDER BY event.created_at DESC
+    LIMIT ?
+  `).bind(crewId, safeLimit).all();
+
+  return {
+    events: (results || []).map(event => {
+      let details = {};
+      try {
+        details = JSON.parse(event.details_json || '{}');
+      } catch {
+        details = {};
+      }
+
+      return {
+        id: event.id,
+        request_id: event.request_id,
+        event_type: event.event_type,
+        details,
+        created_at: event.created_at,
+        actor_username: event.actor_username || null,
+      };
+    }),
+  };
+}
