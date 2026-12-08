@@ -752,6 +752,7 @@ if (recruitmentMatch && method === 'PATCH') {
   }
 
   // ── POST /api/crews/:id/roles — captain manages crew roles ──
+
 const roleMatch = path.match(/^\/api\/crews\/([^/]+)\/roles$/);
 
 if (roleMatch && method === 'POST') {
@@ -769,7 +770,28 @@ if (roleMatch && method === 'POST') {
       return jsonResponse({ error: 'role is required' }, 400);
     }
 
-	  if (roleMatch && method === 'DELETE') {
+    const result = await proposeCrewOfficerAppointment(
+      roleMatch[1],
+      user.id,
+      body.target_user_id,
+      body.role,
+      db
+    );
+
+    if (result.error) {
+      return jsonResponse({ error: result.error }, 400);
+    }
+
+    return jsonResponse(result);
+  } catch (err) {
+    console.error('Set crew role error:', err);
+    return jsonResponse({
+      error: 'Unable to update crew role. Please try again.',
+    }, 500);
+  }
+}
+
+if (roleMatch && method === 'DELETE') {
   const user = await requireAuth(request, env);
   if (user.error) return jsonResponse({ error: user.error }, 401);
 
@@ -801,24 +823,6 @@ if (roleMatch && method === 'POST') {
   }
 }
 
-    
-const result = await proposeCrewOfficerAppointment(
-  roleMatch[1],
-  user.id,
-  body.target_user_id,
-  body.role,
-  db
-);
-
-
-    if (result.error) return jsonResponse({ error: result.error }, 400);
-
-    return jsonResponse(result);
-  } catch (err) {
-    console.error('Set crew role error:', err);
-    return jsonResponse({ error: 'Unable to update crew role. Please try again.' }, 500);
-  }
-}
   // ── POST /api/crews/:id/disband — captain disbands crew ─────
   const disbandMatch = path.match(/^\/api\/crews\/([^/]+)\/disband$/);
   if (disbandMatch && method === 'POST') {
