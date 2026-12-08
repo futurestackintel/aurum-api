@@ -9,6 +9,7 @@ const OFFICER_ROLES = [
   'treasurer',
 ];
 
+const ROLE_PERMISSIONS = {
   captain: [
     'view_treasury',
     'manage_treasury_reports',
