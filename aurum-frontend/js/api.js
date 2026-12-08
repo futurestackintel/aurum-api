@@ -825,6 +825,23 @@ const CrewAPI = {
     apiRequest('POST', `/api/crews/${crewId}/kick`, { target_user_id: targetUserId }),
   setLocked: (crewId, locked) =>
     apiRequest('POST', `/api/crews/${crewId}/lock`, { locked }),
+	
+  getGovernanceWorkspace: (crewId) =>
+    apiRequest('GET', `/api/crews/${crewId}/governance/workspace`),
+
+  getGovernanceHistory: (crewId, limit = 50) =>
+    apiRequest(
+      'GET',
+      `/api/crews/${crewId}/governance/history?limit=${limit}`
+    ),
+
+  respondToOfficerAppointment: (appointmentId, accept) =>
+    apiRequest(
+      'POST',
+      `/api/crew-role-appointments/${appointmentId}/respond`,
+      { accept }
+    ),
+
   setRole: (crewId, targetUserId, role) =>
   apiRequest('POST', `/api/crews/${crewId}/roles`, {
     target_user_id: targetUserId,
