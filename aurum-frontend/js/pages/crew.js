@@ -8,6 +8,7 @@ window.CrewPage = {
   container: null,
   initialized: false,
   crews: [],
+  pendingInvites: [],
   activeApplicationCrew: null,
 
   escape(value) {
@@ -57,6 +58,11 @@ window.CrewPage = {
           <button class="btn btn-outline" id="crew-page-refresh">
             Refresh
           </button>
+        </section>
+		
+        <section class="crew-invitations-section" id="crew-invitations-section" style="display:none;">
+          <h2>My Crew Invitations</h2>
+          <div id="crew-invitations-list"></div>
         </section>
 
         <div class="crew-page-count" id="crew-page-count"></div>
@@ -184,6 +190,26 @@ window.CrewPage = {
       .crew-evidence-settings{display:grid;gap:10px;padding:12px;border:1px solid var(--color-border);border-radius:10px}
       .crew-evidence-settings label{display:flex;gap:9px;align-items:center;font-size:var(--text-sm)}
       .crew-modal-actions{display:flex;gap:10px;margin-top:18px}
+	        .crew-invitations-section{margin:0 0 24px;padding:16px;border:1px solid var(--color-border);border-radius:14px}
+      .crew-invitations-section h2{font-size:18px;margin:0 0 12px}
+      .crew-invite-card{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--color-border)}
+      .crew-invite-card:first-child{border-top:0}
+      .crew-invite-card p{font-size:var(--text-sm);color:var(--color-text-muted);margin:4px 0 0}
+      .crew-invite-actions{display:flex;gap:8px;flex-shrink:0}
+      .crew-detail-section{margin-top:24px;padding-top:18px;border-top:1px solid var(--color-border)}
+      .crew-detail-section h3{font-size:17px;margin:0 0 12px}
+      .crew-detail-member{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--color-border)}
+      .crew-detail-member span{color:var(--color-text-muted);font-size:var(--text-sm)}
+      .crew-review-card{padding:14px 0;border-bottom:1px solid var(--color-border)}
+      .crew-review-card p{font-size:var(--text-sm);line-height:1.6;overflow-wrap:anywhere}
+      .crew-review-links{display:flex;gap:10px;flex-wrap:wrap;font-size:var(--text-sm)}
+      .crew-review-actions{display:flex;gap:8px;margin-top:12px}
+      .crew-review-actions button{flex:1}
+      .crew-detail-form{display:grid;gap:12px}
+      .crew-detail-form .input-group{margin:0}
+      .crew-detail-form .crew-evidence-settings{margin-top:4px}
+      .crew-detail-empty{font-size:var(--text-sm);color:var(--color-text-muted)}
+      @media(max-width:520px){.crew-invite-card{align-items:flex-start;flex-direction:column}.crew-invite-actions{width:100%}.crew-invite-actions button{flex:1}}
       @media(max-width:520px){.crew-page-header{flex-direction:column}.crew-page-header button{width:100%}.crew-discovery-tools{flex-direction:column}.crew-modal-actions{flex-direction:column}}
     `;
     document.getElementById('crew-page-styles')?.remove();
@@ -250,15 +276,27 @@ window.CrewPage = {
     document.getElementById('crew-page-create-modal').style.display = 'flex';
   },
 
-  async loadCrews() {
+    async loadCrews() {
     const list = document.getElementById('crew-page-list');
     if (!list) return;
 
     list.innerHTML = '<div class="empty-state">Loading crews...</div>';
 
     try {
-      const result = await AURUM.CrewAPI.getCrews(50, 0);
-      this.crews = Array.isArray(result) ? result : (result.crews || []);
+      const [crewResult, inviteResult] = await Promise.all([
+        AURUM.CrewAPI.getCrews(50, 0),
+        AURUM.CrewAPI.getMyPendingInvites().catch(() => ({ invites: [] }))
+      ]);
+
+      this.crews = Array.isArray(crewResult)
+        ? crewResult
+        : (crewResult.crews || []);
+
+      this.pendingInvites = Array.isArray(inviteResult?.invites)
+        ? inviteResult.invites
+        : [];
+
+      this.renderInvitations();
       this.renderCrews();
     } catch (error) {
       list.innerHTML = `
@@ -267,11 +305,80 @@ window.CrewPage = {
           <p>${this.escape(error.message || 'Please try again.')}</p>
           <button class="btn btn-outline btn-sm" id="crew-page-retry">Try Again</button>
         </div>`;
+
       document.getElementById('crew-page-retry')
         ?.addEventListener('click', () => this.loadCrews());
     }
   },
 
+  renderInvitations() {
+    const section = document.getElementById('crew-invitations-section');
+    const list = document.getElementById('crew-invitations-list');
+
+    if (!section || !list) return;
+
+    if (!this.pendingInvites.length) {
+      section.style.display = 'none';
+      list.innerHTML = '';
+      return;
+    }
+
+    section.style.display = 'block';
+
+    list.innerHTML = this.pendingInvites.map(invite => `
+      <article class="crew-invite-card">
+        <div>
+          <strong>${this.escape(invite.crew_name || 'AURUM Crew')}</strong>
+          <p>${this.escape(invite.crew_description || 'You have been invited to join this crew.')}</p>
+        </div>
+        <div class="crew-invite-actions">
+          <button class="btn btn-primary btn-sm"
+            data-crew-invite-accept="${this.escape(invite.id)}">
+            Accept
+          </button>
+          <button class="btn btn-outline btn-sm"
+            data-crew-invite-decline="${this.escape(invite.id)}">
+            Decline
+          </button>
+        </div>
+      </article>
+    `).join('');
+
+    list.querySelectorAll('[data-crew-invite-accept]').forEach(button => {
+      button.addEventListener('click', () =>
+        this.respondToInvitation(button.dataset.crewInviteAccept, true, button)
+      );
+    });
+
+    list.querySelectorAll('[data-crew-invite-decline]').forEach(button => {
+      button.addEventListener('click', () =>
+        this.respondToInvitation(button.dataset.crewInviteDecline, false, button)
+      );
+    });
+  },
+
+  async respondToInvitation(inviteId, accept, button) {
+    if (!inviteId || !button) return;
+
+    button.disabled = true;
+    button.textContent = accept ? 'Accepting...' : 'Declining...';
+
+    try {
+      await AURUM.CrewAPI.respondToJoinRequest(inviteId, accept);
+
+      AURUM.showToast(
+        accept ? 'You joined the crew.' : 'Invitation declined.',
+        'gold'
+      );
+
+      await this.loadCrews();
+    } catch (error) {
+      AURUM.showToast(error.message || 'Could not respond to this invitation.', 'error');
+      button.disabled = false;
+      button.textContent = accept ? 'Accept' : 'Decline';
+    }
+  },
+	
   renderCrews() {
     const list = document.getElementById('crew-page-list');
     if (!list) return;
@@ -351,7 +458,7 @@ window.CrewPage = {
   },
 
 	
-  async openCrewDetail(crewId) {
+    async openCrewDetail(crewId) {
     if (!crewId) return;
 
     try {
@@ -364,10 +471,18 @@ window.CrewPage = {
 
       document.getElementById('crew-detail-modal')?.remove();
 
-      const modal = document.createElement('div');
-      modal.id = 'crew-detail-modal';
-      modal.className = 'modal-overlay';
-      modal.style.display = 'flex';
+      let recruitmentConfig = {};
+      try {
+        recruitmentConfig = typeof crew.recruitment_config_json === 'string'
+          ? JSON.parse(crew.recruitment_config_json || '{}')
+          : (crew.recruitment_config_json || {});
+      } catch {
+        recruitmentConfig = {};
+      }
+
+      const mode = ['open', 'request', 'application'].includes(crew.recruitment_mode)
+        ? crew.recruitment_mode
+        : 'request';
 
       const membersHTML = crew.members.length
         ? crew.members.map(member => `
@@ -376,15 +491,18 @@ window.CrewPage = {
               <span>${this.escape(member.role || 'Member')}</span>
             </div>
           `).join('')
-        : '<p>No members found.</p>';
+        : '<p class="crew-detail-empty">No members found.</p>';
+
+      const modal = document.createElement('div');
+      modal.id = 'crew-detail-modal';
+      modal.className = 'modal-overlay';
+      modal.style.display = 'flex';
 
       modal.innerHTML = `
         <div class="modal crew-page-modal">
           <div class="modal-handle"></div>
 
-          <button type="button"
-            class="btn btn-ghost btn-sm"
-            id="crew-detail-close">
+          <button type="button" class="btn btn-ghost btn-sm" id="crew-detail-close">
             Close
           </button>
 
@@ -394,11 +512,79 @@ window.CrewPage = {
             ${this.escape(crew.description || 'No crew description yet.')}
           </p>
 
-          <h3>Members (${crew.members.length})</h3>
+          <section class="crew-detail-section">
+            <h3>Members (${crew.members.length})</h3>
+            <div class="crew-detail-members">${membersHTML}</div>
+          </section>
 
-          <div class="crew-detail-members">
-            ${membersHTML}
-          </div>
+          <section class="crew-detail-section">
+            <h3>Invite a Member</h3>
+            <form id="crew-detail-invite-form" class="crew-detail-form">
+              <div class="input-group">
+                <label class="input-label" for="crew-detail-invite-username">
+                  AURUM username
+                </label>
+                <input class="input" id="crew-detail-invite-username"
+                  maxlength="50" autocomplete="off"
+                  placeholder="Enter their username" required />
+              </div>
+              <button class="btn btn-primary" id="crew-detail-invite-submit" type="submit">
+                Send Invitation
+              </button>
+              <small class="crew-field-hint">
+                Invitations are available to members with the required crew permission.
+              </small>
+            </form>
+          </section>
+
+          <section class="crew-detail-section" id="crew-recruitment-management"
+            style="display:none;">
+            <h3>Recruitment Settings</h3>
+
+            <form id="crew-recruitment-form" class="crew-detail-form">
+              <div class="input-group">
+                <label class="input-label" for="crew-detail-recruitment-mode">
+                  How can people join?
+                </label>
+                <select class="input" id="crew-detail-recruitment-mode">
+                  <option value="request">Request to join</option>
+                  <option value="open">Open membership</option>
+                  <option value="application">Application with evidence</option>
+                </select>
+              </div>
+
+              <div class="crew-evidence-settings" id="crew-detail-evidence-settings">
+                <p class="input-label">Required application evidence</p>
+                <label>
+                  <input type="checkbox" id="crew-detail-require-portfolio">
+                  Portfolio link
+                </label>
+                <label>
+                  <input type="checkbox" id="crew-detail-require-work">
+                  Work sample link
+                </label>
+                <label>
+                  <input type="checkbox" id="crew-detail-require-certificate">
+                  Certificate link
+                </label>
+                <label>
+                  <input type="checkbox" id="crew-detail-require-video">
+                  Video introduction link
+                </label>
+              </div>
+
+              <button class="btn btn-primary" id="crew-detail-recruitment-save" type="submit">
+                Save Recruitment Settings
+              </button>
+            </form>
+
+            <div class="crew-detail-section">
+              <h3>Pending Applications</h3>
+              <div id="crew-pending-applications">
+                <p class="crew-detail-empty">Loading applications...</p>
+              </div>
+            </div>
+          </section>
         </div>
       `;
 
@@ -411,14 +597,212 @@ window.CrewPage = {
         if (event.target === modal) modal.remove();
       });
 
+      const modeSelect = modal.querySelector('#crew-detail-recruitment-mode');
+      const evidenceSettings = modal.querySelector('#crew-detail-evidence-settings');
+
+      modeSelect.value = mode;
+
+      modal.querySelector('#crew-detail-require-portfolio').checked =
+        Boolean(recruitmentConfig.require_portfolio);
+      modal.querySelector('#crew-detail-require-work').checked =
+        Boolean(recruitmentConfig.require_work_sample);
+      modal.querySelector('#crew-detail-require-certificate').checked =
+        Boolean(recruitmentConfig.require_certificate);
+      modal.querySelector('#crew-detail-require-video').checked =
+        Boolean(recruitmentConfig.require_video_intro);
+
+      const updateEvidenceVisibility = () => {
+        evidenceSettings.style.display =
+          modeSelect.value === 'application' ? 'grid' : 'none';
+      };
+
+      modeSelect.addEventListener('change', updateEvidenceVisibility);
+      updateEvidenceVisibility();
+
+      modal.querySelector('#crew-detail-invite-form')
+        ?.addEventListener('submit', event => {
+          event.preventDefault();
+          this.inviteCrewMember(crewId, modal);
+        });
+
+      modal.querySelector('#crew-recruitment-form')
+        ?.addEventListener('submit', event => {
+          event.preventDefault();
+          this.saveCrewRecruitment(crewId, modal);
+        });
+
+      // The API authorizes this request using manage_join_requests.
+      // If the user lacks that permission, keep the management panel hidden.
+      try {
+        const pendingResult = await AURUM.CrewAPI.getPendingJoinRequests(crewId);
+
+        if (!modal.isConnected) return;
+
+        const requests = Array.isArray(pendingResult?.requests)
+          ? pendingResult.requests
+          : [];
+
+        modal.querySelector('#crew-recruitment-management').style.display = 'block';
+        this.renderPendingApplications(crewId, requests, modal);
+      } catch {
+        // Not authorized to manage recruitment; ordinary crew members
+        // still retain access to the member list and invitation form.
+      }
+
     } catch (error) {
-      AURUM.showToast(
-        error.message || 'Could not open this crew.',
-        'error'
-      );
+      AURUM.showToast(error.message || 'Could not open this crew.', 'error');
     }
   },
 
+  safeExternalUrl(value) {
+    if (!value) return '';
+
+    try {
+      const url = new URL(String(value));
+      if (!['http:', 'https:'].includes(url.protocol)) return '';
+      return url.href;
+    } catch {
+      return '';
+    }
+  },
+
+  renderPendingApplications(crewId, requests, modal) {
+    const container = modal.querySelector('#crew-pending-applications');
+    if (!container) return;
+
+    if (!requests.length) {
+      container.innerHTML = '<p class="crew-detail-empty">There are no pending applications.</p>';
+      return;
+    }
+
+    container.innerHTML = requests.map(request => {
+      const application = request.application || {};
+      const links = [
+        ['Portfolio', application.portfolio_url],
+        ['Work sample', application.work_sample_url],
+        ['Certificate', application.certificate_url],
+        ['Video introduction', application.video_url]
+      ].map(([label, value]) => {
+        const url = this.safeExternalUrl(value);
+        return url
+          ? `<a href="${this.escape(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`
+          : '';
+      }).filter(Boolean).join('');
+
+      return `
+        <article class="crew-review-card">
+          <strong>${this.escape(request.username || 'AURUM member')}</strong>
+          <p>${this.escape(application.introduction || 'No introduction was provided.')}</p>
+          ${links ? `<div class="crew-review-links">${links}</div>` : ''}
+          <div class="crew-review-actions">
+            <button class="btn btn-primary btn-sm"
+              data-crew-request-accept="${this.escape(request.id)}">
+              Accept
+            </button>
+            <button class="btn btn-outline btn-sm"
+              data-crew-request-decline="${this.escape(request.id)}">
+              Decline
+            </button>
+          </div>
+        </article>
+      `;
+    }).join('');
+
+    container.querySelectorAll('[data-crew-request-accept]').forEach(button => {
+      button.addEventListener('click', () =>
+        this.respondToCrewApplication(crewId, button.dataset.crewRequestAccept, true, modal, button)
+      );
+    });
+
+    container.querySelectorAll('[data-crew-request-decline]').forEach(button => {
+      button.addEventListener('click', () =>
+        this.respondToCrewApplication(crewId, button.dataset.crewRequestDecline, false, modal, button)
+      );
+    });
+  },
+
+  async respondToCrewApplication(crewId, requestId, accept, modal, button) {
+    if (!requestId || !button) return;
+
+    button.disabled = true;
+    button.textContent = accept ? 'Accepting...' : 'Declining...';
+
+    try {
+      await AURUM.CrewAPI.respondToJoinRequest(requestId, accept);
+
+      AURUM.showToast(
+        accept ? 'Application accepted. The member has joined.' : 'Application declined.',
+        'gold'
+      );
+
+      await this.openCrewDetail(crewId);
+    } catch (error) {
+      AURUM.showToast(error.message || 'Could not process this application.', 'error');
+      button.disabled = false;
+      button.textContent = accept ? 'Accept' : 'Decline';
+    }
+  },
+
+  async saveCrewRecruitment(crewId, modal) {
+    const button = modal.querySelector('#crew-detail-recruitment-save');
+    if (!button) return;
+
+    const recruitmentMode = modal.querySelector('#crew-detail-recruitment-mode').value;
+
+    const config = {
+      require_portfolio: modal.querySelector('#crew-detail-require-portfolio').checked,
+      require_work_sample: modal.querySelector('#crew-detail-require-work').checked,
+      require_certificate: modal.querySelector('#crew-detail-require-certificate').checked,
+      require_video_intro: modal.querySelector('#crew-detail-require-video').checked
+    };
+
+    button.disabled = true;
+    button.textContent = 'Saving...';
+
+    try {
+      await AURUM.CrewAPI.updateRecruitment(crewId, recruitmentMode, config);
+
+      AURUM.showToast('Recruitment settings updated.', 'gold');
+
+      const crew = this.crews.find(item => String(item.id) === String(crewId));
+      if (crew) crew.recruitment_mode = recruitmentMode;
+
+      await this.loadCrews();
+    } catch (error) {
+      AURUM.showToast(error.message || 'Could not update recruitment settings.', 'error');
+    } finally {
+      if (button.isConnected) {
+        button.disabled = false;
+        button.textContent = 'Save Recruitment Settings';
+      }
+    }
+  },
+
+  async inviteCrewMember(crewId, modal) {
+    const input = modal.querySelector('#crew-detail-invite-username');
+    const button = modal.querySelector('#crew-detail-invite-submit');
+    const username = input?.value.trim();
+
+    if (!username) {
+      AURUM.showToast('Enter the member username.', 'error');
+      return;
+    }
+
+    button.disabled = true;
+    button.textContent = 'Sending...';
+
+    try {
+      await AURUM.CrewAPI.inviteToCrew(crewId, username);
+
+      input.value = '';
+      AURUM.showToast('Crew invitation sent.', 'gold');
+    } catch (error) {
+      AURUM.showToast(error.message || 'Could not send the invitation.', 'error');
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Send Invitation';
+    }
+  },
 
   async joinCrew(crewId, button) {
     button.disabled = true;
