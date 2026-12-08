@@ -350,6 +350,76 @@ window.CrewPage = {
     });
   },
 
+	
+  async openCrewDetail(crewId) {
+    if (!crewId) return;
+
+    try {
+      const result = await AURUM.CrewAPI.getCrew(crewId);
+      const crew = result.crew || result;
+
+      if (!crew || !Array.isArray(crew.members)) {
+        throw new Error('Crew details could not be loaded.');
+      }
+
+      document.getElementById('crew-detail-modal')?.remove();
+
+      const modal = document.createElement('div');
+      modal.id = 'crew-detail-modal';
+      modal.className = 'modal-overlay';
+      modal.style.display = 'flex';
+
+      const membersHTML = crew.members.length
+        ? crew.members.map(member => `
+            <div class="crew-detail-member">
+              <strong>${this.escape(member.username || 'AURUM member')}</strong>
+              <span>${this.escape(member.role || 'Member')}</span>
+            </div>
+          `).join('')
+        : '<p>No members found.</p>';
+
+      modal.innerHTML = `
+        <div class="modal crew-page-modal">
+          <div class="modal-handle"></div>
+
+          <button type="button"
+            class="btn btn-ghost btn-sm"
+            id="crew-detail-close">
+            Close
+          </button>
+
+          <h2 class="modal-title">${this.escape(crew.name)}</h2>
+
+          <p class="crew-modal-description">
+            ${this.escape(crew.description || 'No crew description yet.')}
+          </p>
+
+          <h3>Members (${crew.members.length})</h3>
+
+          <div class="crew-detail-members">
+            ${membersHTML}
+          </div>
+        </div>
+      `;
+
+      document.body.appendChild(modal);
+
+      modal.querySelector('#crew-detail-close')
+        ?.addEventListener('click', () => modal.remove());
+
+      modal.addEventListener('click', event => {
+        if (event.target === modal) modal.remove();
+      });
+
+    } catch (error) {
+      AURUM.showToast(
+        error.message || 'Could not open this crew.',
+        'error'
+      );
+    }
+  },
+
+
   async joinCrew(crewId, button) {
     button.disabled = true;
     button.textContent = 'Joining...';
