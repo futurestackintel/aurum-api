@@ -74,7 +74,17 @@ window.LedgerPage = {
         <!-- Main feed view -->
         <div id="ledger-main">
 
-          <section class="social-composer card" style="padding:16px;margin-bottom:16px;">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
+    <div>
+      <p class="section-eyebrow">YOUR NETWORK</p>
+      <h2 style="font-size:22px;font-weight:800;margin:3px 0;">Ledger</h2>
+    </div>
+    <button class="btn btn-primary btn-sm" id="ledger-create-post">
+      + Create Post
+    </button>
+  </div>
+
+  <section class="social-composer card" style="padding:16px;margin-bottom:16px;">
             <textarea id="social-post-content" class="input" maxlength="5000" rows="3" placeholder="Share an update or start a discussion…"></textarea>
             <div class="input-group" style="margin-top:10px;">
 			  <label class="input-label" for="social-tip-currency">
@@ -226,7 +236,10 @@ window.LedgerPage = {
   },
 
   bindEvents() {
-    /* Load more */
+    /* Create Post action belongs to Ledger. */
+    document.getElementById('ledger-create-post')
+      ?.addEventListener('click', () => this.openFullPostSheet());
+	  /* Load more */
     document.getElementById('btn-load-more')
       ?.addEventListener('click', () => {
         if (!this.loading && this.hasMore) {
