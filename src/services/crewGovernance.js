@@ -9,14 +9,11 @@ const OFFICER_ROLES = [
   'treasurer',
 ];
 
-const ROLE_PERMISSIONS = {
   captain: [
     'view_treasury',
     'manage_treasury_reports',
     'initiate_crew_spend',
     'approve_crew_spend',
-    'cosign_crew_spend',
-    'veto_crew_spend',
     'manage_members',
     'manage_roles',
     'manage_delegations',
@@ -30,18 +27,18 @@ const ROLE_PERMISSIONS = {
     'view_treasury',
     'manage_treasury_reports',
     'initiate_crew_spend',
+    'approve_crew_spend',
     'view_governance_history',
   ],
 
   moderator: [
     'view_treasury',
-    'approve_crew_spend',
     'cosign_crew_spend',
     'veto_crew_spend',
     'moderate_discussions',
     'view_governance_history',
   ],
-
+		
   member: [
     'view_treasury',
     'report_crew_spend',
