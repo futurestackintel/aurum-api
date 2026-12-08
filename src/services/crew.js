@@ -372,8 +372,9 @@ try {
 
 // ── REQUEST TO JOIN CREW (any user) ──────────────────────────
 
-async function requestToJoinCrew(crewId, clerkId, body = {}, db) {
-  const userRow = await db
+export async function requestToJoinCrew(crewId, clerkId, body, db) {
+  body = body || {};
+	const userRow = await db
     .prepare(`SELECT id FROM users WHERE clerk_id = ?`)
     .bind(clerkId)
     .first();
@@ -465,11 +466,20 @@ async function requestToJoinCrew(crewId, clerkId, body = {}, db) {
     };
   }
 
-  let application = null;
+    let application = null;
 
   if (mode === 'application') {
     const input = body.application || {};
+    let recruitmentConfig = {};
 
+    try {
+      recruitmentConfig = crew.recruitment_config_json
+        ? JSON.parse(crew.recruitment_config_json)
+        : {};
+    } catch {
+      recruitmentConfig = {};
+    }
+	  
     const allowedFields = [
       'introduction',
       'portfolio_url',
@@ -507,9 +517,26 @@ async function requestToJoinCrew(crewId, clerkId, body = {}, db) {
       application[field] = value.trim();
     }
 
-    if (!application.introduction && !application.portfolio_url &&
-        !application.work_sample_url && !application.certificate_url &&
-        !application.video_url) {
+        const requiredEvidence = [
+      ['require_portfolio', 'portfolio_url', 'A portfolio link is required'],
+      ['require_work_sample', 'work_sample_url', 'A work sample link is required'],
+      ['require_certificate', 'certificate_url', 'A certificate link is required'],
+      ['require_video_intro', 'video_url', 'A video introduction link is required'],
+    ];
+
+    for (const [setting, field, errorMessage] of requiredEvidence) {
+      if (recruitmentConfig[setting] && !application[field]) {
+        return { error: errorMessage };
+      }
+    }
+
+    if (
+      !application.introduction &&
+      !application.portfolio_url &&
+      !application.work_sample_url &&
+      !application.certificate_url &&
+      !application.video_url
+    ) {
       return {
         error: 'Your application must include an introduction or supporting evidence',
       };
@@ -1947,8 +1974,7 @@ export async function resolveCrewSpendFlag(flagId, adminId, decision, adminNotes
 }
 
 // ── CREATE CREW ──────────────────────────────────────────────
-async function createCrew(clerkId, body, db) {
-  const userRow = await db
+export async function createCrew(clerkId, body, db) {  const userRow = await db
     .prepare(`SELECT id FROM users WHERE clerk_id = ?`)
     .bind(clerkId)
     .first();
