@@ -50,6 +50,7 @@ import {
   getCrewRoleDelegations,
   grantCrewRoleDelegation,
   revokeCrewRoleDelegation,
+   updateCrewRecruitment,
 } from '../services/crew.js';
 import { notificationEnabled } from '../services/notifications.js';
 import { setReaction, removeReaction, getReactionsForMessages } from '../services/reactions.js';
@@ -423,6 +424,42 @@ export async function handleCrewRoutes(path, method, request, env) {
     }
   }
 
+	// ── PATCH /api/crews/:id/recruitment
+const recruitmentMatch = path.match(
+  /^\/api\/crews\/([^/]+)\/recruitment$/
+);
+
+if (recruitmentMatch && method === 'PATCH') {
+  const user = await requireAuth(request, env);
+
+  if (user.error) {
+    return jsonResponse({ error: user.error }, 401);
+  }
+
+  try {
+    const body = await request.json();
+
+    const result = await updateCrewRecruitment(
+      recruitmentMatch[1],
+      user.id,
+      body,
+      db
+    );
+
+    if (result.error) {
+      return jsonResponse({ error: result.error }, 400);
+    }
+
+    return jsonResponse(result);
+  } catch (err) {
+    console.error('Update crew recruitment error:', err);
+
+    return jsonResponse({
+      error: 'Unable to update recruitment settings.',
+    }, 500);
+  }
+}
+
   // ── POST /api/crews/:id/request-join — user requests to join ──
   const requestJoinMatch = path.match(/^\/api\/crews\/([^/]+)\/request-join$/);
   if (requestJoinMatch && method === 'POST') {
@@ -430,13 +467,25 @@ export async function handleCrewRoutes(path, method, request, env) {
     if (user.error) return jsonResponse({ error: user.error }, 401);
 
     try {
-      const result = await requestToJoinCrew(requestJoinMatch[1], user.id, db);
-      if (result.error) return jsonResponse({ error: result.error }, 400);
-      return jsonResponse(result, 201);
-    } catch (err) {
-      console.error('Request to join crew error:', err);
-      return jsonResponse({ error: 'Unable to submit join request. Please try again.' }, 500);
-    }
+  const body = await request.json().catch(() => ({}));
+
+  const result = await requestToJoinCrew(
+    requestJoinMatch[1],
+    user.id,
+    body,
+    db
+  );
+
+  if (result.error) return jsonResponse({ error: result.error }, 400);
+
+  return jsonResponse(result, 201);
+} catch (err) {
+  console.error('Request to join crew error:', err);
+
+  return jsonResponse({
+    error: 'Unable to submit join request. Please try again.',
+  }, 500);
+	}
   }
 
   // ── POST /api/crew-join-requests/:id/respond — accept/decline ──
