@@ -56,6 +56,14 @@ import { notificationEnabled } from '../services/notifications.js';
 import { setReaction, removeReaction, getReactionsForMessages } from '../services/reactions.js';
 import { requireAuth, requireAdmin, requireAuthFromQuery, optionalAuth } from '../middleware/auth.js';
 import { jsonResponse } from '../http.js';
+
+import {
+  getCrewGovernanceWorkspace,
+  proposeCrewOfficerAppointment,
+  respondToCrewOfficerAppointment,
+  getCrewGovernanceHistory,
+} from '../services/crewGovernance.js';
+
 export async function handleCrewRoutes(path, method, request, env) {
   const db = env.DB;
 
@@ -583,13 +591,15 @@ if (roleMatch && method === 'POST') {
       return jsonResponse({ error: 'role is required' }, 400);
     }
 
-    const result = await setCrewMemberRole(
-      roleMatch[1],
-      user.id,
-      body.target_user_id,
-      body.role,
-      db
-    );
+    
+const result = await proposeCrewOfficerAppointment(
+  roleMatch[1],
+  user.id,
+  body.target_user_id,
+  body.role,
+  db
+);
+
 
     if (result.error) return jsonResponse({ error: result.error }, 400);
 
@@ -1067,6 +1077,108 @@ if (roleMatch && method === 'POST') {
       return jsonResponse({ error: 'Unable to load pinned messages. Please try again.' }, 500);
     }
   }
+
+	
+  // ── GET /api/crews/:id/governance/workspace ─────────────
+  const governanceWorkspaceMatch = path.match(
+    /^\/api\/crews\/([^/]+)\/governance\/workspace$/
+  );
+
+  if (governanceWorkspaceMatch && method === 'GET') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      const result = await getCrewGovernanceWorkspace(
+        governanceWorkspaceMatch[1],
+        user.id,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 403);
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Get crew governance workspace error:', err);
+      return jsonResponse({
+        error: 'Unable to load crew governance workspace.',
+      }, 500);
+    }
+  }
+
+  // ── POST /api/crew-role-appointments/:id/respond ────────
+  const officerAppointmentResponseMatch = path.match(
+    /^\/api\/crew-role-appointments\/([^/]+)\/respond$/
+  );
+
+  if (officerAppointmentResponseMatch && method === 'POST') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      const body = await request.json();
+
+      if (typeof body.accept !== 'boolean') {
+        return jsonResponse({
+          error: 'accept (boolean) is required',
+        }, 400);
+      }
+
+      const result = await respondToCrewOfficerAppointment(
+        officerAppointmentResponseMatch[1],
+        user.id,
+        body.accept,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Respond to crew officer appointment error:', err);
+      return jsonResponse({
+        error: 'Unable to respond to this appointment.',
+      }, 500);
+    }
+  }
+
+  // ── GET /api/crews/:id/governance/history ───────────────
+  const governanceHistoryMatch = path.match(
+    /^\/api\/crews\/([^/]+)\/governance\/history$/
+  );
+
+  if (governanceHistoryMatch && method === 'GET') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      const url = new URL(request.url);
+      const limit = Number(url.searchParams.get('limit') || 50);
+
+      const result = await getCrewGovernanceHistory(
+        governanceHistoryMatch[1],
+        user.id,
+        limit,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 403);
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Get crew governance history error:', err);
+      return jsonResponse({
+        error: 'Unable to load crew governance history.',
+      }, 500);
+    }
+  }
+
 
   return null;
 }
