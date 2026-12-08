@@ -22,7 +22,6 @@ import {
   decideCrewBattleDispute,
   getCrewById,
   getCrews,
-  initiateCrewSpend,
   cosignCrewSpend,
   vetoCrewSpend,
   inviteToCrew,
