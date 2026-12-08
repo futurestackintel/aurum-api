@@ -898,6 +898,12 @@ const CrewAPI = {
       target_user_id: targetUserId,
       permission,
     }),
+
+	  removeOfficerRole: (crewId, targetUserId) =>
+    apiRequest('DELETE', `/api/crews/${crewId}/roles`, {
+      target_user_id: targetUserId,
+    }),
+	
   getWalletTransactions: (crewId, limit = 30) =>
     apiRequest('GET', `/api/crews/${crewId}/wallet/transactions?limit=${limit}`),
   
