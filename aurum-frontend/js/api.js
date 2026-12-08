@@ -862,8 +862,16 @@ const CrewAPI = {
     apiRequest('POST', `/api/crews/${crewId}/disband`),
     inviteToCrew: (crewId, targetUsername) =>
     apiRequest('POST', `/api/crews/${crewId}/invite`, { target_username: targetUsername }),
-  requestToJoin: (crewId) =>
-    apiRequest('POST', `/api/crews/${crewId}/request-join`),
+  requestToJoin: (crewId, application = {}) =>
+  apiRequest('POST', `/api/crews/${crewId}/request-join`, {
+    application,
+  }),
+
+updateRecruitment: (crewId, recruitmentMode, recruitmentConfig = {}) =>
+  apiRequest('PATCH', `/api/crews/${crewId}/recruitment`, {
+    recruitment_mode: recruitmentMode,
+    recruitment_config: recruitmentConfig,
+  }),
   respondToJoinRequest: (requestId, accept) =>
     apiRequest('POST', `/api/crew-join-requests/${requestId}/respond`, { accept }),
   getMyPendingInvites: () =>
