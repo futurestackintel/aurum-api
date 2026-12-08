@@ -529,6 +529,12 @@ window.CrewPage = {
   </div>
 </section>
 
+<section class="crew-detail-section" id="crew-treasury-panel">
+  <h3>Crew Treasury</h3>
+  <div id="crew-treasury-content">
+    <p class="crew-detail-empty">Loading Treasury...</p>
+  </div>
+</section>
 
           <section class="crew-detail-section">
             <h3>Invite a Member</h3>
@@ -604,6 +610,7 @@ window.CrewPage = {
       document.body.appendChild(modal);
 
 		await this.loadCrewGovernance(crewId, modal);
+		await this.loadCrewTreasury(crewId, modal);
 
       modal.querySelector('#crew-detail-close')
         ?.addEventListener('click', () => modal.remove());
@@ -867,6 +874,482 @@ window.CrewPage = {
       `;
     }
   },
+
+	
+  formatTreasuryAmount(minorUnits, currencyCode, exponent = 2) {
+    const amount = Number(minorUnits || 0) / (10 ** Number(exponent || 0));
+
+    try {
+      return new Intl.NumberFormat(undefined, {
+        style: 'currency',
+        currency: currencyCode,
+        minimumFractionDigits: Number(exponent || 0),
+        maximumFractionDigits: Number(exponent || 0),
+      }).format(amount);
+    } catch {
+      return `${currencyCode} ${amount.toFixed(Number(exponent || 0))}`;
+    }
+  },
+
+  async loadCrewTreasury(crewId, modal) {
+    const container = modal.querySelector('#crew-treasury-content');
+    if (!container) return;
+
+    try {
+      const workspaceResult = await AURUM.CrewAPI.getGovernanceWorkspace(crewId);
+      if (!modal.isConnected) return;
+
+      const workspace = workspaceResult.workspace;
+      const member = workspace.member;
+      const permissions = workspace.permissions || [];
+
+      if (!permissions.includes('view_treasury')) {
+        container.innerHTML = `
+          <p class="crew-detail-empty">
+            You do not currently have permission to view this Treasury.
+          </p>
+        `;
+        return;
+      }
+
+      const [treasuryResult, auditResult] = await Promise.all([
+        AURUM.CrewAPI.getTreasury(crewId),
+        AURUM.CrewAPI.getTreasuryAuditHistory(crewId, 20),
+      ]);
+
+      if (!modal.isConnected) return;
+
+      const treasury = treasuryResult.treasury || {};
+      const balances = treasury.balances || [];
+      const requests = treasury.spend_requests || [];
+      const auditEvents = auditResult.events || [];
+
+      const canInitiate = permissions.includes('initiate_crew_spend');
+      const canCosign = permissions.includes('cosign_crew_spend');
+      const canVeto = permissions.includes('veto_crew_spend');
+
+      const currentUserId = String(member.user_id);
+      const currentRole = member.role;
+
+      const balancesHTML = balances.length
+        ? balances.map(balance => `
+            <article class="crew-review-card">
+              <div class="crew-card-top">
+                <strong>${this.escape(balance.currency_code)}</strong>
+                <span class="badge badge-muted">Separate balance</span>
+              </div>
+              <p>
+                Available:
+                <strong>
+                  ${this.escape(this.formatTreasuryAmount(
+                    balance.available_minor,
+                    balance.currency_code,
+                    balance.minor_unit_exponent
+                  ))}
+                </strong>
+              </p>
+              <p>
+                Reserved:
+                <strong>
+                  ${this.escape(this.formatTreasuryAmount(
+                    balance.held_minor,
+                    balance.currency_code,
+                    balance.minor_unit_exponent
+                  ))}
+                </strong>
+              </p>
+            </article>
+          `).join('')
+        : `
+          <p class="crew-detail-empty">
+            No launch currencies are currently enabled for Treasury operations.
+          </p>
+        `;
+
+      const statusLabels = {
+        pending_approval: 'Awaiting independent approval',
+        pending_cosign: 'Awaiting Moderator co-signatures',
+        approved: 'Approved — funds reserved, not yet paid',
+        releasing: 'Processing reservation release',
+        rejected: 'Rejected',
+        cancelled: 'Cancelled',
+      };
+
+      const requestHTML = requests.length
+        ? requests.map(request => {
+            const exponent = balances.find(
+              item => item.currency_code === request.currency_code
+            )?.minor_unit_exponent ?? 2;
+
+            const amount = this.formatTreasuryAmount(
+              request.amount_minor,
+              request.currency_code,
+              exponent
+            );
+
+            const isRequester =
+              String(request.requested_by_username || '') ===
+              String(member.username || '');
+
+            const isDesignatedApprover =
+              String(request.independent_approver_user_id) === currentUserId;
+
+            const isPending = [
+              'pending_approval',
+              'pending_cosign',
+            ].includes(request.status);
+
+            let actionsHTML = '';
+
+            if (
+              isPending &&
+              isDesignatedApprover &&
+              !isRequester
+            ) {
+              actionsHTML += `
+                <button class="btn btn-primary btn-sm"
+                  data-treasury-approve="${this.escape(request.id)}">
+                  Approve
+                </button>
+              `;
+            }
+
+            if (
+              isPending &&
+              canCosign &&
+              currentRole === 'moderator' &&
+              !isRequester
+            ) {
+              actionsHTML += `
+                <button class="btn btn-primary btn-sm"
+                  data-treasury-cosign="${this.escape(request.id)}">
+                  Co-sign
+                </button>
+              `;
+            }
+
+            if (
+              isPending &&
+              canVeto &&
+              currentRole === 'moderator' &&
+              !isRequester
+            ) {
+              actionsHTML += `
+                <button class="btn btn-outline btn-sm"
+                  data-treasury-veto="${this.escape(request.id)}">
+                  Veto
+                </button>
+              `;
+            }
+
+            return `
+              <article class="crew-review-card">
+                <div class="crew-card-top">
+                  <strong>${this.escape(amount)}</strong>
+                  <span class="badge badge-muted">
+                    ${this.escape(statusLabels[request.status] || request.status)}
+                  </span>
+                </div>
+
+                <p>${this.escape(request.reason)}</p>
+
+                <p class="crew-detail-empty">
+                  Requested by ${this.escape(request.requested_by_username || 'Crew member')}
+                  (${this.escape(request.requested_by_role || 'member')})
+                </p>
+
+                <p class="crew-detail-empty">
+                  Independent approver:
+                  ${this.escape(request.approver_username || 'Assigned officer')}
+                </p>
+
+                <p class="crew-detail-empty">
+                  Moderator co-signatures:
+                  ${Number(request.cosigns_received || 0)}
+                  / ${Number(request.required_cosigns || 0)}
+                </p>
+
+                <div class="crew-review-actions">
+                  ${actionsHTML || `
+                    <span class="crew-detail-empty">
+                      No action required from your role.
+                    </span>
+                  `}
+                </div>
+              </article>
+            `;
+          }).join('')
+        : `
+          <p class="crew-detail-empty">
+            No Treasury spending requests have been submitted.
+          </p>
+        `;
+
+      const currencyOptions = balances.map(balance => `
+        <option value="${this.escape(balance.currency_code)}">
+          ${this.escape(balance.currency_code)}
+        </option>
+      `).join('');
+
+      const requestFormHTML = canInitiate && balances.length
+        ? `
+          <div class="crew-detail-section">
+            <h3>Prepare a Spending Request</h3>
+            <p class="crew-detail-empty">
+              Requests require independent approval and the required
+              Moderator co-signatures. Submitting a request reserves
+              the funds; it does not pay a recipient.
+            </p>
+
+            <form id="crew-treasury-request-form" class="crew-detail-form">
+              <div class="input-group">
+                <label class="input-label" for="crew-treasury-currency">
+                  Settlement currency
+                </label>
+                <select class="input" id="crew-treasury-currency" required>
+                  ${currencyOptions}
+                </select>
+              </div>
+
+              <div class="input-group">
+                <label class="input-label" for="crew-treasury-amount">
+                  Amount
+                </label>
+                <input class="input" id="crew-treasury-amount"
+                  type="number" min="0.01" step="0.01"
+                  placeholder="Enter amount" required />
+              </div>
+
+              <div class="input-group">
+                <label class="input-label" for="crew-treasury-reason">
+                  Reason for spending
+                </label>
+                <textarea class="input" id="crew-treasury-reason"
+                  rows="3" maxlength="1000"
+                  placeholder="Explain what the crew needs the funds for..."
+                  required></textarea>
+              </div>
+
+              <button class="btn btn-primary" type="submit"
+                id="crew-treasury-request-submit">
+                Submit Spending Request
+              </button>
+            </form>
+          </div>
+        `
+        : '';
+
+      const legacyHTML = treasury.legacy_reconciliation
+        ? `
+          <div class="crew-detail-section">
+            <h3>Legacy Wallet Reconciliation</h3>
+            <p class="crew-detail-empty">
+              Previous USD wallet records are preserved for reconciliation.
+              They are not included in the new ledger balances.
+            </p>
+            <span class="badge badge-muted">
+              ${this.escape(treasury.legacy_reconciliation.status || 'Pending reconciliation')}
+            </span>
+          </div>
+        `
+        : '';
+
+      const auditLabels = {
+        spend_request_created: 'Spending request submitted',
+        spend_request_independently_approved: 'Independent approval recorded',
+        spend_request_moderator_cosigned: 'Moderator co-signature recorded',
+        spend_reservation_release_started: 'Reservation release started',
+        spend_reservation_released: 'Reserved funds released',
+      };
+
+      const auditHTML = auditEvents.length
+        ? auditEvents.map(event => `
+            <article class="crew-review-card">
+              <strong>
+                ${this.escape(auditLabels[event.event_type] || event.event_type)}
+              </strong>
+              <p>
+                ${this.escape(event.actor_username || 'Crew member')}
+              </p>
+              <small class="crew-field-hint">
+                ${this.escape(new Date(event.created_at).toLocaleString())}
+              </small>
+            </article>
+          `).join('')
+        : `
+          <p class="crew-detail-empty">
+            No Treasury audit activity has been recorded yet.
+          </p>
+        `;
+
+      container.innerHTML = `
+        <p class="crew-detail-empty">
+          Each currency has its own real ledger balance.
+          No automatic currency conversion is performed.
+        </p>
+
+        ${treasury.is_frozen ? `
+          <p class="crew-detail-empty">
+            Treasury operations are currently restricted because this crew is frozen.
+          </p>
+        ` : ''}
+
+        <div class="crew-detail-section">
+          <h3>Currency Balances</h3>
+          ${balancesHTML}
+        </div>
+
+        ${requestFormHTML}
+
+        <div class="crew-detail-section">
+          <h3>Spending Requests</h3>
+          ${requestHTML}
+        </div>
+
+        ${legacyHTML}
+
+        <div class="crew-detail-section">
+          <h3>Treasury Audit History</h3>
+          ${auditHTML}
+        </div>
+      `;
+
+      const requestForm = container.querySelector(
+        '#crew-treasury-request-form'
+      );
+
+      requestForm?.addEventListener('submit', async event => {
+        event.preventDefault();
+
+        const button = requestForm.querySelector(
+          '#crew-treasury-request-submit'
+        );
+
+        const currencyCode = requestForm.querySelector(
+          '#crew-treasury-currency'
+        ).value;
+
+        const amount = requestForm.querySelector(
+          '#crew-treasury-amount'
+        ).value;
+
+        const reason = requestForm.querySelector(
+          '#crew-treasury-reason'
+        ).value.trim();
+
+        if (!amount || Number(amount) <= 0 || !reason) {
+          AURUM.showToast('Enter a valid amount and reason.', 'error');
+          return;
+        }
+
+        button.disabled = true;
+        button.textContent = 'Submitting...';
+
+        try {
+          await AURUM.CrewAPI.createSpendRequest(
+            crewId,
+            amount,
+            currencyCode,
+            reason
+          );
+
+          AURUM.showToast('Spending request submitted.', 'gold');
+          await this.loadCrewTreasury(crewId, modal);
+        } catch (error) {
+          AURUM.showToast(
+            error.message || 'Could not submit the spending request.',
+            'error'
+          );
+          button.disabled = false;
+          button.textContent = 'Submit Spending Request';
+        }
+      });
+
+      container.querySelectorAll('[data-treasury-approve]')
+        .forEach(button => {
+          button.addEventListener('click', async () => {
+            if (!confirm('Approve this spending request?')) return;
+
+            button.disabled = true;
+            button.textContent = 'Approving...';
+
+            try {
+              await AURUM.CrewAPI.approveSpendRequest(
+                button.dataset.treasuryApprove
+              );
+
+              AURUM.showToast('Independent approval recorded.', 'gold');
+              await this.loadCrewTreasury(crewId, modal);
+            } catch (error) {
+              AURUM.showToast(error.message || 'Approval failed.', 'error');
+              button.disabled = false;
+              button.textContent = 'Approve';
+            }
+          });
+        });
+
+      container.querySelectorAll('[data-treasury-cosign]')
+        .forEach(button => {
+          button.addEventListener('click', async () => {
+            if (!confirm('Co-sign this spending request?')) return;
+
+            button.disabled = true;
+            button.textContent = 'Recording...';
+
+            try {
+              await AURUM.CrewAPI.cosignSpendRequest(
+                button.dataset.treasuryCosign
+              );
+
+              AURUM.showToast('Moderator co-signature recorded.', 'gold');
+              await this.loadCrewTreasury(crewId, modal);
+            } catch (error) {
+              AURUM.showToast(error.message || 'Co-signature failed.', 'error');
+              button.disabled = false;
+              button.textContent = 'Co-sign';
+            }
+          });
+        });
+
+      container.querySelectorAll('[data-treasury-veto]')
+        .forEach(button => {
+          button.addEventListener('click', async () => {
+            const reason = window.prompt(
+              'Provide a reason for vetoing this spending request:'
+            );
+
+            if (!reason || !reason.trim()) return;
+
+            button.disabled = true;
+            button.textContent = 'Submitting...';
+
+            try {
+              await AURUM.CrewAPI.vetoSpendRequest(
+                button.dataset.treasuryVeto,
+                reason.trim()
+              );
+
+              AURUM.showToast('Spending request vetoed.', 'gold');
+              await this.loadCrewTreasury(crewId, modal);
+            } catch (error) {
+              AURUM.showToast(error.message || 'Veto failed.', 'error');
+              button.disabled = false;
+              button.textContent = 'Veto';
+            }
+          });
+        });
+
+    } catch (error) {
+      if (!modal.isConnected) return;
+
+      container.innerHTML = `
+        <p class="crew-detail-empty">
+          ${this.escape(error.message || 'Treasury could not be loaded.')}
+        </p>
+      `;
+    }
+  },
+
 
   async loadCrewGovernanceHistory(crewId, modal) {
     const container = modal.querySelector('#crew-governance-history');
