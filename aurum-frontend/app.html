@@ -2765,8 +2765,15 @@ getCategoryLabel(categoryId) {
       }
 
       const crewMatch = url.match(/^\/crews\/([^/]+)/);
+
 if (crewMatch) {
+  const crewId = crewMatch[1];
   App.navigate('crew');
+
+  setTimeout(() => {
+    window.CrewPage?.openCrewDetail(crewId);
+  }, 150);
+
   return;
 }
 
@@ -2774,7 +2781,6 @@ if (url === '/crews') {
   App.navigate('crew');
   return;
 }
-
       /* Unrecognized pattern — no known route, do nothing */
       console.log('Notification action_url (no route mapped):', url);
     },
