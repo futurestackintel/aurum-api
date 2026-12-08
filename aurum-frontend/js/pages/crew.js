@@ -689,6 +689,32 @@ window.CrewPage = {
       const member = workspace.member;
       const permissions = workspace.permissions || [];
       const canManageRoles = permissions.includes('manage_roles');
+		      const isCaptain = member.role === 'captain';
+
+      let currentDelegations = [];
+
+      if (isCaptain) {
+        const delegationResult =
+          await AURUM.CrewAPI.getRoleDelegations(crewId);
+
+        currentDelegations = delegationResult.delegations || [];
+      }
+
+      const viceCaptainPermissions = [
+        ['manage_invites', 'Manage crew invitations'],
+        ['manage_join_requests', 'Review join requests'],
+        ['remove_members', 'Remove crew members'],
+        ['manage_crew_lock', 'Lock or unlock the crew'],
+        ['edit_crew_rules', 'Edit crew rules'],
+        ['moderate_discussions', 'Moderate discussions'],
+        ['submit_work_proposals', 'Submit crew Work proposals'],
+      ];
+
+      const grantedPermissions = new Set(
+        currentDelegations.map(item =>
+          `${item.vice_captain_user_id}:${item.permission}`
+        )
+      );
 
       const permissionLabels = {
         view_treasury: 'View Crew Treasury',
@@ -802,6 +828,87 @@ window.CrewPage = {
         `;
       }
 
+		      let officerManagementHTML = '';
+
+      if (isCaptain) {
+        const officers = (this.activeCrewMembers || [])
+          .filter(item =>
+            ['vice_captain', 'moderator', 'treasurer'].includes(item.role)
+          );
+
+        officerManagementHTML = `
+          <div class="crew-detail-section">
+            <h3>Officer Management</h3>
+            <p class="crew-detail-empty">
+              Manage appointed officers and their responsibilities.
+              Removing an officer returns them to ordinary membership.
+            </p>
+
+            ${
+              officers.length
+                ? officers.map(officer => {
+                    const officerRole = String(officer.role)
+                      .replaceAll('_', ' ');
+
+                    const delegationControls =
+                      officer.role === 'vice_captain'
+                        ? `
+                          <div class="crew-detail-section">
+                            <strong>Delegated permissions</strong>
+
+                            ${viceCaptainPermissions.map(([permission, label]) => {
+                              const checked = grantedPermissions.has(
+                                `${officer.user_id}:${permission}`
+                              );
+
+                              return `
+                                <label class="input-group">
+                                  <span>
+                                    <input
+                                      type="checkbox"
+                                      data-vc-permission="${this.escape(permission)}"
+                                      data-vc-user="${this.escape(officer.user_id)}"
+                                      ${checked ? 'checked' : ''}
+                                    >
+                                    ${this.escape(label)}
+                                  </span>
+                                </label>
+                              `;
+                            }).join('')}
+                          </div>
+                        `
+                        : '';
+
+                    return `
+                      <article class="crew-review-card">
+                        <div class="crew-card-top">
+                          <strong>
+                            ${this.escape(officer.username || 'Crew officer')}
+                          </strong>
+                          <span class="badge badge-muted">
+                            ${this.escape(officerRole)}
+                          </span>
+                        </div>
+
+                        ${delegationControls}
+
+                        <button
+                          type="button"
+                          class="btn btn-outline btn-sm"
+                          data-remove-officer="${this.escape(officer.user_id)}"
+                          data-officer-name="${this.escape(officer.username || 'this officer')}"
+                        >
+                          Remove Officer Role
+                        </button>
+                      </article>
+                    `;
+                  }).join('')
+                : '<p class="crew-detail-empty">No officers have been appointed yet.</p>'
+            }
+          </div>
+        `;
+      }
+
       const historyHTML = `
         <div class="crew-detail-section">
           <h3>Recent Governance Activity</h3>
@@ -826,6 +933,7 @@ window.CrewPage = {
 
         ${appointmentHTML}
         ${appointHTML}
+        ${officerManagementHTML}
         ${historyHTML}
       `;
 
@@ -861,6 +969,89 @@ window.CrewPage = {
         ?.addEventListener('submit', event => {
           event.preventDefault();
           this.proposeOfficerAppointment(crewId, modal);
+        });
+
+		      container.querySelectorAll('[data-vc-permission]')
+        .forEach(checkbox => {
+          checkbox.addEventListener('change', async () => {
+            const targetUserId = checkbox.dataset.vcUser;
+            const permission = checkbox.dataset.vcPermission;
+            const shouldGrant = checkbox.checked;
+
+            checkbox.disabled = true;
+
+            try {
+              if (shouldGrant) {
+                await AURUM.CrewAPI.grantRoleDelegation(
+                  crewId,
+                  targetUserId,
+                  permission
+                );
+              } else {
+                await AURUM.CrewAPI.revokeRoleDelegation(
+                  crewId,
+                  targetUserId,
+                  permission
+                );
+              }
+
+              AURUM.showToast(
+                shouldGrant
+                  ? 'Vice Captain permission granted.'
+                  : 'Vice Captain permission revoked.',
+                'gold'
+              );
+
+              await this.openCrewDetail(crewId);
+            } catch (error) {
+              AURUM.showToast(
+                error.message || 'Could not update this permission.',
+                'error'
+              );
+
+              checkbox.checked = !shouldGrant;
+              checkbox.disabled = false;
+            }
+          });
+        });
+
+      container.querySelectorAll('[data-remove-officer]')
+        .forEach(button => {
+          button.addEventListener('click', async () => {
+            const targetUserId = button.dataset.removeOfficer;
+            const officerName = button.dataset.officerName || 'this officer';
+
+            if (!confirm(
+              `Remove the officer role from ${officerName}? They will remain a crew member.`
+            )) {
+              return;
+            }
+
+            button.disabled = true;
+            button.textContent = 'Removing...';
+
+            try {
+              await AURUM.CrewAPI.removeOfficerRole(
+                crewId,
+                targetUserId
+              );
+
+              AURUM.showToast(
+                'Officer role removed. The member remains in the crew.',
+                'gold'
+              );
+
+              await this.openCrewDetail(crewId);
+            } catch (error) {
+              AURUM.showToast(
+                error.message || 'Could not remove the officer role.',
+                'error'
+              );
+
+              button.disabled = false;
+              button.textContent = 'Remove Officer Role';
+            }
+          });
         });
 
       await this.loadCrewGovernanceHistory(crewId, modal);
@@ -1369,10 +1560,14 @@ window.CrewPage = {
         return;
       }
 
-      const labels = {
+            const labels = {
         officer_appointment_proposed: 'Officer appointment proposed',
         officer_appointment_accepted: 'Officer appointment accepted',
-        officer_appointment_declined: 'Officer appointment declined'
+        officer_appointment_declined: 'Officer appointment declined',
+        officer_role_removed: 'Officer role removed',
+        officer_role_changed: 'Officer role changed',
+        vice_captain_permission_granted: 'Vice Captain permission granted',
+        vice_captain_permission_revoked: 'Vice Captain permission revoked',
       };
 
       container.innerHTML = events.map(event => {
