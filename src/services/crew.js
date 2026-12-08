@@ -372,67 +372,215 @@ try {
 
 // ── REQUEST TO JOIN CREW (any user) ──────────────────────────
 
-export async function requestToJoinCrew(crewId, clerkId, db) {
-  const userRow = await db.prepare(`SELECT id FROM users WHERE clerk_id = ?`).bind(clerkId).first();
+async function requestToJoinCrew(crewId, clerkId, body = {}, db) {
+  const userRow = await db
+    .prepare(`SELECT id FROM users WHERE clerk_id = ?`)
+    .bind(clerkId)
+    .first();
+
   if (!userRow) return { error: 'User not found' };
+
   const userId = userRow.id;
 
-    const crew = await db.prepare(`SELECT * FROM crews WHERE id = ?`).bind(crewId).first();
+  const crew = await db
+    .prepare(`SELECT * FROM crews WHERE id = ?`)
+    .bind(crewId)
+    .first();
+
   if (!crew) return { error: 'Crew not found' };
-  if (crew.is_locked) return { error: 'This crew is locked and not accepting join requests' };
+
+  if (crew.is_locked) {
+    return { error: 'This crew is locked and not accepting join requests' };
+  }
 
   const kicked = await db
-    .prepare(`SELECT id FROM crew_kicks WHERE crew_id = ? AND user_id = ?`)
-    .bind(crewId, userId)
-    .first();
-  if (kicked) return { error: 'You were removed from this crew and need an invite from the captain to rejoin' };
-
-    const membership = await db
-    .prepare(`SELECT id FROM crew_members WHERE crew_id = ? AND user_id = ?`)
+    .prepare(`
+      SELECT id FROM crew_kicks
+      WHERE crew_id = ? AND user_id = ?
+    `)
     .bind(crewId, userId)
     .first();
 
-  if (membership) return { error: 'You are already a member of this crew' };
+  if (kicked) {
+    return {
+      error: 'You were removed from this crew and need an invite from the captain to rejoin',
+    };
+  }
+
+  const membership = await db
+    .prepare(`
+      SELECT id FROM crew_members
+      WHERE crew_id = ? AND user_id = ?
+    `)
+    .bind(crewId, userId)
+    .first();
+
+  if (membership) {
+    return { error: 'You are already a member of this crew' };
+  }
+
   const existing = await db
-    .prepare(`SELECT id FROM crew_join_requests WHERE crew_id = ? AND user_id = ? AND status = 'pending'`)
+    .prepare(`
+      SELECT id FROM crew_join_requests
+      WHERE crew_id = ?
+        AND user_id = ?
+        AND status = 'pending'
+    `)
     .bind(crewId, userId)
     .first();
-  if (existing) return { error: 'You already have a pending invite or request for this crew' };
 
-    const id = crypto.randomUUID();
+  if (existing) {
+    return { error: 'You already have a pending invite or request for this crew' };
+  }
+
+  const mode = crew.recruitment_mode || 'request';
+
+  if (mode === 'open') {
+    const now = nowISO();
+
+    await db.batch([
+      db.prepare(`
+        INSERT INTO crew_members (
+          id, crew_id, user_id, role, joined_at
+        )
+        VALUES (?, ?, ?, 'member', ?)
+      `).bind(
+        crypto.randomUUID(),
+        crewId,
+        userId,
+        now
+      ),
+
+      db.prepare(`
+        UPDATE crews
+        SET member_count = member_count + 1
+        WHERE id = ?
+      `).bind(crewId),
+    ]);
+
+    return {
+      joined: true,
+      crew_id: crewId,
+      crew_name: crew.name,
+    };
+  }
+
+  let application = null;
+
+  if (mode === 'application') {
+    const input = body.application || {};
+
+    const allowedFields = [
+      'introduction',
+      'portfolio_url',
+      'work_sample_url',
+      'certificate_url',
+      'video_url',
+    ];
+
+    application = {};
+
+    for (const field of allowedFields) {
+      const value = input[field];
+
+      if (value === undefined || value === null || value === '') {
+        application[field] = null;
+        continue;
+      }
+
+      if (typeof value !== 'string' || value.length > 1000) {
+        return { error: `Invalid application field: ${field}` };
+      }
+
+      if (field.endsWith('_url')) {
+        try {
+          const parsed = new URL(value);
+
+          if (!['http:', 'https:'].includes(parsed.protocol)) {
+            return { error: `Invalid URL in ${field}` };
+          }
+        } catch {
+          return { error: `Invalid URL in ${field}` };
+        }
+      }
+
+      application[field] = value.trim();
+    }
+
+    if (!application.introduction && !application.portfolio_url &&
+        !application.work_sample_url && !application.certificate_url &&
+        !application.video_url) {
+      return {
+        error: 'Your application must include an introduction or supporting evidence',
+      };
+    }
+  }
+
+  const id = crypto.randomUUID();
   const now = nowISO();
 
   const captainRow = await db
-    .prepare(`SELECT user_id FROM crew_members WHERE crew_id = ? AND role = 'captain'`)
+    .prepare(`
+      SELECT user_id
+      FROM crew_members
+      WHERE crew_id = ? AND role = 'captain'
+    `)
     .bind(crewId)
     .first();
 
   await db.prepare(`
-  INSERT INTO crew_join_requests (id, crew_id, user_id, type, status, created_at)
-  VALUES (?, ?, ?, 'request', 'pending', ?)
-`).bind(id, crewId, userId, now).run();
+    INSERT INTO crew_join_requests (
+      id,
+      crew_id,
+      user_id,
+      type,
+      status,
+      created_at,
+      application_json,
+      submitted_at
+    )
+    VALUES (?, ?, ?, 'request', 'pending', ?, ?, ?)
+  `).bind(
+    id,
+    crewId,
+    userId,
+    now,
+    application ? JSON.stringify(application) : null,
+    now
+  ).run();
 
-if (captainRow) {
-  try {
-    await publishNotification(db, {
-      recipientUserId: captainRow.user_id,
-      type: 'crew_join_request',
-      title: 'Join Request',
-      body: `Someone requested to join ${crew.name}.`,
-      actionUrl: '/crews',
-      preference: 'crew_updates',
-      actorType: 'member',
-      actorId: userId,
-      resourceType: 'crew_join_request',
-      resourceId: id,
-      requestId: id,
-    });
-  } catch (error) {
-    console.error('[crew-join-request-notification]', error);
+  if (captainRow) {
+    try {
+      await publishNotification(db, {
+        recipientUserId: captainRow.user_id,
+        type: 'crew_join_request',
+        title: mode === 'application'
+          ? 'New Crew Application'
+          : 'Join Request',
+        body: mode === 'application'
+          ? `Someone submitted an application to join ${crew.name}.`
+          : `Someone requested to join ${crew.name}.`,
+        actionUrl: '/crews',
+        preference: 'crew_updates',
+        actorType: 'member',
+        actorId: userId,
+        resourceType: 'crew_join_request',
+        resourceId: id,
+        requestId: id,
+      });
+    } catch (error) {
+      console.error('[crew-join-request-notification]', error);
+    }
   }
-}
 
-  return { request: { id, crew_id: crewId, status: 'pending' } };
+  return {
+    request: {
+      id,
+      crew_id: crewId,
+      status: 'pending',
+      type: mode === 'application' ? 'application' : 'request',
+    },
+  };
 }
 
 // ── RESPOND TO JOIN REQUEST/INVITE ───────────────────────────
@@ -513,32 +661,64 @@ export async function getMyPendingCrewInvites(clerkId, db) {
 // ── GET PENDING JOIN REQUESTS FOR MY CREW (captain only) ───────
 
 export async function getPendingJoinRequestsForCrew(crewId, clerkId, db) {
-  const userRow = await db.prepare(`SELECT id FROM users WHERE clerk_id = ?`).bind(clerkId).first();
+  const userRow = await db
+    .prepare(`SELECT id FROM users WHERE clerk_id = ?`)
+    .bind(clerkId)
+    .first();
+
   if (!userRow) return { error: 'User not found' };
 
-  const membership = await db
-    .prepare(`SELECT role FROM crew_members WHERE crew_id = ? AND user_id = ?`)
-    .bind(crewId, userRow.id)
-    .first();
-    if (
-    !membership ||
-    !(await hasCrewPermission(crewId, userRow.id, 'manage_join_requests', db))
-  ) {
+  const allowed = await hasCrewPermission(
+    crewId,
+    userRow.id,
+    'manage_join_requests',
+    db
+  );
+
+  if (!allowed) {
     return { error: 'You do not have permission to view join requests' };
   }
 
   const { results } = await db
     .prepare(`
-      SELECT jr.id, jr.user_id, jr.created_at, u.username, u.league, u.avatar_url
+      SELECT
+        jr.id,
+        jr.user_id,
+        jr.created_at,
+        jr.submitted_at,
+        jr.application_json,
+        u.username,
+        u.league,
+        u.avatar_url
       FROM crew_join_requests jr
       JOIN users u ON u.id = jr.user_id
-      WHERE jr.crew_id = ? AND jr.type = 'request' AND jr.status = 'pending'
+      WHERE jr.crew_id = ?
+        AND jr.type = 'request'
+        AND jr.status = 'pending'
       ORDER BY jr.created_at DESC
     `)
     .bind(crewId)
     .all();
 
-  return { requests: results };
+  return {
+    requests: results.map(request => {
+      let application = null;
+
+      if (request.application_json) {
+        try {
+          application = JSON.parse(request.application_json);
+        } catch {
+          application = null;
+        }
+      }
+
+      return {
+        ...request,
+        application,
+        application_json: undefined,
+      };
+    }),
+  };
 }
 
 // ── LEAVE CREW (with captaincy succession) ───────────────────
@@ -1767,55 +1947,89 @@ export async function resolveCrewSpendFlag(flagId, adminId, decision, adminNotes
 }
 
 // ── CREATE CREW ──────────────────────────────────────────────
-export async function createCrew(clerkId, body, db) {
+async function createCrew(clerkId, body, db) {
   const userRow = await db
     .prepare(`SELECT id FROM users WHERE clerk_id = ?`)
     .bind(clerkId)
     .first();
+
   if (!userRow) return { error: 'User not found' };
+
   const userId = userRow.id;
+  const name = String(body.name || '').trim();
+  const description = String(body.description || '').trim();
 
-  const { name, description } = body;
+  const recruitmentMode = body.recruitment_mode || 'request';
 
-  if (!name || name.trim().length === 0) return { error: 'Crew name is required' };
-  if (name.trim().length > 50)           return { error: 'Crew name must be 50 characters or less' };
+  if (!name) return { error: 'Crew name is required' };
+  if (name.length > 50) {
+    return { error: 'Crew name must be 50 characters or less' };
+  }
 
-  // Check name is not taken
+  if (!['open', 'request', 'application'].includes(recruitmentMode)) {
+    return { error: 'Invalid recruitment mode' };
+  }
+
+  if (description.length > 2000) {
+    return { error: 'Crew description must be 2000 characters or less' };
+  }
+
   const existing = await db
     .prepare(`SELECT id FROM crews WHERE name = ?`)
-    .bind(name.trim())
+    .bind(name)
     .first();
 
-  if (existing) return { error: 'A crew with that name already exists' };
+  if (existing) {
+    return { error: 'A crew with that name already exists' };
+  }
 
-
-    const now    = nowISO();
+  const now = nowISO();
   const crewId = crypto.randomUUID();
   const inviteCode = await generateUniqueCrewInviteCode(db);
 
   await db.batch([
     db.prepare(`
-      INSERT INTO crews (id, name, creator_id, description, member_count, created_at, invite_code)
-      VALUES (?, ?, ?, ?, 1, ?, ?)
-    `).bind(crewId, name.trim(), userId, description ?? null, now, inviteCode),
+      INSERT INTO crews (
+        id, name, creator_id, description,
+        member_count, created_at, invite_code,
+        recruitment_mode
+      )
+      VALUES (?, ?, ?, ?, 1, ?, ?, ?)
+    `).bind(
+      crewId,
+      name,
+      userId,
+      description || null,
+      now,
+      inviteCode,
+      recruitmentMode
+    ),
+
     db.prepare(`
-      INSERT INTO crew_members (id, crew_id, user_id, role, joined_at)
+      INSERT INTO crew_members (
+        id, crew_id, user_id, role, joined_at
+      )
       VALUES (?, ?, ?, 'captain', ?)
-    `).bind(crypto.randomUUID(), crewId, userId, now),
+    `).bind(
+      crypto.randomUUID(),
+      crewId,
+      userId,
+      now
+    ),
   ]);
 
-    return {
+  return {
     crew: {
-      id:          crewId,
-      name:        name.trim(),
-      description: description ?? null,
+      id: crewId,
+      name,
+      description: description || null,
       member_count: 1,
-      created_at:  now,
+      created_at: now,
       invite_code: inviteCode,
+      recruitment_mode: recruitmentMode,
     },
   };
 }
-
 // ── GENERATE UNIQUE CREW INVITE CODE (helper) ─────────────────
 
 async function generateUniqueCrewInviteCode(db) {
@@ -2296,6 +2510,76 @@ export async function getCrewById(crewId, db) {
   return { ...crew, members };
 }
 
+export async function updateCrewRecruitment(crewId, clerkId, body, db) {
+  const userRow = await db
+    .prepare(`SELECT id FROM users WHERE clerk_id = ?`)
+    .bind(clerkId)
+    .first();
+
+  if (!userRow) return { error: 'User not found' };
+
+  const allowed = await hasCrewPermission(
+    crewId,
+    userRow.id,
+    'manage_join_requests',
+    db
+  );
+
+  if (!allowed) {
+    return { error: 'You do not have permission to manage recruitment' };
+  }
+
+  const crew = await db
+    .prepare(`SELECT id FROM crews WHERE id = ?`)
+    .bind(crewId)
+    .first();
+
+  if (!crew) return { error: 'Crew not found' };
+
+  const mode = body.recruitment_mode;
+
+  if (!['open', 'request', 'application'].includes(mode)) {
+    return { error: 'Invalid recruitment mode' };
+  }
+
+  const config = body.recruitment_config || {};
+
+  const allowedConfigFields = [
+    'require_portfolio',
+    'require_work_sample',
+    'require_certificate',
+    'require_video_intro',
+  ];
+
+  const safeConfig = {};
+
+  for (const field of allowedConfigFields) {
+    if (config[field] !== undefined && typeof config[field] !== 'boolean') {
+      return { error: `Invalid recruitment setting: ${field}` };
+    }
+
+    safeConfig[field] = Boolean(config[field]);
+  }
+
+  await db.prepare(`
+    UPDATE crews
+    SET recruitment_mode = ?,
+        recruitment_config_json = ?
+    WHERE id = ?
+  `).bind(
+    mode,
+    JSON.stringify(safeConfig),
+    crewId
+  ).run();
+
+  return {
+    recruitment: {
+      mode,
+      config: safeConfig,
+    },
+  };
+}
+
 // ── GET ALL CREWS ────────────────────────────────────────────
 
 export async function getCrews(limit, offset, clerkId, db) {
@@ -2319,6 +2603,7 @@ export async function getCrews(limit, offset, clerkId, db) {
         c.member_count,
         c.created_at,
         c.is_locked,
+		c.recruitment_mode,
         CASE
           WHEN ? IS NOT NULL AND EXISTS (
             SELECT 1
