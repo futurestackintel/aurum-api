@@ -842,6 +842,43 @@ const CrewAPI = {
       { accept }
     ),
 
+	
+  getTreasury: (crewId) =>
+    apiRequest('GET', `/api/crews/${crewId}/treasury`),
+
+  getTreasuryAuditHistory: (crewId, limit = 50) =>
+    apiRequest(
+      'GET',
+      `/api/crews/${crewId}/treasury/audit?limit=${limit}`
+    ),
+
+  createSpendRequest: (crewId, amount, currencyCode, reason) =>
+    apiRequest('POST', `/api/crews/${crewId}/spend`, {
+      amount: String(amount),
+      currency_code: currencyCode,
+      reason,
+    }),
+
+  approveSpendRequest: (requestId) =>
+    apiRequest(
+      'POST',
+      `/api/crew-treasury-spends/${requestId}/approve`
+    ),
+
+  cosignSpendRequest: (requestId) =>
+    apiRequest(
+      'POST',
+      `/api/crew-treasury-spends/${requestId}/cosign`
+    ),
+
+  vetoSpendRequest: (requestId, reason) =>
+    apiRequest(
+      'POST',
+      `/api/crew-treasury-spends/${requestId}/veto`,
+      { reason }
+    ),
+
+
   setRole: (crewId, targetUserId, role) =>
   apiRequest('POST', `/api/crews/${crewId}/roles`, {
     target_user_id: targetUserId,
@@ -863,8 +900,14 @@ const CrewAPI = {
     }),
   getWalletTransactions: (crewId, limit = 30) =>
     apiRequest('GET', `/api/crews/${crewId}/wallet/transactions?limit=${limit}`),
+  
   initiateSpend: (crewId, amountUsd, reason) =>
-    apiRequest('POST', `/api/crews/${crewId}/spend`, { amount_usd: amountUsd, reason }),
+    apiRequest('POST', `/api/crews/${crewId}/spend`, {
+      amount: String(amountUsd),
+      currency_code: 'USD',
+      reason,
+    }),
+
   cosignSpend: (transactionId) =>
     apiRequest('POST', `/api/crew-spends/${transactionId}/cosign`),
   vetoSpend: (transactionId, vetoReason) =>
