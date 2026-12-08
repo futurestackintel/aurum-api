@@ -305,8 +305,8 @@ window.CrewPage = {
 
       let action = '';
       if (crew.user_member) {
-        action = '<button class="btn btn-outline btn-sm" disabled>Member</button>';
-      } else if (crew.is_locked) {
+  action = `<button class="btn btn-outline btn-sm" data-crew-open="${this.escape(crew.id)}">View Crew</button>`;
+} else if (crew.is_locked) {
         action = '<button class="btn btn-outline btn-sm" disabled>Not accepting members</button>';
       } else if (mode === 'open') {
         action = `<button class="btn btn-primary btn-sm" data-crew-join="${this.escape(crew.id)}">Join Crew</button>`;
@@ -334,6 +334,11 @@ window.CrewPage = {
     list.querySelectorAll('[data-crew-join]').forEach(button => {
       button.addEventListener('click', () => this.joinCrew(button.dataset.crewJoin, button));
     });
+
+	  list.querySelectorAll('[data-crew-open]').forEach(button => {
+  button.addEventListener('click', () => {
+    this.openCrewDetail(button.dataset.crewOpen);
+  });
 
     list.querySelectorAll('[data-crew-request]').forEach(button => {
       button.addEventListener('click', () => this.requestToJoin(button.dataset.crewRequest, button));
