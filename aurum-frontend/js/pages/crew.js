@@ -789,6 +789,7 @@ window.CrewPage = {
 
       document.body.appendChild(modal);
 
+		document.getElementById('crew-native-chat-modal')?.remove();
 		const chatModal = document.createElement('div');
 chatModal.id = 'crew-native-chat-modal';
 chatModal.className = 'modal-overlay';
@@ -838,11 +839,13 @@ document.body.appendChild(chatModal);
 		await this.loadCrewTreasury(crewId, modal);
 
       modal.querySelector('#crew-detail-close')
-        ?.addEventListener('click', () => modal.remove());
+  ?.addEventListener('click', () => modal.remove());
 
-      modal.addEventListener('click', event => {
-        if (event.target === modal) modal.remove();
-		  modal.querySelector('#crew-open-chat')
+modal.addEventListener('click', event => {
+  if (event.target === modal) modal.remove();
+});
+
+modal.querySelector('#crew-open-chat')
   ?.addEventListener('click', () => {
     this.openNativeCrewChat(crewId, crew.name);
   });
@@ -852,7 +855,6 @@ document.getElementById('crew-native-chat-close')
 
 document.getElementById('crew-native-chat-form')
   ?.addEventListener('submit', event => this.sendNativeCrewMessage(event));
-      });
 
       const modeSelect = modal.querySelector('#crew-detail-recruitment-mode');
       const evidenceSettings = modal.querySelector('#crew-detail-evidence-settings');
@@ -2249,7 +2251,9 @@ document.getElementById('crew-native-chat-form')
     const myId = String(AURUM.ProfileCache.get()?.id || '');
 
     list.innerHTML = messages.map(message => {
-      const senderId = String(message.sender_id || '');
+      const senderId = String(
+  message.sender_id || message.user_id || ''
+);
       const member = this.nativeChatMembers?.[senderId];
       const isMine = senderId === myId;
       const username = isMine ? 'You' : (member?.username || 'Crew member');
