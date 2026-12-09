@@ -1174,27 +1174,53 @@ if (roleMatch && method === 'DELETE') {
         }
       }	
 
-// ── GET /api/crews/:id/ws — live chat WebSocket connection ──
+
+  // ── GET /api/crews/:id/ws — live chat WebSocket connection ──
   const wsMatch = path.match(/^\/api\/crews\/([^/]+)\/ws$/);
+
   if (wsMatch && method === 'GET') {
     const user = await requireAuthFromQuery(request, env);
-    if (user.error) return jsonResponse({ error: user.error }, 401);
+    if (user.error) {
+      return jsonResponse({ error: user.error }, 401);
+    }
 
     const userRow = await db
       .prepare(`SELECT id FROM users WHERE clerk_id = ?`)
       .bind(user.id)
       .first();
-    if (!userRow) return jsonResponse({ error: 'User not found' }, 404);
+
+    if (!userRow) {
+      return jsonResponse({ error: 'User not found' }, 404);
+    }
+
     const member = await db
-      .prepare(`SELECT id FROM crew_members WHERE crew_id = ? AND user_id = ?`)
+      .prepare(`
+        SELECT id
+        FROM crew_members
+        WHERE crew_id = ? AND user_id = ?
+      `)
       .bind(wsMatch[1], userRow.id)
       .first();
-    if (!member) return jsonResponse({ error: 'You are not a member of this crew' }, 403);
+
+    if (!member) {
+      return jsonResponse({
+        error: 'You are not a member of this crew',
+      }, 403);
+    }
 
     const doId = env.CREW_CHAT.idFromName(wsMatch[1]);
     const doStub = env.CREW_CHAT.get(doId);
-    return doStub.fetch(request);
+
+    const headers = new Headers(request.headers);
+    headers.set('X-Aurum-Crew-User-Id', String(userRow.id));
+
+    const authenticatedRequest = new Request(request, {
+      headers,
+    });
+
+    return doStub.fetch(authenticatedRequest);
   }
+
 
   // ── GET /api/crews/:id/messages — fetch message history ─────
   const historyMatch = path.match(/^\/api\/crews\/([^/]+)\/messages$/);
