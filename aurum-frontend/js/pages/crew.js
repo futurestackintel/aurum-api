@@ -2200,20 +2200,16 @@ document.getElementById('crew-native-chat-form')
       const result = await AURUM.CrewAPI.getCrew(crewId);
       const crew = result.crew || result;
       const members = crew.members || [];
-      const myId = String(AURUM.ProfileCache.get()?.id || '');
-
       members.forEach(member => {
-        if (member.user_id) {
-          this.nativeChatMembers[String(member.user_id)] = {
-            username: member.username || 'AURUM Member',
-            avatar: member.avatar_url || null
-          };
-        }
-      });
+  const memberId = member.user_id || member.id;
 
-      if (!members.some(member => String(member.user_id) === myId)) {
-        throw new Error('Only crew members can access this conversation.');
-      }
+  if (memberId) {
+    this.nativeChatMembers[String(memberId)] = {
+      username: member.username || 'AURUM Member',
+      avatar: member.avatar_url || null
+    };
+  }
+});
 
       const messageResult = await AURUM.CrewAPI.getMessages(crewId);
       const messages = (messageResult.messages || []).slice().reverse();
