@@ -624,7 +624,213 @@ window.CrewPage = {
     transform: translateY(-4px);
   }
 }
+/* =========================================
+   CREW CHAT — VISUAL POLISH
+========================================= */
+
+.crew-native-chat-messages {
+  scroll-behavior: smooth;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+.crew-native-message {
+  position: relative;
+  max-width: min(82%, 520px);
+  padding: 12px 14px;
+  margin-bottom: 2px;
+  transition:
+    border-color .18s ease,
+    background .18s ease,
+    box-shadow .18s ease;
+}
+
+.crew-native-message:hover {
+  border-color: rgba(212,175,55,.28);
+}
+
+.crew-native-message.grouped {
+  margin-top: -8px;
+  padding-top: 9px;
+  border-top-color: transparent;
+}
+
+.crew-native-message:not(.grouped) {
+  margin-top: 5px;
+}
+
+.crew-native-message.mine.grouped {
+  border-top-color: transparent;
+}
+
+.crew-native-message-sender {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.crew-native-message-sender strong {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .2px;
+}
+
+.crew-native-message.mine .crew-native-message-sender strong {
+  color: var(--color-gold);
+}
+
+.crew-native-message p.deleted {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.crew-native-message time {
+  text-align: right;
+  font-size: 10px;
+  opacity: .8;
+}
+
+.crew-native-date-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 12px 0 8px;
+}
+
+.crew-native-date-divider::before,
+.crew-native-date-divider::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: var(--color-border);
+}
+
+.crew-native-date-divider span {
+  padding: 5px 11px;
+  border: 1px solid var(--color-border);
+  border-radius: 20px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.crew-native-message-actions {
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 8px;
+}
+
+.crew-native-message-actions > button {
+  min-height: 30px;
+  padding: 5px 9px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg);
+  font-size: 10px;
+  font-weight: 700;
+  transition: .18s ease;
+}
+
+.crew-native-message-actions > button:hover {
+  border-color: var(--color-gold);
+  background: rgba(212,175,55,.10);
+}
+
+.crew-native-emoji-picker {
+  gap: 4px;
+}
+
+.crew-native-emoji-picker button {
+  min-width: 29px;
+  min-height: 29px;
+  border-radius: 8px;
+}
+
+.crew-native-reaction {
+  min-height: 29px;
+  padding: 5px 10px;
+  transition: .18s ease;
+}
+
+.crew-native-reaction:hover {
+  border-color: var(--color-gold);
+  transform: translateY(-1px);
+}
+
+#crew-native-chat-presence {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid var(--color-border);
+  border-radius: 20px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.crew-native-chat-form {
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  background: var(--color-surface);
+}
+
+.crew-native-chat-form input {
+  min-height: 44px;
+  border-radius: 13px;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+
+.crew-native-chat-form input:focus {
+  outline: none;
+  border-color: var(--color-gold);
+  box-shadow: 0 0 0 3px rgba(212,175,55,.10);
+}
+
+.crew-native-chat-form button {
+  min-height: 44px;
+  min-width: 88px;
+  border-radius: 12px;
+}
+
+@media(max-width:520px) {
+  .crew-native-message {
+    max-width: 92%;
+    padding: 11px 12px;
+  }
+
+  .crew-native-message-actions {
+    gap: 5px;
+  }
+
+  .crew-native-message-actions > button {
+    min-height: 34px;
+    padding: 6px 10px;
+  }
+
+  .crew-native-emoji-picker button {
+    min-width: 32px;
+    min-height: 32px;
+  }
+
+  .crew-native-chat-form {
+    padding: 10px;
+  }
+
+  .crew-native-chat-form button {
+    min-width: 72px;
+  }
+}
     `;
+	  
     document.getElementById('crew-page-styles')?.remove();
     document.head.appendChild(style);
   },
@@ -2523,163 +2729,224 @@ await this.loadNativeCrewReactions();
   },
 
     renderNativeCrewMessages() {
-    const list = document.getElementById('crew-native-chat-messages');
-    if (!list) return;
+  const list = document.getElementById('crew-native-chat-messages');
+  if (!list) return;
 
-    const messages = this.nativeChatMessages || [];
+  const messages = this.nativeChatMessages || [];
 
-    if (!messages.length) {
-      list.innerHTML = `
-        <p class="crew-native-chat-empty">
-          No messages yet. Start the conversation.
-        </p>`;
-      return;
-    }
+  const wasNearBottom =
+    list.scrollHeight - list.scrollTop - list.clientHeight < 100;
 
-    const myId = String(AURUM.ProfileCache.get()?.id || '');
-    const emojiOptions = ['🔥', '👑', '💰', '⚔️', '😂', '🖤'];
+  const previousScrollHeight = list.scrollHeight;
+  const previousScrollTop = list.scrollTop;
 
-    list.innerHTML = messages.map(message => {
-      const senderId = String(
-        message.sender_id ||
-        message.senderId ||
-        message.user_id ||
-        ''
-      );
+  if (!messages.length) {
+    list.innerHTML = `
+      <p class="crew-native-chat-empty">
+        No messages yet. Start the conversation.
+      </p>`;
+    return;
+  }
 
-      const member = this.nativeChatMembers?.[senderId];
-      const isMine = senderId === myId;
-      const username = isMine ? 'You' : (member?.username || 'Crew member');
+  const myId = String(AURUM.ProfileCache.get()?.id || '');
+  const emojiOptions = ['🔥', '👑', '💰', '⚔️', '😂', '🖤'];
 
-      const content = message.deleted
-        ? 'Message removed'
-        : this.escape(message.content || '');
+  let previousSenderId = null;
+  let previousTimestamp = null;
+  let previousDateKey = null;
 
-      const date = message.created_at
-        ? new Date(message.created_at)
-        : null;
+  const renderedMessages = messages.map(message => {
+    const senderId = String(
+      message.sender_id ||
+      message.senderId ||
+      message.user_id ||
+      ''
+    );
 
-      const timestamp = date && !Number.isNaN(date.getTime())
-        ? date.toLocaleTimeString([], {
-            hour: '2-digit',
-            minute: '2-digit'
-          })
-        : '';
+    const member = this.nativeChatMembers?.[senderId];
+    const isMine = senderId === myId;
+    const username = isMine ? 'You' : (member?.username || 'Crew member');
 
-      const fullDate = date && !Number.isNaN(date.getTime())
-        ? date.toLocaleString()
-        : '';
+    const content = message.deleted
+      ? 'Message removed'
+      : this.escape(message.content || '');
 
-      const reply = message.reply_to ||
-        (message.reply_to_message_id
-          ? messages.find(item =>
-              String(item.id) === String(message.reply_to_message_id)
-            )
-          : null);
+    const date = message.created_at
+      ? new Date(message.created_at)
+      : null;
 
-      const replyContent = reply
-        ? (reply.deleted
-            ? 'Message removed'
-            : reply.content || reply.reply_content || '')
-        : '';
+    const validDate = date && !Number.isNaN(date.getTime());
 
-      const replyUsername = reply
-        ? (reply.sender_username ||
-           this.nativeChatMembers?.[String(reply.sender_id)]?.username ||
-           'Crew member')
-        : '';
+    const timestamp = validDate
+      ? date.toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit'
+        })
+      : '';
 
-      const reactions = this.nativeChatReactions?.[message.id] || {};
+    const fullDate = validDate ? date.toLocaleString() : '';
 
-      const reactionButtons = emojiOptions.map(emoji => {
-        const reaction = reactions[emoji];
-        if (!reaction || !reaction.count) return '';
+    const dateKey = validDate
+      ? date.toLocaleDateString()
+      : '';
 
-        return `
-          <button
-            type="button"
-            class="crew-native-reaction ${reaction.reacted_by_me ? 'selected' : ''}"
-            data-native-action="react"
-            data-message-id="${this.escape(message.id)}"
-            data-emoji="${emoji}">
-            ${emoji} <span>${Number(reaction.count)}</span>
-          </button>
-        `;
-      }).join('');
+    const currentTimestamp = validDate ? date.getTime() : null;
 
-      const isPinned = (this.nativeChatPinnedMessages || [])
-        .some(item => String(item.id) === String(message.id));
+    const isGrouped =
+      senderId === previousSenderId &&
+      currentTimestamp !== null &&
+      previousTimestamp !== null &&
+      currentTimestamp - previousTimestamp < 5 * 60 * 1000 &&
+      currentTimestamp >= previousTimestamp;
 
-      const pinAction = this.nativeChatCanPin && !message.deleted
-        ? `
-          <button
-            type="button"
-            data-native-action="pin"
-            data-message-id="${this.escape(message.id)}">
-            ${isPinned ? 'Unpin' : 'Pin'}
-          </button>
-        `
-        : '';
+    const showDateDivider =
+      dateKey && dateKey !== previousDateKey;
 
-      const emojiPicker = !message.deleted
-        ? emojiOptions.map(emoji => `
-            <button
-              type="button"
-              data-native-action="react"
-              data-message-id="${this.escape(message.id)}"
-              data-emoji="${emoji}"
-              aria-label="React ${emoji}">
-              ${emoji}
-            </button>
-          `).join('')
-        : '';
+    const reply = message.reply_to ||
+      (message.reply_to_message_id
+        ? messages.find(item =>
+            String(item.id) === String(message.reply_to_message_id)
+          )
+        : null);
+
+    const replyContent = reply
+      ? (reply.deleted
+          ? 'Message removed'
+          : reply.content || reply.reply_content || '')
+      : '';
+
+    const replyUsername = reply
+      ? (reply.sender_username ||
+         this.nativeChatMembers?.[String(reply.sender_id)]?.username ||
+         'Crew member')
+      : '';
+
+    const reactions = this.nativeChatReactions?.[message.id] || {};
+
+    const reactionButtons = emojiOptions.map(emoji => {
+      const reaction = reactions[emoji];
+      if (!reaction || !reaction.count) return '';
 
       return `
-        <article
-          class="crew-native-message ${isMine ? 'mine' : ''}"
-          data-native-message-id="${this.escape(message.id)}">
-
-          <strong>${this.escape(username)}</strong>
-
-          ${reply ? `
-            <div class="crew-native-quoted-message">
-              <span>${this.escape(replyUsername)}</span>
-              <p>${this.escape(replyContent)}</p>
-            </div>
-          ` : ''}
-
-          <p>${content}</p>
-
-          <time title="${this.escape(fullDate)}">
-            ${this.escape(timestamp)}
-          </time>
-
-          ${reactionButtons
-            ? `<div class="crew-native-reactions">${reactionButtons}</div>`
-            : ''}
-
-          ${!message.deleted ? `
-            <div class="crew-native-message-actions">
-              <button
-                type="button"
-                data-native-action="reply"
-                data-message-id="${this.escape(message.id)}">
-                Reply
-              </button>
-
-              ${pinAction}
-
-              <div class="crew-native-emoji-picker">
-                ${emojiPicker}
-              </div>
-            </div>
-          ` : ''}
-        </article>
+        <button
+          type="button"
+          class="crew-native-reaction ${reaction.reacted_by_me ? 'selected' : ''}"
+          data-native-action="react"
+          data-message-id="${this.escape(message.id)}"
+          data-emoji="${emoji}">
+          ${emoji} <span>${Number(reaction.count)}</span>
+        </button>
       `;
     }).join('');
 
+    const isPinned = (this.nativeChatPinnedMessages || [])
+      .some(item => String(item.id) === String(message.id));
+
+    const pinAction = this.nativeChatCanPin && !message.deleted
+      ? `
+        <button
+          type="button"
+          data-native-action="pin"
+          data-message-id="${this.escape(message.id)}">
+          ${isPinned ? 'Unpin' : 'Pin'}
+        </button>
+      `
+      : '';
+
+    const emojiPicker = !message.deleted
+      ? emojiOptions.map(emoji => `
+          <button
+            type="button"
+            data-native-action="react"
+            data-message-id="${this.escape(message.id)}"
+            data-emoji="${emoji}"
+            aria-label="React ${emoji}">
+            ${emoji}
+          </button>
+        `).join('')
+      : '';
+
+    const dateDivider = showDateDivider
+      ? `
+        <div class="crew-native-date-divider">
+          <span>${this.escape(
+            validDate && date.toDateString() === new Date().toDateString()
+              ? 'Today'
+              : date.toLocaleDateString([], {
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric'
+                })
+          )}</span>
+        </div>
+      `
+      : '';
+
+    const html = `
+      ${dateDivider}
+
+      <article
+        class="crew-native-message ${isMine ? 'mine' : ''} ${isGrouped ? 'grouped' : ''}"
+        data-native-message-id="${this.escape(message.id)}">
+
+        ${!isGrouped ? `
+          <div class="crew-native-message-sender">
+            <strong>${this.escape(username)}</strong>
+          </div>
+        ` : ''}
+
+        ${reply ? `
+          <div class="crew-native-quoted-message">
+            <span>${this.escape(replyUsername)}</span>
+            <p>${this.escape(replyContent)}</p>
+          </div>
+        ` : ''}
+
+        <p class="${message.deleted ? 'deleted' : ''}">${content}</p>
+
+        <time title="${this.escape(fullDate)}">
+          ${this.escape(timestamp)}
+        </time>
+
+        ${reactionButtons
+          ? `<div class="crew-native-reactions">${reactionButtons}</div>`
+          : ''}
+
+        ${!message.deleted ? `
+          <div class="crew-native-message-actions">
+            <button
+              type="button"
+              data-native-action="reply"
+              data-message-id="${this.escape(message.id)}">
+              Reply
+            </button>
+
+            ${pinAction}
+
+            <div class="crew-native-emoji-picker">
+              ${emojiPicker}
+            </div>
+          </div>
+        ` : ''}
+      </article>
+    `;
+
+    previousSenderId = senderId;
+    previousTimestamp = currentTimestamp;
+    previousDateKey = dateKey || previousDateKey;
+
+    return html;
+  });
+
+  list.innerHTML = renderedMessages.join('');
+
+  if (wasNearBottom) {
     list.scrollTop = list.scrollHeight;
-  },
+  } else {
+    list.scrollTop =
+      previousScrollTop + (list.scrollHeight - previousScrollHeight);
+  }
+},
 
   async loadNativeCrewReactions() {
     const messages = this.nativeChatMessages || [];
