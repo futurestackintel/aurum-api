@@ -2919,7 +2919,7 @@ if (action === 'reply') {
       return;
     }
 
-        if (action === 'jump-pinned') {
+            if (action === 'jump-pinned') {
       try {
         const found = await this.jumpToNativeCrewMessage(messageId);
 
@@ -2935,31 +2935,8 @@ if (action === 'reply') {
           'error'
         );
       }
-    }
 
-      if (target) {
-        const element = [...document.querySelectorAll(
-          '[data-native-message-id]'
-        )].find(node =>
-          node.dataset.nativeMessageId === String(messageId)
-        );
-
-        element?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'center'
-        });
-
-        element?.classList.add('crew-native-message-highlight');
-
-        setTimeout(() => {
-          element?.classList.remove('crew-native-message-highlight');
-        }, 1800);
-      } else {
-        AURUM.showToast(
-          'This pinned message is outside the currently loaded conversation.',
-          'default'
-        );
-      }
+      return;
     }
   },
 
