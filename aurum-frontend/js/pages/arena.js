@@ -539,24 +539,66 @@ window.ArenaPage = {
         </div>
       </div>
 
-      <!-- Crew Chat Modal -->
-      <div class="modal-overlay" id="crew-chat-modal" style="display:none;">
-        <div class="modal" style="display:flex;flex-direction:column;height:80vh;max-height:600px;">
-          <div class="modal-handle"></div>
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--space-2);">
-            <h3 class="modal-title" id="crew-chat-title" style="margin:0;">Crew Chat</h3>
-            <button class="btn btn-ghost btn-sm" id="btn-open-crew-profile-from-chat">Crew Profile ›</button>
-          </div>
-          <div id="crew-chat-pinned-bar"></div>
-          <div id="crew-chat-messages" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:var(--space-2);padding:var(--space-2) 0;"></div>
-                    <div id="crew-chat-reply-bar-container"></div>
-          <div id="crew-mention-autocomplete"></div>
-          <div style="display:flex;gap:var(--space-2);padding-top:var(--space-3);">
-            <input class="input" id="crew-chat-input" placeholder="Message your crew..." style="flex:1;" />
-            <button class="btn btn-primary btn-sm" id="btn-send-crew-message">Send</button>
+      
+<!-- Crew Chat Modal -->
+<div class="modal-overlay" id="crew-chat-modal" style="display:none;">
+  <div class="modal crew-chat-modal">
+    <div class="crew-chat-header">
+      <div class="crew-chat-heading">
+        <div class="crew-chat-heading-icon">✦</div>
+        <div class="crew-chat-heading-copy">
+          <h3 class="modal-title" id="crew-chat-title">Crew Chat</h3>
+          <div class="crew-chat-live-line">
+            <span class="crew-chat-live-dot"></span>
+            <span id="crew-chat-presence">Connecting to your crew...</span>
           </div>
         </div>
       </div>
+
+      <button
+        class="btn btn-ghost btn-sm"
+        id="btn-open-crew-profile-from-chat"
+      >
+        Crew Profile ›
+      </button>
+    </div>
+
+    <div id="crew-chat-online-members" class="crew-chat-online-members"></div>
+
+    <div id="crew-chat-pinned-bar"></div>
+
+    <div
+      id="crew-chat-messages"
+      class="crew-chat-messages"
+    ></div>
+
+    <div id="crew-chat-typing" class="crew-chat-typing" aria-live="polite"></div>
+
+    <div id="crew-chat-reply-bar-container"></div>
+    <div id="crew-mention-autocomplete"></div>
+
+    <div class="crew-chat-composer">
+      <input
+        class="input"
+        id="crew-chat-input"
+        placeholder="Write something to your crew..."
+        autocomplete="off"
+        maxlength="5000"
+      />
+      <button
+        class="btn btn-primary btn-sm"
+        id="btn-send-crew-message"
+      >
+        Send
+      </button>
+    </div>
+
+    <div class="crew-chat-composer-hint">
+      Enter to send · Mention a teammate with @
+    </div>
+  </div>
+</div>
+
 
       <!-- Request Spend Modal (Crew Wallet) -->
       <div class="modal-overlay" id="request-spend-modal" style="display:none;">
@@ -776,7 +818,10 @@ document.getElementById('arena-skill-filter')
         if (e.key === 'Enter') this.sendCrewMessage();
       });
     document.getElementById('crew-chat-input')
-      ?.addEventListener('input', (e) => this.handleCrewMentionInput(e.target));
+  ?.addEventListener('input', (e) => {
+    this.handleCrewMentionInput(e.target);
+    this.handleCrewChatTyping();
+  });
 
     document.getElementById('btn-create-crew')
       ?.addEventListener('click', () => {
@@ -8239,6 +8284,9 @@ promoteBtn.style.display =
 
   async openCrewChat(crewId, crewName) {
     this.activeChatCrewId = crewId;
+	  this.onlineCrewUserIds = [];
+this.typingCrewUsers = {};
+this.localCrewTyping = false;
     document.getElementById('crew-chat-title').textContent = crewName || 'Crew Chat';
     document.getElementById('crew-chat-modal').style.display = 'flex';
     document.getElementById('btn-open-crew-profile-from-chat').onclick = () => {
@@ -8539,6 +8587,8 @@ promoteBtn.style.display =
   },
 	
   connectCrewChatSocket(crewId) {
+  
+  connectCrewChatSocket(crewId) {
     if (this.chatSocket) {
       this.chatSocket.close();
       this.chatSocket = null;
@@ -8547,34 +8597,221 @@ promoteBtn.style.display =
     const token = AURUM.Auth.getToken();
     if (!token) return;
 
-    const wsBase = API_BASE.replace('https://', 'wss://').replace('http://', 'ws://');
-    this.chatSocket = new WebSocket(`${wsBase}/api/crews/${crewId}/ws?token=${encodeURIComponent(token)}`);
+    const wsBase = API_BASE
+      .replace('https://', 'wss://')
+      .replace('http://', 'ws://');
 
-    this.chatSocket.addEventListener('message', (event) => {
+    const socket = new WebSocket(
+      `${wsBase}/api/crews/${crewId}/ws?token=${encodeURIComponent(token)}`
+    );
+
+    this.chatSocket = socket;
+
+    socket.addEventListener('open', () => {
+      if (this.chatSocket !== socket) return;
+
+      this.renderCrewPresence();
+    });
+
+    socket.addEventListener('message', event => {
+      if (this.chatSocket !== socket) return;
+
       try {
         const msg = JSON.parse(event.data);
+
+        if (msg.type === 'presence') {
+          this.onlineCrewUserIds = msg.onlineUserIds || [];
+          this.renderCrewPresence();
+          return;
+        }
+
+        if (msg.type === 'typing') {
+          this.updateCrewTypingUser(msg.userId, msg.isTyping);
+          return;
+        }
+
         if (msg.type === 'reaction') {
           this.refreshCrewReactions();
-        } else {
-          this.appendCrewMessage(msg);
+          return;
         }
+
+        this.appendCrewMessage(msg);
       } catch (err) {
-        /* ignore malformed message */
+        // Ignore malformed realtime messages.
       }
     });
 
-    this.chatSocket.addEventListener('close', () => {
+    socket.addEventListener('close', () => {
+      if (this.chatSocket !== socket) return;
+
       this.chatSocket = null;
+      this.onlineCrewUserIds = [];
+      this.typingCrewUsers = {};
+
+      this.renderCrewPresence();
+      this.renderCrewTyping();
+    });
+
+    socket.addEventListener('error', () => {
+      if (this.chatSocket === socket) {
+        const status = document.getElementById('crew-chat-presence');
+        if (status) status.textContent = 'Connection interrupted';
+      }
     });
   },
 
+  handleCrewChatTyping() {
+    if (!this.chatSocket || this.chatSocket.readyState !== WebSocket.OPEN) {
+      return;
+    }
+
+    const input = document.getElementById('crew-chat-input');
+    const isTyping = Boolean(input?.value.trim());
+
+    if (this.crewTypingTimer) {
+      clearTimeout(this.crewTypingTimer);
+    }
+
+    if (isTyping && !this.localCrewTyping) {
+      this.localCrewTyping = true;
+
+      this.chatSocket.send(JSON.stringify({
+        type: 'typing',
+        isTyping: true,
+      }));
+    }
+
+    if (!isTyping) {
+      this.stopCrewChatTyping();
+      return;
+    }
+
+    this.crewTypingTimer = setTimeout(() => {
+      this.stopCrewChatTyping();
+    }, 1800);
+  },
+
+  stopCrewChatTyping() {
+    if (this.crewTypingTimer) {
+      clearTimeout(this.crewTypingTimer);
+      this.crewTypingTimer = null;
+    }
+
+    if (
+      this.localCrewTyping &&
+      this.chatSocket &&
+      this.chatSocket.readyState === WebSocket.OPEN
+    ) {
+      this.chatSocket.send(JSON.stringify({
+        type: 'typing',
+        isTyping: false,
+      }));
+    }
+
+    this.localCrewTyping = false;
+  },
+
+  updateCrewTypingUser(userId, isTyping) {
+    if (!userId) return;
+
+    if (!this.typingCrewUsers) this.typingCrewUsers = {};
+
+    if (isTyping) {
+      this.typingCrewUsers[userId] = true;
+    } else {
+      delete this.typingCrewUsers[userId];
+    }
+
+    this.renderCrewTyping();
+  },
+
+  renderCrewPresence() {
+    const status = document.getElementById('crew-chat-presence');
+    const members = document.getElementById('crew-chat-online-members');
+
+    if (!status || !members) return;
+
+    const onlineIds = this.onlineCrewUserIds || [];
+    const myId = String(AURUM.ProfileCache.get()?.id || '');
+
+    status.textContent = onlineIds.length
+      ? `${onlineIds.length} member${onlineIds.length === 1 ? '' : 's'} online`
+      : 'No members online';
+
+    members.innerHTML = onlineIds.map(userId => {
+      const username = this.crewMemberNames?.[userId] || 'Member';
+      const avatar = this.crewMemberAvatars?.[userId];
+      const initial = username.charAt(0).toUpperCase();
+
+      return `
+        <div class="crew-chat-online-person" title="${this.escapeHTML(username)}">
+          <div class="crew-chat-online-avatar">
+            ${AURUM.avatarInnerHTML(avatar, initial)}
+            <span class="crew-chat-online-indicator"></span>
+          </div>
+          <span>${this.escapeHTML(userId === myId ? 'You' : username)}</span>
+        </div>
+      `;
+    }).join('');
+  },
+
+  renderCrewTyping() {
+    const container = document.getElementById('crew-chat-typing');
+    if (!container) return;
+
+    const ids = Object.keys(this.typingCrewUsers || {})
+      .filter(id => id !== String(AURUM.ProfileCache.get()?.id || ''));
+
+    if (!ids.length) {
+      container.innerHTML = '';
+      return;
+    }
+
+    const names = ids.map(id =>
+      this.crewMemberNames?.[id] || 'A teammate'
+    );
+
+    let label;
+
+    if (names.length === 1) {
+      label = `${this.escapeHTML(names[0])} is typing`;
+    } else if (names.length === 2) {
+      label = `${this.escapeHTML(names[0])} and ${this.escapeHTML(names[1])} are typing`;
+    } else {
+      label = `${names.length} teammates are typing`;
+    }
+
+    container.innerHTML = `
+      <div class="crew-chat-typing-content">
+        <span>${label}</span>
+        <span class="crew-chat-typing-dots">
+          <i></i><i></i><i></i>
+        </span>
+      </div>
+    `;
+  },
+
   closeCrewChat() {
+    this.stopCrewChatTyping();
+
     if (this.chatSocket) {
       this.chatSocket.close();
       this.chatSocket = null;
     }
+
+    if (this.crewTypingTimer) {
+      clearTimeout(this.crewTypingTimer);
+      this.crewTypingTimer = null;
+    }
+
     this.activeChatCrewId = null;
+    this.onlineCrewUserIds = [];
+    this.typingCrewUsers = {};
+
+    this.renderCrewPresence();
+    this.renderCrewTyping();
   },
+
 
   renderCrewMessages(messages) {
     const list = document.getElementById('crew-chat-messages');
@@ -8673,6 +8910,7 @@ promoteBtn.style.display =
     const input = document.getElementById('crew-chat-input');
     const content = input?.value.trim();
     if (!content || !this.activeChatCrewId) return;
+	  this.stopCrewChatTyping();
 
     const replyToId = this.replyingToCrewMessage?.id || null;
     input.value = '';
@@ -9946,6 +10184,290 @@ if (Number(prizeTarget) > 0) {
       }
 
       .btn-pin-message:hover { opacity: 1; }
+	  
+/* =========================================
+   AURUM CREW CHAT — PROFESSIONAL EXPERIENCE
+========================================= */
+
+.crew-chat-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(720px, 96vw);
+  height: min(760px, 88vh);
+  max-height: 88vh;
+  padding: 20px;
+  overflow: hidden;
+  border: 1px solid var(--color-border-gold);
+  background:
+    radial-gradient(circle at top right, rgba(201,168,76,0.09), transparent 38%),
+    var(--color-surface);
+}
+
+.crew-chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.crew-chat-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.crew-chat-heading-icon {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--color-gold);
+  font-size: 21px;
+  border: 1px solid var(--color-border-gold);
+  border-radius: 14px;
+  background: var(--color-gold-glow);
+}
+
+.crew-chat-heading-copy {
+  min-width: 0;
+}
+
+.crew-chat-heading-copy .modal-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crew-chat-live-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 4px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.crew-chat-live-dot,
+.crew-chat-online-indicator {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #36c98b;
+  box-shadow: 0 0 9px rgba(54,201,139,0.45);
+}
+
+.crew-chat-online-members {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 48px;
+  padding: 9px 0;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.crew-chat-online-person {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.crew-chat-online-avatar {
+  position: relative;
+  width: 27px;
+  height: 27px;
+}
+
+.crew-chat-online-avatar .avatar {
+  width: 27px;
+  height: 27px;
+  font-size: 11px;
+}
+
+.crew-chat-online-indicator {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--color-surface);
+}
+
+.crew-chat-messages {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 16px 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+.crew-chat-messages .chat-message {
+  animation: crewMessageIn 0.2s ease both;
+}
+
+@keyframes crewMessageIn {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.crew-chat-modal .chat-message-body {
+  max-width: min(82%, 520px);
+  padding: 10px 13px;
+  border-radius: 15px;
+  border-top-left-radius: 5px;
+  box-shadow: 0 3px 12px rgba(0,0,0,0.08);
+}
+
+.crew-chat-modal .chat-message-me .chat-message-body {
+  border-radius: 15px;
+  border-top-right-radius: 5px;
+}
+
+.crew-chat-modal .chat-message-sender {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+.crew-chat-modal .chat-message-text {
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.crew-chat-typing {
+  min-height: 24px;
+  padding: 0 5px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.crew-chat-typing-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.crew-chat-typing-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.crew-chat-typing-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-gold);
+  animation: crewTypingPulse 1s infinite ease-in-out;
+}
+
+.crew-chat-typing-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.crew-chat-typing-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes crewTypingPulse {
+  0%, 60%, 100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-4px);
+  }
+}
+
+.crew-chat-composer {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px;
+  border: 1px solid var(--color-border-gold);
+  border-radius: 15px;
+  background: var(--color-surface-2);
+}
+
+.crew-chat-composer .input {
+  min-width: 0;
+  flex: 1;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.crew-chat-composer .input:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.crew-chat-composer-hint {
+  padding: 7px 4px 0;
+  color: var(--color-text-muted);
+  font-size: 10px;
+}
+
+@media (max-width: 600px) {
+  .crew-chat-modal {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    padding: 14px;
+    border-radius: 0;
+  }
+
+  #crew-chat-modal {
+    padding: 0;
+    align-items: stretch;
+  }
+
+  .crew-chat-header {
+    gap: 7px;
+  }
+
+  .crew-chat-header > button {
+    font-size: 10px;
+    padding: 7px;
+  }
+
+  .crew-chat-modal .chat-message-body {
+    max-width: 88%;
+  }
+
+  .crew-chat-composer {
+    padding: 7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crew-chat-modal *,
+  .crew-chat-modal *::before,
+  .crew-chat-modal *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
     `;
     document.head.appendChild(style);
   },
