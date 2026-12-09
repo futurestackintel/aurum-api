@@ -2323,8 +2323,9 @@ if (this.nativeChatReconnectTimer) {
         </p>`;
     }
   },
+	      await this.loadNativeCrewReactions();
 
-  renderNativeCrewMessages() {
+    renderNativeCrewMessages() {
     const list = document.getElementById('crew-native-chat-messages');
     if (!list) return;
 
@@ -2339,36 +2340,307 @@ if (this.nativeChatReconnectTimer) {
     }
 
     const myId = String(AURUM.ProfileCache.get()?.id || '');
+    const emojiOptions = ['🔥', '👑', '💰', '⚔️', '😂', '🖤'];
 
     list.innerHTML = messages.map(message => {
       const senderId = String(
-  message.sender_id ||
-  message.senderId ||
-  message.user_id ||
-  ''
-);
+        message.sender_id ||
+        message.senderId ||
+        message.user_id ||
+        ''
+      );
+
       const member = this.nativeChatMembers?.[senderId];
       const isMine = senderId === myId;
       const username = isMine ? 'You' : (member?.username || 'Crew member');
+
       const content = message.deleted
         ? 'Message removed'
         : this.escape(message.content || '');
 
-      const timestamp = message.created_at
-        ? new Date(message.created_at).toLocaleString()
+      const date = message.created_at
+        ? new Date(message.created_at)
+        : null;
+
+      const timestamp = date && !Number.isNaN(date.getTime())
+        ? date.toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit'
+          })
+        : '';
+
+      const fullDate = date && !Number.isNaN(date.getTime())
+        ? date.toLocaleString()
+        : '';
+
+      const reply = message.reply_to ||
+        (message.reply_to_message_id
+          ? messages.find(item =>
+              String(item.id) === String(message.reply_to_message_id)
+            )
+          : null);
+
+      const replyContent = reply
+        ? (reply.deleted
+            ? 'Message removed'
+            : reply.content || reply.reply_content || '')
+        : '';
+
+      const replyUsername = reply
+        ? (reply.sender_username ||
+           this.nativeChatMembers?.[String(reply.sender_id)]?.username ||
+           'Crew member')
+        : '';
+
+      const reactions = this.nativeChatReactions?.[message.id] || {};
+
+      const reactionButtons = emojiOptions.map(emoji => {
+        const reaction = reactions[emoji];
+        if (!reaction || !reaction.count) return '';
+
+        return `
+          <button
+            type="button"
+            class="crew-native-reaction ${reaction.reacted_by_me ? 'selected' : ''}"
+            data-native-action="react"
+            data-message-id="${this.escape(message.id)}"
+            data-emoji="${emoji}">
+            ${emoji} <span>${Number(reaction.count)}</span>
+          </button>
+        `;
+      }).join('');
+
+      const isPinned = (this.nativeChatPinnedMessages || [])
+        .some(item => String(item.id) === String(message.id));
+
+      const pinAction = this.nativeChatCanPin && !message.deleted
+        ? `
+          <button
+            type="button"
+            data-native-action="pin"
+            data-message-id="${this.escape(message.id)}">
+            ${isPinned ? 'Unpin' : 'Pin'}
+          </button>
+        `
+        : '';
+
+      const emojiPicker = !message.deleted
+        ? emojiOptions.map(emoji => `
+            <button
+              type="button"
+              data-native-action="react"
+              data-message-id="${this.escape(message.id)}"
+              data-emoji="${emoji}"
+              aria-label="React ${emoji}">
+              ${emoji}
+            </button>
+          `).join('')
         : '';
 
       return `
-        <article class="crew-native-message ${isMine ? 'mine' : ''}"
+        <article
+          class="crew-native-message ${isMine ? 'mine' : ''}"
           data-native-message-id="${this.escape(message.id)}">
+
           <strong>${this.escape(username)}</strong>
+
+          ${reply ? `
+            <div class="crew-native-quoted-message">
+              <span>${this.escape(replyUsername)}</span>
+              <p>${this.escape(replyContent)}</p>
+            </div>
+          ` : ''}
+
           <p>${content}</p>
-          <time>${this.escape(timestamp)}</time>
+
+          <time title="${this.escape(fullDate)}">
+            ${this.escape(timestamp)}
+          </time>
+
+          ${reactionButtons
+            ? `<div class="crew-native-reactions">${reactionButtons}</div>`
+            : ''}
+
+          ${!message.deleted ? `
+            <div class="crew-native-message-actions">
+              <button
+                type="button"
+                data-native-action="reply"
+                data-message-id="${this.escape(message.id)}">
+                Reply
+              </button>
+
+              ${pinAction}
+
+              <div class="crew-native-emoji-picker">
+                ${emojiPicker}
+              </div>
+            </div>
+          ` : ''}
         </article>
       `;
     }).join('');
 
     list.scrollTop = list.scrollHeight;
+  },
+
+  async loadNativeCrewReactions() {
+    const messages = this.nativeChatMessages || [];
+    const messageIds = messages
+      .filter(message => message.id)
+      .map(message => message.id);
+
+    if (!messageIds.length) {
+      this.nativeChatReactions = {};
+      return;
+    }
+
+    try {
+      const result = await AURUM.CrewAPI.getReactions(messageIds);
+      this.nativeChatReactions = result.reactions || {};
+      this.renderNativeCrewMessages();
+    } catch (error) {
+      console.warn('Could not load Crew Chat reactions:', error);
+    }
+  },
+
+  async handleNativeCrewMessageAction(event) {
+    const button = event.target.closest('[data-native-action]');
+    if (!button) return;
+
+    const action = button.dataset.nativeAction;
+    const messageId = button.dataset.messageId;
+
+    if (!messageId) return;
+
+    const message = (this.nativeChatMessages || []).find(
+      item => String(item.id) === String(messageId)
+    );
+
+    if (!message) return;
+
+    if (action === 'reply') {
+      this.nativeChatReply = message;
+
+      const preview = document.getElementById('crew-native-chat-reply');
+
+      if (preview) {
+        preview.innerHTML = `
+          <div class="crew-native-reply-preview">
+            <div>
+              <strong>Replying to ${
+                this.escape(
+                  this.nativeChatMembers?.[
+                    String(message.sender_id)
+                  ]?.username || 'Crew member'
+                )
+              }</strong>
+              <p>${this.escape(
+                message.deleted
+                  ? 'Message removed'
+                  : (message.content || '').slice(0, 120)
+              )}</p>
+            </div>
+            <button type="button" data-native-action="cancel-reply">
+              ✕
+            </button>
+          </div>
+        `;
+      }
+
+      document.getElementById('crew-native-chat-input')?.focus();
+      return;
+    }
+
+    if (action === 'cancel-reply') {
+      this.nativeChatReply = null;
+
+      const preview = document.getElementById('crew-native-chat-reply');
+      if (preview) preview.innerHTML = '';
+
+      return;
+    }
+
+    if (action === 'react') {
+      const emoji = button.dataset.emoji;
+      if (!emoji) return;
+
+      const current = this.nativeChatReactions?.[messageId]?.[emoji];
+
+      try {
+        if (current?.reacted_by_me) {
+          await AURUM.CrewAPI.removeReaction(messageId);
+        } else {
+          await AURUM.CrewAPI.reactToMessage(messageId, emoji);
+        }
+
+        await this.loadNativeCrewReactions();
+      } catch (error) {
+        AURUM.showToast(
+          error.message || 'Could not update reaction.',
+          'error'
+        );
+      }
+
+      return;
+    }
+
+    if (action === 'pin') {
+      if (!this.nativeChatCanPin) return;
+
+      const isPinned = (this.nativeChatPinnedMessages || [])
+        .some(item => String(item.id) === String(messageId));
+
+      try {
+        if (isPinned) {
+          await AURUM.CrewAPI.unpinMessage(messageId);
+          AURUM.showToast('Message unpinned.', 'gold');
+        } else {
+          await AURUM.CrewAPI.pinMessage(messageId);
+          AURUM.showToast('Message pinned.', 'gold');
+        }
+
+        await this.loadNativeCrewPinned(this.nativeChatCrewId);
+        this.renderNativeCrewMessages();
+      } catch (error) {
+        AURUM.showToast(
+          error.message || 'Could not update pinned message.',
+          'error'
+        );
+      }
+
+      return;
+    }
+
+    if (action === 'jump-pinned') {
+      const target = (this.nativeChatMessages || []).find(
+        item => String(item.id) === String(messageId)
+      );
+
+      if (target) {
+        const element = [...document.querySelectorAll(
+          '[data-native-message-id]'
+        )].find(node =>
+          node.dataset.nativeMessageId === String(messageId)
+        );
+
+        element?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center'
+        });
+
+        element?.classList.add('crew-native-message-highlight');
+
+        setTimeout(() => {
+          element?.classList.remove('crew-native-message-highlight');
+        }, 1800);
+      } else {
+        AURUM.showToast(
+          'This pinned message is outside the currently loaded conversation.',
+          'default'
+        );
+      }
+    }
   },
 
   async sendNativeCrewMessage(event) {
