@@ -332,6 +332,176 @@ window.CrewPage = {
   color:var(--color-text-muted);
   font-size:10px;
 }
+.crew-native-quoted-message {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--color-gold);
+  border-radius: 7px;
+  background: rgba(212,175,55,.08);
+}
+
+.crew-native-quoted-message span,
+.crew-native-reply-preview strong {
+  display: block;
+  color: var(--color-gold);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.crew-native-quoted-message p,
+.crew-native-reply-preview p {
+  margin: 3px 0 0;
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.crew-native-message-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 9px;
+  padding-top: 7px;
+  border-top: 1px solid var(--color-border);
+}
+
+.crew-native-message-actions > button {
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.crew-native-message-actions > button:hover {
+  color: var(--color-gold);
+}
+
+.crew-native-emoji-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-left: auto;
+}
+
+.crew-native-emoji-picker button {
+  border: 0;
+  border-radius: 6px;
+  padding: 3px 5px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.crew-native-emoji-picker button:hover {
+  background: rgba(212,175,55,.13);
+}
+
+.crew-native-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.crew-native-reaction {
+  border: 1px solid var(--color-border);
+  border-radius: 20px;
+  padding: 4px 8px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.crew-native-reaction.selected {
+  border-color: var(--color-gold);
+  background: rgba(212,175,55,.16);
+}
+
+.crew-native-reply-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--color-gold);
+  background: rgba(212,175,55,.08);
+}
+
+.crew-native-reply-preview button {
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.crew-native-pinned-list {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--color-border);
+  background: rgba(212,175,55,.045);
+}
+
+.crew-native-pinned-heading {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 7px;
+  color: var(--color-gold);
+  font-size: 11px;
+}
+
+.crew-native-pinned-heading span {
+  color: var(--color-text-muted);
+}
+
+.crew-native-pinned-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.crew-native-pinned-item:hover {
+  background: rgba(212,175,55,.10);
+}
+
+.crew-native-pinned-item strong {
+  color: var(--color-gold);
+  font-size: 10px;
+}
+
+.crew-native-pinned-item span {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.crew-native-message-highlight {
+  outline: 2px solid var(--color-gold);
+  box-shadow: 0 0 20px rgba(212,175,55,.22);
+  transition: box-shadow .2s ease;
+}
+
+@media(max-width:520px) {
+  .crew-native-message-actions {
+    gap: 5px;
+  }
+
+  .crew-native-emoji-picker {
+    margin-left: 0;
+  }
+
+  .crew-native-emoji-picker button {
+    padding: 5px;
+  }
+}
 .crew-native-chat-empty{
   margin:auto;
   text-align:center;
@@ -940,6 +1110,21 @@ document.getElementById('crew-native-chat-form')
 
 document.getElementById('crew-native-chat-input')
   ?.addEventListener('input', () => this.handleNativeCrewChatTyping());
+
+		document.getElementById('crew-native-chat-messages')
+  ?.addEventListener('click', event =>
+    this.handleNativeCrewMessageAction(event)
+  );
+
+document.getElementById('crew-native-chat-reply')
+  ?.addEventListener('click', event =>
+    this.handleNativeCrewMessageAction(event)
+  );
+
+document.getElementById('crew-native-chat-pinned')
+  ?.addEventListener('click', event =>
+    this.handleNativeCrewMessageAction(event)
+  );
       
 	 const modeSelect = modal.querySelector('#crew-detail-recruitment-mode');
       const evidenceSettings = modal.querySelector('#crew-detail-evidence-settings');
@@ -2299,16 +2484,27 @@ if (this.nativeChatReconnectTimer) {
   if (memberId) {
     this.nativeChatMembers[String(memberId)] = {
       username: member.username || 'AURUM Member',
-      avatar: member.avatar_url || null
+      avatar: member.avatar_url || null,
+      role: member.role || 'member'
     };
   }
 });
 
+const myId = String(AURUM.ProfileCache.get()?.id || '');
+
+this.nativeChatCanPin = members.some(member =>
+  String(member.user_id || member.id) === myId &&
+  member.role === 'captain'
+);
+
+this.nativeChatPinnedMessages = [];
+this.nativeChatReactions = {};
+		
       const messageResult = await AURUM.CrewAPI.getMessages(crewId);
       const messages = (messageResult.messages || []).slice().reverse();
 
       this.nativeChatMessages = messages;
-      this.renderNativeCrewMessages();
+this.renderNativeCrewMessages();
 
       document.getElementById('crew-native-chat-presence').textContent =
         `${members.length} crew members`;
@@ -2511,15 +2707,24 @@ if (this.nativeChatReconnectTimer) {
     const action = button.dataset.nativeAction;
     const messageId = button.dataset.messageId;
 
-    if (!messageId) return;
+    if (action === 'cancel-reply') {
+  this.nativeChatReply = null;
 
-    const message = (this.nativeChatMessages || []).find(
-      item => String(item.id) === String(messageId)
-    );
+  const preview = document.getElementById('crew-native-chat-reply');
+  if (preview) preview.innerHTML = '';
 
-    if (!message) return;
+  return;
+}
 
-    if (action === 'reply') {
+if (!messageId) return;
+
+const message = (this.nativeChatMessages || []).find(
+  item => String(item.id) === String(messageId)
+);
+
+if (!message) return;
+
+if (action === 'reply') {
       this.nativeChatReply = message;
 
       const preview = document.getElementById('crew-native-chat-reply');
@@ -2549,15 +2754,6 @@ if (this.nativeChatReconnectTimer) {
       }
 
       document.getElementById('crew-native-chat-input')?.focus();
-      return;
-    }
-
-    if (action === 'cancel-reply') {
-      this.nativeChatReply = null;
-
-      const preview = document.getElementById('crew-native-chat-reply');
-      if (preview) preview.innerHTML = '';
-
       return;
     }
 
@@ -2751,8 +2947,9 @@ if (
         }
 
         if (payload.type === 'reaction') {
-          return;
-        }
+  this.loadNativeCrewReactions();
+  return;
+}
 
         if (payload.id && payload.content !== undefined) {
           this.appendNativeCrewMessage(payload);
@@ -2992,24 +3189,43 @@ if (
   },
 	
   async loadNativeCrewPinned(crewId) {
-    const container = document.getElementById('crew-native-chat-pinned');
-    if (!container) return;
+  const container = document.getElementById('crew-native-chat-pinned');
+  if (!container) return;
 
-    try {
-      const result = await AURUM.CrewAPI.getPinnedMessages(crewId);
-      const pinned = result.pinned || [];
+  try {
+    const result = await AURUM.CrewAPI.getPinnedMessages(crewId);
+    const pinned = result.pinned || [];
 
-      container.innerHTML = pinned.length
-        ? `<div class="crew-native-chat-reply">
-            📌 ${this.escape(pinned[0].sender_username || 'Crew member')}:
-            ${this.escape((pinned[0].content || '').slice(0, 100))}
-          </div>`
-        : '';
-    } catch {
-      container.innerHTML = '';
-    }
-  },
+    this.nativeChatPinnedMessages = pinned;
 
+    container.innerHTML = pinned.length
+      ? `
+        <div class="crew-native-pinned-list">
+          <div class="crew-native-pinned-heading">
+            <strong>📌 Pinned messages</strong>
+            <span>${pinned.length}/3</span>
+          </div>
+
+          ${pinned.map(item => `
+            <button
+              type="button"
+              class="crew-native-pinned-item"
+              data-native-action="jump-pinned"
+              data-message-id="${this.escape(item.id)}">
+              <strong>${this.escape(item.sender_username || 'Crew member')}</strong>
+              <span>${this.escape((item.content || '').slice(0, 100))}</span>
+            </button>
+          `).join('')}
+        </div>
+      `
+      : '';
+
+  } catch (error) {
+    console.warn('Could not load pinned Crew messages:', error);
+    container.innerHTML = '';
+  }
+},
+		
   closeNativeCrewChat() {
   this.nativeChatClosing = true;
 
