@@ -1304,17 +1304,50 @@ if (roleMatch && method === 'DELETE') {
   }
 
   // ── GET /api/crews/:id/pinned — fetch pinned messages ─────────
-  const pinnedListMatch = path.match(/^\/api\/crews\/([^/]+)\/pinned$/);
+    const pinnedListMatch = path.match(/^\/api\/crews\/([^/]+)\/pinned$/);
+
   if (pinnedListMatch && method === 'GET') {
     const user = await requireAuth(request, env);
     if (user.error) return jsonResponse({ error: user.error }, 401);
 
     try {
-      const result = await getPinnedCrewMessages(pinnedListMatch[1], db);
+      const userRow = await db
+        .prepare(`SELECT id FROM users WHERE clerk_id = ?`)
+        .bind(user.id)
+        .first();
+
+      if (!userRow) {
+        return jsonResponse({ error: 'User not found' }, 404);
+      }
+
+      const membership = await db
+        .prepare(`
+          SELECT id
+          FROM crew_members
+          WHERE crew_id = ? AND user_id = ?
+        `)
+        .bind(pinnedListMatch[1], userRow.id)
+        .first();
+
+      if (!membership) {
+        return jsonResponse({
+          error: 'You are not a member of this crew'
+        }, 403);
+      }
+
+      const result = await getPinnedCrewMessages(
+        pinnedListMatch[1],
+        db
+      );
+
       return jsonResponse(result);
+
     } catch (err) {
       console.error('Get pinned crew messages error:', err);
-      return jsonResponse({ error: 'Unable to load pinned messages. Please try again.' }, 500);
+
+      return jsonResponse({
+        error: 'Unable to load pinned messages. Please try again.'
+      }, 500);
     }
   }
 
