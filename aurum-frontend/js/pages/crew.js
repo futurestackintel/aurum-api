@@ -2701,6 +2701,116 @@ await this.loadNativeCrewReactions();
     }
   },
 
+	  async syncNativeCrewChatHistory() {
+    const crewId = this.nativeChatCrewId;
+    if (!crewId) return;
+
+    try {
+      const result = await AURUM.CrewAPI.getMessages(crewId);
+
+      if (
+        !this.nativeChatCrewId ||
+        String(this.nativeChatCrewId) !== String(crewId)
+      ) return;
+
+      const latest = (result.messages || []).slice().reverse();
+      const merged = new Map();
+
+      [
+        ...(this.nativeChatMessages || []),
+        ...latest
+      ].forEach(message => {
+        merged.set(String(message.id), message);
+      });
+
+      this.nativeChatMessages = [...merged.values()].sort(
+        (a, b) =>
+          new Date(a.created_at).getTime() -
+          new Date(b.created_at).getTime()
+      );
+
+      this.renderNativeCrewMessages();
+      await this.loadNativeCrewReactions();
+
+    } catch (error) {
+      console.warn('Could not synchronize Crew Chat history:', error);
+    }
+  },
+
+  async jumpToNativeCrewMessage(messageId) {
+    const crewId = this.nativeChatCrewId;
+    if (!crewId || !messageId) return false;
+
+    let target = (this.nativeChatMessages || []).find(
+      message => String(message.id) === String(messageId)
+    );
+
+    let attempts = 0;
+
+    while (!target && attempts < 50) {
+      const messages = this.nativeChatMessages || [];
+
+      if (!messages.length) break;
+
+      const oldest = messages[0];
+      if (!oldest?.created_at) break;
+
+      const result = await AURUM.CrewAPI.getMessages(
+        crewId,
+        oldest.created_at
+      );
+
+      const older = (result.messages || []).slice().reverse();
+
+      if (!older.length) break;
+
+      const merged = new Map();
+
+      [...messages, ...older].forEach(message => {
+        merged.set(String(message.id), message);
+      });
+
+      this.nativeChatMessages = [...merged.values()].sort(
+        (a, b) =>
+          new Date(a.created_at).getTime() -
+          new Date(b.created_at).getTime()
+      );
+
+      target = this.nativeChatMessages.find(
+        message => String(message.id) === String(messageId)
+      );
+
+      attempts++;
+
+      if (older.length < 50) break;
+    }
+
+    if (!target) return false;
+
+    this.renderNativeCrewMessages();
+
+    const element = [...document.querySelectorAll(
+      '[data-native-message-id]'
+    )].find(node =>
+      node.dataset.nativeMessageId === String(messageId)
+    );
+
+    if (!element) return false;
+
+    element.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center'
+    });
+
+    element.classList.add('crew-native-message-highlight');
+
+    setTimeout(() => {
+      element.classList.remove('crew-native-message-highlight');
+    }, 1800);
+
+    return true;
+  },
+	
   async handleNativeCrewMessageAction(event) {
     const button = event.target.closest('[data-native-action]');
     if (!button) return;
@@ -2809,10 +2919,23 @@ if (action === 'reply') {
       return;
     }
 
-    if (action === 'jump-pinned') {
-      const target = (this.nativeChatMessages || []).find(
-        item => String(item.id) === String(messageId)
-      );
+        if (action === 'jump-pinned') {
+      try {
+        const found = await this.jumpToNativeCrewMessage(messageId);
+
+        if (!found) {
+          AURUM.showToast(
+            'Could not locate this pinned message.',
+            'default'
+          );
+        }
+      } catch (error) {
+        AURUM.showToast(
+          error.message || 'Could not open this pinned message.',
+          'error'
+        );
+      }
+    }
 
       if (target) {
         const element = [...document.querySelectorAll(
@@ -2914,7 +3037,7 @@ if (
 
     if (status) status.textContent = 'Connecting...';
 
-    socket.addEventListener('open', () => {
+        socket.addEventListener('open', () => {
       if (this.nativeChatSocket !== socket) return;
 
       this.nativeChatReconnectAttempts = 0;
@@ -2923,6 +3046,8 @@ if (
         document.getElementById('crew-native-chat-presence');
 
       if (currentStatus) currentStatus.textContent = 'Connected';
+
+      this.syncNativeCrewChatHistory();
     });
 
     socket.addEventListener('message', event => {
