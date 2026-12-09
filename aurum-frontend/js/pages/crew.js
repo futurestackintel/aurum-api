@@ -211,6 +211,167 @@ window.CrewPage = {
       .crew-detail-empty{font-size:var(--text-sm);color:var(--color-text-muted)}
       @media(max-width:520px){.crew-invite-card{align-items:flex-start;flex-direction:column}.crew-invite-actions{width:100%}.crew-invite-actions button{flex:1}}
       @media(max-width:520px){.crew-page-header{flex-direction:column}.crew-page-header button{width:100%}.crew-discovery-tools{flex-direction:column}.crew-modal-actions{flex-direction:column}}
+	  .crew-chat-launch-card{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:16px;
+  padding:18px;
+  margin-top:22px;
+  border:1px solid var(--color-border);
+  border-radius:16px;
+  background:linear-gradient(135deg,rgba(212,175,55,.10),var(--color-surface));
+}
+.crew-chat-launch-copy{
+  display:flex;
+  align-items:center;
+  gap:13px;
+  min-width:0;
+}
+.crew-chat-launch-icon{
+  display:grid;
+  place-items:center;
+  width:42px;
+  height:42px;
+  flex-shrink:0;
+  border-radius:13px;
+  background:rgba(212,175,55,.15);
+  color:var(--color-gold);
+  font-size:22px;
+}
+.crew-chat-launch-copy strong{display:block;font-size:14px}
+.crew-chat-launch-copy p{
+  margin:4px 0 0;
+  color:var(--color-text-muted);
+  font-size:12px;
+  line-height:1.5;
+}
+.crew-native-chat{
+  width:min(680px,96vw);
+  height:min(760px,90vh);
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+  border:1px solid var(--color-border);
+  border-radius:20px;
+  background:var(--color-bg,var(--color-surface));
+  box-shadow:0 24px 80px rgba(0,0,0,.35);
+}
+.crew-native-chat-header{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:12px;
+  padding:18px;
+  border-bottom:1px solid var(--color-border);
+}
+.crew-native-chat-header h2{font-size:19px;margin:4px 0}
+.crew-native-chat-header p{
+  color:var(--color-text-muted);
+  font-size:12px;
+  margin:0;
+}
+.crew-native-chat-online{
+  display:flex;
+  gap:12px;
+  padding:10px 16px;
+  overflow-x:auto;
+  border-bottom:1px solid var(--color-border);
+}
+.crew-native-chat-online-person{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  white-space:nowrap;
+  font-size:11px;
+}
+.crew-native-chat-online-dot{
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  background:#35c979;
+}
+.crew-native-chat-messages{
+  flex:1;
+  min-height:0;
+  overflow-y:auto;
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  padding:18px;
+}
+.crew-native-message{
+  max-width:85%;
+  padding:11px 13px;
+  border:1px solid var(--color-border);
+  border-radius:14px 14px 14px 4px;
+  background:var(--color-surface);
+  overflow-wrap:anywhere;
+}
+.crew-native-message.mine{
+  align-self:flex-end;
+  border-color:rgba(212,175,55,.35);
+  border-radius:14px 14px 4px 14px;
+  background:rgba(212,175,55,.09);
+}
+.crew-native-message strong{
+  display:block;
+  margin-bottom:5px;
+  font-size:11px;
+  color:var(--color-gold);
+}
+.crew-native-message p{
+  margin:0;
+  font-size:13px;
+  line-height:1.6;
+  white-space:pre-wrap;
+}
+.crew-native-message time{
+  display:block;
+  margin-top:6px;
+  color:var(--color-text-muted);
+  font-size:10px;
+}
+.crew-native-chat-empty{
+  margin:auto;
+  text-align:center;
+  color:var(--color-text-muted);
+  font-size:13px;
+}
+.crew-native-chat-form{
+  display:flex;
+  gap:9px;
+  padding:13px;
+  border-top:1px solid var(--color-border);
+}
+.crew-native-chat-form input{
+  flex:1;
+  min-width:0;
+  border:1px solid var(--color-border);
+  border-radius:12px;
+  padding:12px;
+  background:var(--color-surface);
+  color:var(--color-text);
+}
+.crew-native-chat-form button{flex-shrink:0}
+.crew-native-chat-reply{
+  padding:9px 14px;
+  border-left:3px solid var(--color-gold);
+  background:rgba(212,175,55,.08);
+  font-size:12px;
+}
+.crew-native-chat-reply button{
+  float:right;
+  border:0;
+  background:transparent;
+  color:var(--color-text-muted);
+}
+@media(max-width:520px){
+  .crew-chat-launch-card{align-items:flex-start;flex-direction:column}
+  .crew-chat-launch-card button{width:100%}
+  .crew-native-chat{width:100%;height:92vh;border-radius:16px}
+  .crew-native-message{max-width:94%}
+}
     `;
     document.getElementById('crew-page-styles')?.remove();
     document.head.appendChild(style);
@@ -257,6 +418,12 @@ window.CrewPage = {
           this.closeModal('crew-page-application-modal');
         }
       });
+	  document.getElementById('crew-native-chat-modal')
+  ?.addEventListener('click', event => {
+    if (event.target.id === 'crew-native-chat-modal') {
+      this.closeNativeCrewChat();
+    }
+  });
   },
 
   closeModal(id) {
@@ -513,11 +680,24 @@ window.CrewPage = {
           <h2 class="modal-title">${this.escape(crew.name)}</h2>
 
           <p class="crew-modal-description">
-            ${this.escape(crew.description || 'No crew description yet.')}
-          </p>
+  ${this.escape(crew.description || 'No crew description yet.')}
+</p>
 
-          <section class="crew-detail-section">
-            <h3>Members (${crew.members.length})</h3>
+<section class="crew-chat-launch-card">
+  <div class="crew-chat-launch-copy">
+    <span class="crew-chat-launch-icon">✦</span>
+    <div>
+      <strong>Crew conversation</strong>
+      <p>Discuss ideas, coordinate projects and stay connected.</p>
+    </div>
+  </div>
+  <button type="button" class="btn btn-primary" id="crew-open-chat">
+    Open Chat →
+  </button>
+</section>
+
+<section class="crew-detail-section">
+  <h3>Members (${crew.members.length})</h3>
             <div class="crew-detail-members">${membersHTML}</div>
           </section>
 
@@ -609,6 +789,51 @@ window.CrewPage = {
 
       document.body.appendChild(modal);
 
+		const chatModal = document.createElement('div');
+chatModal.id = 'crew-native-chat-modal';
+chatModal.className = 'modal-overlay';
+chatModal.style.display = 'none';
+
+chatModal.innerHTML = `
+  <div class="crew-native-chat">
+    <header class="crew-native-chat-header">
+      <div>
+        <span class="section-eyebrow">AURUM CREW</span>
+        <h2>${this.escape(crew.name)} Chat</h2>
+        <p id="crew-native-chat-presence">Connecting...</p>
+      </div>
+      <button type="button" class="btn btn-ghost" id="crew-native-chat-close">
+        ✕
+      </button>
+    </header>
+
+    <div id="crew-native-chat-online" class="crew-native-chat-online"></div>
+    <div id="crew-native-chat-pinned"></div>
+
+    <main id="crew-native-chat-messages" class="crew-native-chat-messages">
+      <p class="crew-native-chat-empty">Loading conversation...</p>
+    </main>
+
+    <div id="crew-native-chat-typing"></div>
+
+    <div id="crew-native-chat-reply"></div>
+
+    <form id="crew-native-chat-form" class="crew-native-chat-form">
+      <input
+        id="crew-native-chat-input"
+        type="text"
+        maxlength="3000"
+        autocomplete="off"
+        placeholder="Write something to your crew..."
+        required
+      />
+      <button type="submit" class="btn btn-primary">Send</button>
+    </form>
+  </div>
+`;
+
+document.body.appendChild(chatModal);
+
 		await this.loadCrewGovernance(crewId, modal);
 		await this.loadCrewTreasury(crewId, modal);
 
@@ -617,6 +842,16 @@ window.CrewPage = {
 
       modal.addEventListener('click', event => {
         if (event.target === modal) modal.remove();
+		  modal.querySelector('#crew-open-chat')
+  ?.addEventListener('click', () => {
+    this.openNativeCrewChat(crewId, crew.name);
+  });
+
+document.getElementById('crew-native-chat-close')
+  ?.addEventListener('click', () => this.closeNativeCrewChat());
+
+document.getElementById('crew-native-chat-form')
+  ?.addEventListener('submit', event => this.sendNativeCrewMessage(event));
       });
 
       const modeSelect = modal.querySelector('#crew-detail-recruitment-mode');
@@ -1946,4 +2181,160 @@ window.CrewPage = {
       button.textContent = 'Create Crew';
     }
   }
+	  async openNativeCrewChat(crewId, crewName) {
+    const modal = document.getElementById('crew-native-chat-modal');
+    if (!modal) return;
+
+    this.nativeChatCrewId = crewId;
+    this.nativeChatMembers = {};
+    this.nativeChatReply = null;
+
+    modal.style.display = 'flex';
+
+    const list = document.getElementById('crew-native-chat-messages');
+    list.innerHTML = '<p class="crew-native-chat-empty">Loading conversation...</p>';
+
+    try {
+      const result = await AURUM.CrewAPI.getCrew(crewId);
+      const crew = result.crew || result;
+      const members = crew.members || [];
+      const myId = String(AURUM.ProfileCache.get()?.id || '');
+
+      members.forEach(member => {
+        if (member.user_id) {
+          this.nativeChatMembers[String(member.user_id)] = {
+            username: member.username || 'AURUM Member',
+            avatar: member.avatar_url || null
+          };
+        }
+      });
+
+      if (!members.some(member => String(member.user_id) === myId)) {
+        throw new Error('Only crew members can access this conversation.');
+      }
+
+      const messageResult = await AURUM.CrewAPI.getMessages(crewId);
+      const messages = (messageResult.messages || []).slice().reverse();
+
+      this.nativeChatMessages = messages;
+      this.renderNativeCrewMessages();
+
+      document.getElementById('crew-native-chat-presence').textContent =
+        `${members.length} crew members`;
+
+      this.loadNativeCrewPinned(crewId);
+
+    } catch (error) {
+      list.innerHTML = `
+        <p class="crew-native-chat-empty">
+          ${this.escape(error.message || 'Could not load this conversation.')}
+        </p>`;
+    }
+  },
+
+  renderNativeCrewMessages() {
+    const list = document.getElementById('crew-native-chat-messages');
+    if (!list) return;
+
+    const messages = this.nativeChatMessages || [];
+
+    if (!messages.length) {
+      list.innerHTML = `
+        <p class="crew-native-chat-empty">
+          No messages yet. Start the conversation.
+        </p>`;
+      return;
+    }
+
+    const myId = String(AURUM.ProfileCache.get()?.id || '');
+
+    list.innerHTML = messages.map(message => {
+      const senderId = String(message.sender_id || '');
+      const member = this.nativeChatMembers?.[senderId];
+      const isMine = senderId === myId;
+      const username = isMine ? 'You' : (member?.username || 'Crew member');
+      const content = message.deleted
+        ? 'Message removed'
+        : this.escape(message.content || '');
+
+      const timestamp = message.created_at
+        ? new Date(message.created_at).toLocaleString()
+        : '';
+
+      return `
+        <article class="crew-native-message ${isMine ? 'mine' : ''}"
+          data-native-message-id="${this.escape(message.id)}">
+          <strong>${this.escape(username)}</strong>
+          <p>${content}</p>
+          <time>${this.escape(timestamp)}</time>
+        </article>
+      `;
+    }).join('');
+
+    list.scrollTop = list.scrollHeight;
+  },
+
+  async sendNativeCrewMessage(event) {
+    event.preventDefault();
+
+    const input = document.getElementById('crew-native-chat-input');
+    const content = input?.value.trim();
+
+    if (!content || !this.nativeChatCrewId) return;
+
+    const button = event.submitter;
+    if (button) button.disabled = true;
+
+    try {
+      await AURUM.CrewAPI.sendMessage(
+        this.nativeChatCrewId,
+        content,
+        this.nativeChatReply?.id || null
+      );
+
+      input.value = '';
+      this.nativeChatReply = null;
+
+      document.getElementById('crew-native-chat-reply').innerHTML = '';
+
+      const result = await AURUM.CrewAPI.getMessages(this.nativeChatCrewId);
+      this.nativeChatMessages = (result.messages || []).slice().reverse();
+
+      this.renderNativeCrewMessages();
+
+    } catch (error) {
+      AURUM.showToast(error.message || 'Message could not be sent.', 'error');
+    } finally {
+      if (button) button.disabled = false;
+      input?.focus();
+    }
+  },
+
+  async loadNativeCrewPinned(crewId) {
+    const container = document.getElementById('crew-native-chat-pinned');
+    if (!container) return;
+
+    try {
+      const result = await AURUM.CrewAPI.getPinnedMessages(crewId);
+      const pinned = result.pinned || [];
+
+      container.innerHTML = pinned.length
+        ? `<div class="crew-native-chat-reply">
+            📌 ${this.escape(pinned[0].sender_username || 'Crew member')}:
+            ${this.escape((pinned[0].content || '').slice(0, 100))}
+          </div>`
+        : '';
+    } catch {
+      container.innerHTML = '';
+    }
+  },
+
+  closeNativeCrewChat() {
+    const modal = document.getElementById('crew-native-chat-modal');
+    if (modal) modal.style.display = 'none';
+
+    this.nativeChatCrewId = null;
+    this.nativeChatReply = null;
+    this.nativeChatMessages = [];
+  },
 };
