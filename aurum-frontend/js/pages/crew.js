@@ -2265,10 +2265,11 @@ document.getElementById('crew-native-chat-input')
       AURUM.showToast(error.message || 'Could not create crew.', 'error');
     } finally {
       button.disabled = false;
-      button.textContent = 'Create Crew';
+            button.textContent = 'Create Crew';
     }
-  }
-	  async openNativeCrewChat(crewId, crewName) {
+  },
+
+  async openNativeCrewChat(crewId, crewName) {
     const modal = document.getElementById('crew-native-chat-modal');
     if (!modal) return;
 
