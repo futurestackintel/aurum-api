@@ -372,6 +372,88 @@ window.CrewPage = {
   .crew-native-chat{width:100%;height:92vh;border-radius:16px}
   .crew-native-message{max-width:94%}
 }
+.crew-native-chat-online {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.crew-native-online-member {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.crew-native-online-avatar {
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  font-weight: 700;
+}
+
+.crew-native-online-avatar i {
+  position: absolute;
+  right: -2px;
+  bottom: -1px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #25c77a;
+  border: 2px solid var(--color-bg);
+}
+
+.crew-native-typing-indicator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.crew-native-typing-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.crew-native-typing-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-gold);
+  animation: crewNativeTyping 1s infinite ease-in-out;
+}
+
+.crew-native-typing-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.crew-native-typing-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes crewNativeTyping {
+  0%, 60%, 100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+
+  30% {
+    opacity: 1;
+    transform: translateY(-4px);
+  }
+}
     `;
     document.getElementById('crew-page-styles')?.remove();
     document.head.appendChild(style);
@@ -856,7 +938,10 @@ document.getElementById('crew-native-chat-close')
 document.getElementById('crew-native-chat-form')
   ?.addEventListener('submit', event => this.sendNativeCrewMessage(event));
 
-      const modeSelect = modal.querySelector('#crew-detail-recruitment-mode');
+document.getElementById('crew-native-chat-input')
+  ?.addEventListener('input', () => this.handleNativeCrewChatTyping());
+      
+	 const modeSelect = modal.querySelector('#crew-detail-recruitment-mode');
       const evidenceSettings = modal.querySelector('#crew-detail-evidence-settings');
 
       modeSelect.value = mode;
@@ -2188,8 +2273,15 @@ document.getElementById('crew-native-chat-form')
     if (!modal) return;
 
     this.nativeChatCrewId = crewId;
-    this.nativeChatMembers = {};
-    this.nativeChatReply = null;
+this.nativeChatMembers = {};
+this.nativeChatReply = null;
+this.nativeChatClosing = false;
+this.nativeChatReconnectAttempts = 0;
+
+if (this.nativeChatReconnectTimer) {
+  clearTimeout(this.nativeChatReconnectTimer);
+  this.nativeChatReconnectTimer = null;
+}
 
     modal.style.display = 'flex';
 
@@ -2221,6 +2313,7 @@ document.getElementById('crew-native-chat-form')
         `${members.length} crew members`;
 
       this.loadNativeCrewPinned(crewId);
+	this.connectNativeCrewChatSocket(crewId);
 
     } catch (error) {
       list.innerHTML = `
@@ -2248,7 +2341,10 @@ document.getElementById('crew-native-chat-form')
 
     list.innerHTML = messages.map(message => {
       const senderId = String(
-  message.sender_id || message.user_id || ''
+  message.sender_id ||
+  message.senderId ||
+  message.user_id ||
+  ''
 );
       const member = this.nativeChatMembers?.[senderId];
       const isMine = senderId === myId;
@@ -2287,20 +2383,31 @@ document.getElementById('crew-native-chat-form')
 
     try {
       await AURUM.CrewAPI.sendMessage(
-        this.nativeChatCrewId,
-        content,
-        this.nativeChatReply?.id || null
-      );
+  this.nativeChatCrewId,
+  content,
+  this.nativeChatReply?.id || null
+);
 
-      input.value = '';
-      this.nativeChatReply = null;
+this.stopNativeCrewChatTyping();
 
-      document.getElementById('crew-native-chat-reply').innerHTML = '';
+input.value = '';
+this.nativeChatReply = null;
 
-      const result = await AURUM.CrewAPI.getMessages(this.nativeChatCrewId);
-      this.nativeChatMessages = (result.messages || []).slice().reverse();
+document.getElementById('crew-native-chat-reply').innerHTML = '';
 
-      this.renderNativeCrewMessages();
+if (
+  !this.nativeChatSocket ||
+  this.nativeChatSocket.readyState !== WebSocket.OPEN
+) {
+  const result = await AURUM.CrewAPI.getMessages(
+    this.nativeChatCrewId
+  );
+
+  this.nativeChatMessages =
+    (result.messages || []).slice().reverse();
+
+  this.renderNativeCrewMessages();
+}
 
     } catch (error) {
       AURUM.showToast(error.message || 'Message could not be sent.', 'error');
@@ -2309,7 +2416,308 @@ document.getElementById('crew-native-chat-form')
       input?.focus();
     }
   },
+  connectNativeCrewChatSocket(crewId) {
+    if (this.nativeChatSocket) {
+      this.nativeChatSocket.close();
+      this.nativeChatSocket = null;
+    }
 
+    const token = AURUM.Auth.getToken();
+
+    if (!token) {
+      document.getElementById('crew-native-chat-presence').textContent =
+        'Authentication required';
+      return;
+    }
+
+    const wsBase = API_BASE
+      .replace('https://', 'wss://')
+      .replace('http://', 'ws://');
+
+    const socket = new WebSocket(
+      `${wsBase}/api/crews/${encodeURIComponent(crewId)}/ws?token=${encodeURIComponent(token)}`
+    );
+
+    this.nativeChatSocket = socket;
+
+    const status = document.getElementById('crew-native-chat-presence');
+
+    if (status) status.textContent = 'Connecting...';
+
+    socket.addEventListener('open', () => {
+      if (this.nativeChatSocket !== socket) return;
+
+      this.nativeChatReconnectAttempts = 0;
+
+      const currentStatus =
+        document.getElementById('crew-native-chat-presence');
+
+      if (currentStatus) currentStatus.textContent = 'Connected';
+    });
+
+    socket.addEventListener('message', event => {
+      if (this.nativeChatSocket !== socket) return;
+
+      try {
+        const payload = JSON.parse(event.data);
+
+        if (payload.type === 'presence') {
+          this.nativeChatOnlineUserIds =
+            (payload.onlineUserIds || []).map(String);
+
+          this.renderNativeCrewPresence();
+          return;
+        }
+
+        if (payload.type === 'typing') {
+          this.updateNativeCrewTyping(
+            payload.userId,
+            payload.isTyping
+          );
+          return;
+        }
+
+        if (payload.type === 'reaction') {
+          return;
+        }
+
+        if (payload.id && payload.content !== undefined) {
+          this.appendNativeCrewMessage(payload);
+        }
+
+      } catch (error) {
+        console.warn('Invalid Crew Chat event:', error);
+      }
+    });
+
+    socket.addEventListener('close', () => {
+      if (this.nativeChatSocket !== socket) return;
+
+      this.nativeChatSocket = null;
+      this.nativeChatOnlineUserIds = [];
+      this.nativeChatTypingUsers = {};
+
+      this.renderNativeCrewPresence();
+      this.renderNativeCrewTyping();
+
+      if (
+        this.nativeChatClosing ||
+        !this.nativeChatCrewId ||
+        String(this.nativeChatCrewId) !== String(crewId)
+      ) {
+        return;
+      }
+
+      const currentStatus =
+        document.getElementById('crew-native-chat-presence');
+
+      if (currentStatus) currentStatus.textContent = 'Reconnecting...';
+
+      const delay = Math.min(
+        1000 * Math.pow(2, this.nativeChatReconnectAttempts || 0),
+        15000
+      );
+
+      this.nativeChatReconnectAttempts =
+        (this.nativeChatReconnectAttempts || 0) + 1;
+
+      this.nativeChatReconnectTimer = setTimeout(() => {
+        if (
+          !this.nativeChatClosing &&
+          String(this.nativeChatCrewId) === String(crewId) &&
+          document.getElementById('crew-native-chat-modal')?.style.display !== 'none'
+        ) {
+          this.connectNativeCrewChatSocket(crewId);
+        }
+      }, delay);
+    });
+
+    socket.addEventListener('error', () => {
+      if (this.nativeChatSocket !== socket) return;
+
+      const currentStatus =
+        document.getElementById('crew-native-chat-presence');
+
+      if (currentStatus) currentStatus.textContent =
+        'Connection interrupted';
+    });
+  },
+
+  appendNativeCrewMessage(payload) {
+    if (!payload || !payload.id) return;
+
+    if (!this.nativeChatMessages) {
+      this.nativeChatMessages = [];
+    }
+
+    const messageId = String(payload.id);
+
+    const alreadyExists = this.nativeChatMessages.some(
+      message => String(message.id) === messageId
+    );
+
+    if (alreadyExists) return;
+
+    this.nativeChatMessages.push({
+      id: payload.id,
+      sender_id: payload.senderId || payload.sender_id || payload.user_id,
+      content: payload.content,
+      reply_to_message_id:
+        payload.replyToMessageId || payload.reply_to_message_id || null,
+      created_at: payload.createdAt || payload.created_at || new Date().toISOString()
+    });
+
+    this.renderNativeCrewMessages();
+  },
+
+  renderNativeCrewPresence() {
+    const status =
+      document.getElementById('crew-native-chat-presence');
+
+    const container =
+      document.getElementById('crew-native-chat-online');
+
+    if (!status || !container) return;
+
+    const onlineIds = this.nativeChatOnlineUserIds || [];
+
+    status.textContent = onlineIds.length
+      ? `${onlineIds.length} member${onlineIds.length === 1 ? '' : 's'} online`
+      : 'No members online';
+
+    container.innerHTML = onlineIds.map(userId => {
+      const member = this.nativeChatMembers?.[String(userId)];
+
+      const username = member?.username || 'Crew member';
+
+      const initial = username.charAt(0).toUpperCase();
+
+      return `
+        <span class="crew-native-online-member"
+          title="${this.escape(username)}">
+          <span class="crew-native-online-avatar">
+            ${this.escape(initial)}
+            <i></i>
+          </span>
+          ${this.escape(username)}
+        </span>
+      `;
+    }).join('');
+  },
+
+  handleNativeCrewChatTyping() {
+    const socket = this.nativeChatSocket;
+
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+
+    const input = document.getElementById('crew-native-chat-input');
+
+    const isTyping = Boolean(input?.value.trim());
+
+    if (this.nativeChatTypingTimer) {
+      clearTimeout(this.nativeChatTypingTimer);
+    }
+
+    if (isTyping && !this.nativeChatLocalTyping) {
+      this.nativeChatLocalTyping = true;
+
+      socket.send(JSON.stringify({
+        type: 'typing',
+        isTyping: true
+      }));
+    }
+
+    if (!isTyping) {
+      this.stopNativeCrewChatTyping();
+      return;
+    }
+
+    this.nativeChatTypingTimer = setTimeout(() => {
+      this.stopNativeCrewChatTyping();
+    }, 1800);
+  },
+
+  stopNativeCrewChatTyping() {
+    if (this.nativeChatTypingTimer) {
+      clearTimeout(this.nativeChatTypingTimer);
+      this.nativeChatTypingTimer = null;
+    }
+
+    const socket = this.nativeChatSocket;
+
+    if (
+      this.nativeChatLocalTyping &&
+      socket &&
+      socket.readyState === WebSocket.OPEN
+    ) {
+      socket.send(JSON.stringify({
+        type: 'typing',
+        isTyping: false
+      }));
+    }
+
+    this.nativeChatLocalTyping = false;
+  },
+
+  updateNativeCrewTyping(userId, isTyping) {
+    if (!userId) return;
+
+    if (!this.nativeChatTypingUsers) {
+      this.nativeChatTypingUsers = {};
+    }
+
+    const id = String(userId);
+
+    if (isTyping) {
+      this.nativeChatTypingUsers[id] = true;
+    } else {
+      delete this.nativeChatTypingUsers[id];
+    }
+
+    this.renderNativeCrewTyping();
+  },
+
+  renderNativeCrewTyping() {
+    const container =
+      document.getElementById('crew-native-chat-typing');
+
+    if (!container) return;
+
+    const myId = String(AURUM.ProfileCache.get()?.id || '');
+
+    const typingIds = Object.keys(
+      this.nativeChatTypingUsers || {}
+    ).filter(id => id !== myId);
+
+    if (!typingIds.length) {
+      container.innerHTML = '';
+      return;
+    }
+
+    const names = typingIds.map(id =>
+      this.nativeChatMembers?.[id]?.username || 'A teammate'
+    );
+
+    let label;
+
+    if (names.length === 1) {
+      label = `${this.escape(names[0])} is typing`;
+    } else if (names.length === 2) {
+      label = `${this.escape(names[0])} and ${this.escape(names[1])} are typing`;
+    } else {
+      label = `${names.length} teammates are typing`;
+    }
+
+    container.innerHTML = `
+      <div class="crew-native-typing-indicator">
+        <span>${label}</span>
+        <span class="crew-native-typing-dots">
+          <i></i><i></i><i></i>
+        </span>
+      </div>
+    `;
+  },
+	
   async loadNativeCrewPinned(crewId) {
     const container = document.getElementById('crew-native-chat-pinned');
     if (!container) return;
@@ -2330,11 +2738,32 @@ document.getElementById('crew-native-chat-form')
   },
 
   closeNativeCrewChat() {
-    const modal = document.getElementById('crew-native-chat-modal');
-    if (modal) modal.style.display = 'none';
+  this.nativeChatClosing = true;
 
-    this.nativeChatCrewId = null;
-    this.nativeChatReply = null;
-    this.nativeChatMessages = [];
-  },
+  this.stopNativeCrewChatTyping();
+
+  if (this.nativeChatReconnectTimer) {
+    clearTimeout(this.nativeChatReconnectTimer);
+    this.nativeChatReconnectTimer = null;
+  }
+
+  if (this.nativeChatSocket) {
+    const socket = this.nativeChatSocket;
+
+    this.nativeChatSocket = null;
+    socket.close();
+  }
+
+  const modal = document.getElementById('crew-native-chat-modal');
+
+  if (modal) modal.style.display = 'none';
+
+  this.nativeChatCrewId = null;
+  this.nativeChatReply = null;
+  this.nativeChatMessages = [];
+  this.nativeChatOnlineUserIds = [];
+  this.nativeChatTypingUsers = {};
+
+  this.renderNativeCrewTyping();
+}
 };
