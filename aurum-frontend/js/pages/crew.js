@@ -2506,6 +2506,8 @@ this.nativeChatReactions = {};
       this.nativeChatMessages = messages;
 this.renderNativeCrewMessages();
 
+await this.loadNativeCrewReactions();
+		
       document.getElementById('crew-native-chat-presence').textContent =
         `${members.length} crew members`;
 
@@ -2519,7 +2521,6 @@ this.renderNativeCrewMessages();
         </p>`;
     }
   },
-	      await this.loadNativeCrewReactions();
 
     renderNativeCrewMessages() {
     const list = document.getElementById('crew-native-chat-messages');
