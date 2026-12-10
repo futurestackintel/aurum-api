@@ -221,6 +221,25 @@ async function cleanupLiveSfuResources(sessionId, db, env) {
   };
 }
 
+async function safelyCleanupLiveSfuResources(sessionId, db, env) {
+  try {
+    return await cleanupLiveSfuResources(sessionId, db, env);
+  } catch (error) {
+    console.error(
+      '[AURUM Live SFU] Session shutdown cleanup failed',
+      {
+        sessionId,
+        error: error.message,
+      }
+    );
+
+    return {
+      cleaned: false,
+      pending_cleanup_count: 1,
+    };
+  }
+}
+
 async function getContext(contextType, contextId, userId, db) {
   if (contextType === 'challenge') {
     const challenge = await db.prepare(`
@@ -728,13 +747,21 @@ export async function endLiveSession(sessionId, clerkId, env) {
     return { error: 'Only the host can end this Live Session' };
   }
 
-  if (['ended', 'cancelled'].includes(session.status)) {
+    if (['ended', 'cancelled'].includes(session.status)) {
+    const sfuCleanup = await safelyCleanupLiveSfuResources(
+      sessionId,
+      db,
+      env
+    );
+
     return {
       ended: true,
       already_ended: true,
       status: session.status,
+      sfu_cleanup_pending: sfuCleanup.pending_cleanup_count > 0,
+      sfu_cleanup_pending_count: sfuCleanup.pending_cleanup_count,
     };
-  }
+	}
 
   if (!['ready', 'live'].includes(session.status)) {
     return { error: 'This Live Session cannot be ended' };
@@ -791,7 +818,7 @@ export async function endLiveSession(sessionId, clerkId, env) {
       AND status = 'playing'
   `).bind(now, now, sessionId).run();
 
-const sfuCleanup = await cleanupLiveSfuResources(
+  const sfuCleanup = await safelyCleanupLiveSfuResources(
     sessionId,
     db,
     env
@@ -819,14 +846,31 @@ export async function forceEndLiveSession(sessionId, env) {
     return { error: 'Live Session not found' };
   }
 
-  if (['ended', 'cancelled'].includes(session.status)) {
+      if (['ended', 'cancelled'].includes(latest?.status)) {
+      const sfuCleanup = await safelyCleanupLiveSfuResources(
+        sessionId,
+        db,
+        env
+      );
+
+      return {
+        ended: true,
+        already_ended: true,
+        status: latest.status,
+        sfu_cleanup_pending: sfuCleanup.pending_cleanup_count > 0,
+        sfu_cleanup_pending_count: sfuCleanup.pending_cleanup_count,
+      };
+	  }
+	
     return {
       ended: true,
       already_ended: true,
       status: session.status,
+      sfu_cleanup_pending: sfuCleanup.pending_cleanup_count > 0,
+      sfu_cleanup_pending_count: sfuCleanup.pending_cleanup_count,
     };
   }
-
+	
   if (!['ready', 'live'].includes(session.status)) {
     return {
       error: 'This Live Session cannot be ended',
@@ -851,13 +895,21 @@ export async function forceEndLiveSession(sessionId, env) {
       WHERE id = ?
     `).bind(sessionId).first();
 
-    if (['ended', 'cancelled'].includes(latest?.status)) {
+        if (latest?.status === 'ended') {
+        const sfuCleanup = await safelyCleanupLiveSfuResources(
+    sessionId,
+    db,
+    env
+  );
+
       return {
         ended: true,
         already_ended: true,
-        status: latest.status,
+        status: 'ended',
+        sfu_cleanup_pending: sfuCleanup.pending_cleanup_count > 0,
+        sfu_cleanup_pending_count: sfuCleanup.pending_cleanup_count,
       };
-    }
+		}
 
     return {
       error: 'Live Session state changed. Refresh and try again.',
@@ -921,12 +973,21 @@ export async function cancelLiveSession(sessionId, clerkId, env) {
     return { error: 'Only the host can cancel this Live Session' };
   }
 
-  if (session.status === 'cancelled') {
+    if (session.status === 'cancelled') {
+    const sfuCleanup = await safelyCleanupLiveSfuResources(
+      sessionId,
+      db,
+      env
+    );
+
     return {
       cancelled: true,
       already_cancelled: true,
       status: 'cancelled',
+      sfu_cleanup_pending: sfuCleanup.pending_cleanup_count > 0,
+      sfu_cleanup_pending_count: sfuCleanup.pending_cleanup_count,
     };
+	}
   }
 
   if (session.status !== 'ready') {
@@ -966,13 +1027,21 @@ export async function cancelLiveSession(sessionId, clerkId, env) {
       WHERE id = ?
     `).bind(sessionId).first();
 
-    if (latest?.status === 'cancelled') {
+        if (latest?.status === 'cancelled') {
+      const sfuCleanup = await safelyCleanupLiveSfuResources(
+        sessionId,
+        db,
+        env
+      );
+
       return {
         cancelled: true,
         already_cancelled: true,
         status: 'cancelled',
+        sfu_cleanup_pending: sfuCleanup.pending_cleanup_count > 0,
+        sfu_cleanup_pending_count: sfuCleanup.pending_cleanup_count,
       };
-    }
+		}
 
     return {
       error: 'Live Session state changed. Refresh and check its current status.',
