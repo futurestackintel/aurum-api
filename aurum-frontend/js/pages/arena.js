@@ -450,15 +450,34 @@ window.ArenaPage = {
               <input class="input" id="duel-opponent" placeholder="@username" />
             </div>
             <div class="input-group">
-              <label class="input-label">Stake Amount</label>
-              <select class="input" id="duel-stake">
-                <option value="10">$10</option>
-                <option value="25">$25</option>
-                <option value="50">$50</option>
-                <option value="100">$100</option>
-                <option value="250">$250</option>
-              </select>
-            </div>
+  <label class="input-label">Stake Currency</label>
+  <select class="input" id="duel-currency">
+    <option value="USD" selected>USD — US Dollar</option>
+    <option value="NGN">NGN — Nigerian Naira</option>
+    <option value="GHS">GHS — Ghanaian Cedi</option>
+    <option value="KES">KES — Kenyan Shilling</option>
+    <option value="ZAR">ZAR — South African Rand</option>
+  </select>
+</div>
+
+<div class="input-group">
+  <label class="input-label">Stake Amount</label>
+  <input
+    class="input"
+    id="duel-stake"
+    type="number"
+    min="5"
+    step="0.01"
+    value="10"
+    required
+  />
+  <small
+    id="duel-stake-minimum"
+    style="color:var(--color-text-muted);"
+  >
+    Minimum stake: 5 USD
+  </small>
+</div>
             <div class="input-group">
               <label class="input-label">Description (optional)</label>
               <textarea class="input" id="duel-description"
@@ -783,6 +802,38 @@ document.getElementById('arena-skill-filter')
         document.getElementById('duel-quick-game-group').style.display =
           e.target.value === 'quick' ? 'block' : 'none';
       });
+    const duelCurrencyRules = {
+      USD: { minimum: 5 },
+      NGN: { minimum: 5000 },
+      GHS: { minimum: 50 },
+      KES: { minimum: 500 },
+      ZAR: { minimum: 100 },
+    };
+
+    const updateDuelStakeMinimum = () => {
+      const currency = document.getElementById('duel-currency')?.value;
+      const stake = document.getElementById('duel-stake');
+      const hint = document.getElementById('duel-stake-minimum');
+      const rule = duelCurrencyRules[currency];
+
+      if (!stake || !rule) return;
+
+      stake.min = String(rule.minimum);
+
+      if (!Number.isFinite(Number(stake.value)) ||
+          Number(stake.value) < rule.minimum) {
+        stake.value = String(rule.minimum);
+      }
+
+      if (hint) {
+        hint.textContent =
+          `Minimum stake: ${rule.minimum.toLocaleString()} ${currency}`;
+      }
+    };
+
+    document.getElementById('duel-currency')
+      ?.addEventListener('change', updateDuelStakeMinimum);
+	  
     document.getElementById('quick-duel-play-modal')
       ?.addEventListener('click', e => {
         if (e.target.id === 'quick-duel-play-modal')
@@ -6952,8 +7003,10 @@ panel._liveEverConnected = false;
             <p class="duel-combatant-name">${challenger}</p>
             ${isActive ? `
               <div class="duel-mini-actions">
-                <button class="duel-icon-btn duel-icon-btn-gold btn-tip-challenger"
-                  data-duel-id="${duel.id}" data-participant-id="${duel.challenger_id}"
+				  <button class="duel-icon-btn duel-icon-btn-gold btn-tip-challenger"
+  data-duel-id="${duel.id}"
+  data-participant-id="${duel.challenger_id}"
+  data-currency-code="${duel.currency_code}"
                   title="Tip ${challenger} ₳1">₳</button>
                 <button class="duel-icon-btn btn-vote-duel"
                   data-duel-id="${duel.id}" data-participant-id="${duel.challenger_id}"
@@ -6972,7 +7025,9 @@ panel._liveEverConnected = false;
             ${isActive ? `
               <div class="duel-mini-actions">
                 <button class="duel-icon-btn duel-icon-btn-gold btn-tip-opponent"
-                  data-duel-id="${duel.id}" data-participant-id="${duel.target_id}"
+  data-duel-id="${duel.id}"
+  data-participant-id="${duel.target_id}"
+  data-currency-code="${duel.currency_code}"
                   title="Tip ${opponent} ₳1">₳</button>
                 <button class="duel-icon-btn btn-vote-duel"
                   data-duel-id="${duel.id}" data-participant-id="${duel.target_id}"
@@ -7113,25 +7168,46 @@ panel._liveEverConnected = false;
       });
     });
 
-    /* Audience tips */
-    document.querySelectorAll('.btn-tip-challenger, .btn-tip-opponent').forEach(btn => {
+        /* Audience tips */
+    document.querySelectorAll(
+      '.btn-tip-challenger, .btn-tip-opponent'
+    ).forEach(btn => {
       if (btn.dataset.bound) return;
       btn.dataset.bound = '1';
+
       btn.addEventListener('click', async () => {
-        const duelId        = btn.dataset.duelId;
+        const duelId = btn.dataset.duelId;
         const participantId = btn.dataset.participantId;
+        const currencyCode = btn.dataset.currencyCode;
+
         btn.disabled = true;
+
         try {
-          await AURUM.DuelAPI.tip(duelId, participantId, { amount_usd: 1 });
-          AURUM.showToast('Tip sent! ₳1', 'gold');
+          await AURUM.DuelAPI.tip(
+            duelId,
+            participantId,
+            {
+              currency_code: currencyCode,
+              amount_minor: 100,
+              idempotency_key: crypto.randomUUID(),
+            }
+          );
+
+          AURUM.showToast(
+            `Tip sent! 1.00 ${currencyCode}`,
+            'gold'
+          );
+
         } catch (err) {
-          AURUM.showToast(err.message || 'Tip failed.', 'error');
+          AURUM.showToast(
+            err.message || 'Tip failed.',
+            'error'
+          );
         } finally {
           btn.disabled = false;
         }
       });
     });
-
     /* Vote */
     document.querySelectorAll('.btn-vote-duel').forEach(btn => {
       if (btn.dataset.bound) return;
@@ -7235,47 +7311,98 @@ panel._liveEverConnected = false;
      Previously sent opponent_username, stake_amount, type,
      duration_hours, none of which matched the backend contract,
      and never sent a title at all despite it being required. */
-  async submitDuel() {
-    const title       = document.getElementById('duel-title')?.value.trim();
-    const opponent    = document.getElementById('duel-opponent')?.value.trim();
-    const stake       = document.getElementById('duel-stake')?.value;
-    const description = document.getElementById('duel-description')?.value.trim();
-    const duelFormat  = document.getElementById('duel-format')?.value || 'proof';
-    const quickGame   = document.getElementById('duel-quick-game')?.value;
-    const btn         = document.getElementById('btn-submit-duel');
+    async submitDuel() {
+    const title = document.getElementById('duel-title')?.value.trim();
+    const opponent = document.getElementById('duel-opponent')?.value.trim();
+    const stake = Number(document.getElementById('duel-stake')?.value);
+    const currencyCode =
+      document.getElementById('duel-currency')?.value || 'USD';
+    const description =
+      document.getElementById('duel-description')?.value.trim();
+    const duelFormat =
+      document.getElementById('duel-format')?.value || 'proof';
+    const quickGame =
+      document.getElementById('duel-quick-game')?.value;
+    const btn = document.getElementById('btn-submit-duel');
+
+    const minimumStakes = {
+      USD: 5,
+      NGN: 5000,
+      GHS: 50,
+      KES: 500,
+      ZAR: 100,
+    };
+
+    const minimumStake = minimumStakes[currencyCode];
 
     if (!title) {
-      AURUM.showToast('Add a duel title.', 'error'); return;
+      AURUM.showToast('Add a duel title.', 'error');
+      return;
     }
+
     if (!opponent) {
-      AURUM.showToast('Enter opponent username.', 'error'); return;
+      AURUM.showToast('Enter opponent username.', 'error');
+      return;
+    }
+
+    if (
+      !minimumStake ||
+      !Number.isFinite(stake) ||
+      stake < minimumStake
+    ) {
+      AURUM.showToast(
+        `The minimum stake is ${minimumStake || 0} ${currencyCode}.`,
+        'error'
+      );
+      return;
+    }
+
+    const stakeAmountMinor = Math.round(stake * 100);
+
+    if (
+      !Number.isSafeInteger(stakeAmountMinor) ||
+      Math.abs(stake - stakeAmountMinor / 100) > 0.0000001
+    ) {
+      AURUM.showToast(
+        'Enter a valid stake with no more than two decimal places.',
+        'error'
+      );
+      return;
     }
 
     btn.textContent = 'Sending...';
-    btn.disabled    = true;
+    btn.disabled = true;
 
     try {
       await AURUM.DuelAPI.createDuel({
-        target_username: opponent,
+        target_username: opponent.replace(/^@/, ''),
         title,
-        description:     description || null,
-        duel_tip_amount: parseFloat(stake),
-        duel_type:       duelFormat,
-        quick_game_type: duelFormat === 'quick' ? quickGame : null,
+        description: description || null,
+        currency_code: currencyCode,
+        stake_amount_minor: stakeAmountMinor,
+        duel_type: duelFormat,
+        quick_game_type:
+          duelFormat === 'quick' ? quickGame : null,
       });
+
       document.getElementById('create-duel-modal').style.display = 'none';
-      document.getElementById('duel-title').value       = '';
-      document.getElementById('duel-opponent').value    = '';
+      document.getElementById('duel-title').value = '';
+      document.getElementById('duel-opponent').value = '';
       document.getElementById('duel-description').value = '';
-      document.getElementById('duel-format').value       = 'proof';
+      document.getElementById('duel-format').value = 'proof';
       document.getElementById('duel-quick-game-group').style.display = 'none';
+
       AURUM.showToast('Duel challenge sent!', 'gold');
       this.loadDuels();
+
     } catch (err) {
-      AURUM.showToast(err.message || 'Could not create duel.', 'error');
+      AURUM.showToast(
+        err.message || 'Could not create duel.',
+        'error'
+      );
     } finally {
       btn.textContent = 'Challenge';
-      btn.disabled    = false;
+      btn.disabled = false;
     }
   },
 
@@ -8586,9 +8713,7 @@ this.localCrewTyping = false;
     }
   },
 	
-  connectCrewChatSocket(crewId) {
-  
-  connectCrewChatSocket(crewId) {
+    connectCrewChatSocket(crewId) {
     if (this.chatSocket) {
       this.chatSocket.close();
       this.chatSocket = null;
