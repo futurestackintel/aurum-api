@@ -458,9 +458,53 @@ export async function createLiveSession(clerkId, body, env) {
         capabilities: provider.getCapabilities(),
       },
     };
-  } catch (error) {
-    // If D1 persistence fails after provider creation,
-    // attempt to disable the orphaned Live Input.
+    } catch (error) {
+    const cleanupTime = nowISO();
+
+    // Mark any partially-created session as cancelled so it
+    // cannot block a future Live Session for this event.
+    try {
+      await db.prepare(`
+        UPDATE arena_live_sessions
+        SET status = 'cancelled',
+            ended_at = ?,
+            updated_at = ?
+        WHERE id = ?
+          AND status = 'ready'
+      `).bind(
+        cleanupTime,
+        cleanupTime,
+        sessionId
+      ).run();
+
+      await db.prepare(`
+        UPDATE arena_live_sfu_participants
+        SET status = 'left',
+            stage_slot = NULL,
+            producer_session_id = NULL,
+            consumer_session_id = NULL,
+            camera_track_name = NULL,
+            audio_track_name = NULL,
+            camera_track_mid = NULL,
+            audio_track_mid = NULL,
+            left_at = ?,
+            updated_at = ?
+        WHERE live_session_id = ?
+          AND status IN ('invited', 'accepted', 'active')
+      `).bind(
+        cleanupTime,
+        cleanupTime,
+        sessionId
+      ).run();
+
+    } catch (databaseCleanupError) {
+      console.error(
+        '[AURUM Live] Partial session database cleanup failed',
+        databaseCleanupError.message
+      );
+    }
+
+    // Stop the provider input if it was already created.
     if (remote?.providerInputId && provider) {
       try {
         await provider.stopSession(remote.providerInputId);
@@ -472,7 +516,10 @@ export async function createLiveSession(clerkId, body, env) {
       }
     }
 
-    console.error('[AURUM Live] Session creation failed', error.message);
+    console.error(
+      '[AURUM Live] Session creation failed',
+      error.message
+    );
 
     return {
       error: 'Unable to create the Live Session. Please try again.',
