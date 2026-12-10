@@ -7437,8 +7437,8 @@ document.getElementById('btn-submit-arena-evidence')
 
     panel._liveSfuReconnectInProgress = true;
 
+let retry = false;
     try {
-		let retry = false;
       const sessionId = panel._liveSession?.id;
 
       if (!sessionId) {
