@@ -1487,6 +1487,8 @@ export async function createLiveViewerSubscription(
       p.producer_session_id,
       p.camera_track_name,
       p.audio_track_name,
+      p.camera_track_mid,
+      p.audio_track_mid,
       u.username,
       u.display_name,
       u.avatar_url
@@ -1509,20 +1511,92 @@ export async function createLiveViewerSubscription(
       p.stage_slot ASC
   `).bind(sessionId, userId).all();
 
+  const sfu = new CloudflareRealtimeSfu(env);
   const tracks = [];
   const publicationMap = [];
 
+  // Verify every publisher against Cloudflare before
+  // advertising its tracks to viewers.
   for (const publisher of publishers.results || []) {
-    const trackNames = [
-      publisher.camera_track_name,
-      publisher.audio_track_name,
-    ].filter(Boolean);
+    let providerState;
 
-    for (const trackName of trackNames) {
+    try {
+      providerState = await sfu.getSession(
+        publisher.producer_session_id
+      );
+    } catch (error) {
+      console.error(
+        '[AURUM Live SFU] Publisher verification failed',
+        {
+          participantId: publisher.participant_id,
+          error: error.message,
+        }
+      );
+
+      // Provider uncertainty must never erase a valid
+      // publication record.
+      return {
+        error: 'Unable to verify the Live stage. Please retry shortly.',
+      };
+    }
+
+    if (!Array.isArray(providerState?.tracks)) {
+      return {
+        error: 'The Live stage is temporarily unavailable. Please retry.',
+      };
+    }
+
+    const expectedTracks = [
+      {
+        name: publisher.camera_track_name,
+        mid: publisher.camera_track_mid,
+        kind: 'camera',
+      },
+      {
+        name: publisher.audio_track_name,
+        mid: publisher.audio_track_mid,
+        kind: 'audio',
+      },
+    ].filter(track => Boolean(track.name));
+
+    let cameraInactive = false;
+    let audioInactive = false;
+
+    for (const expected of expectedTracks) {
+      const providerTrack = providerState.tracks.find(track =>
+        track.location === 'local' &&
+        track.trackName === expected.name
+      );
+
+      if (!providerTrack) {
+        // Missing provider state is not proof that the
+        // publication is safely inactive.
+        return {
+          error: 'A Live participant connection is being recovered. Please retry shortly.',
+        };
+      }
+
+      if (providerTrack.status === 'inactive') {
+        if (expected.kind === 'camera') {
+          cameraInactive = true;
+        } else {
+          audioInactive = true;
+        }
+
+        continue;
+      }
+
+      if (providerTrack.status !== 'active') {
+        // Initializing or unknown states must fail closed.
+        return {
+          error: 'A Live participant connection is still initializing. Please retry shortly.',
+        };
+      }
+
       tracks.push({
         location: 'remote',
         sessionId: publisher.producer_session_id,
-        trackName,
+        trackName: expected.name,
       });
 
       publicationMap.push({
@@ -1534,8 +1608,56 @@ export async function createLiveViewerSubscription(
         role: publisher.role,
         stage_slot: publisher.stage_slot,
         publisher_session_id: publisher.producer_session_id,
-        track_name: trackName,
+        track_name: expected.name,
       });
+    }
+
+    // Remove only tracks Cloudflare has explicitly confirmed
+    // inactive. Preserve the other active publication.
+    if (cameraInactive || audioInactive) {
+      const allInactive =
+        expectedTracks.length > 0 &&
+        expectedTracks.every(track =>
+          track.kind === 'camera'
+            ? cameraInactive
+            : audioInactive
+        );
+
+      const now = nowISO();
+
+      await db.prepare(`
+        UPDATE arena_live_sfu_participants
+        SET camera_track_name =
+              CASE WHEN ? = 1 THEN NULL
+                   ELSE camera_track_name END,
+            camera_track_mid =
+              CASE WHEN ? = 1 THEN NULL
+                   ELSE camera_track_mid END,
+            audio_track_name =
+              CASE WHEN ? = 1 THEN NULL
+                   ELSE audio_track_name END,
+            audio_track_mid =
+              CASE WHEN ? = 1 THEN NULL
+                   ELSE audio_track_mid END,
+            producer_session_id =
+              CASE WHEN ? = 1 THEN NULL
+                   ELSE producer_session_id END,
+            updated_at = ?
+        WHERE id = ?
+          AND live_session_id = ?
+          AND producer_session_id = ?
+          AND status = 'active'
+      `).bind(
+        cameraInactive ? 1 : 0,
+        cameraInactive ? 1 : 0,
+        audioInactive ? 1 : 0,
+        audioInactive ? 1 : 0,
+        allInactive ? 1 : 0,
+        now,
+        publisher.participant_id,
+        sessionId,
+        publisher.producer_session_id
+      ).run();
     }
   }
 
@@ -1547,11 +1669,10 @@ export async function createLiveViewerSubscription(
     };
   }
 
-  let sfuSession;
+  let sfuSession = null;
+  let allocatedMids = [];
 
   try {
-    const sfu = new CloudflareRealtimeSfu(env);
-
     sfuSession = await sfu.createSession();
 
     const result = await sfu.addTracks(
@@ -1559,10 +1680,22 @@ export async function createLiveViewerSubscription(
       { tracks }
     );
 
+    // Capture every returned MID immediately so even a
+    // partially failed subscription can be cleaned up.
+    allocatedMids = Array.isArray(result?.tracks)
+      ? result.tracks
+          .filter(track =>
+            track?.mid !== undefined &&
+            track?.mid !== null
+          )
+          .map(track => String(track.mid))
+      : [];
+
     if (
       !result?.sessionDescription ||
       result.sessionDescription.type !== 'offer' ||
       typeof result.sessionDescription.sdp !== 'string' ||
+      result.sessionDescription.sdp.length < 20 ||
       !Array.isArray(result.tracks)
     ) {
       throw new Error(
@@ -1574,35 +1707,45 @@ export async function createLiveViewerSubscription(
       track &&
       !track.errorCode &&
       !track.errorDescription &&
-      track.mid !== undefined
+      track.mid !== undefined &&
+      track.sessionId &&
+      track.trackName
     );
 
-    if (successfulTracks.length === 0) {
+    const successfulPublications = successfulTracks
+      .map(track => {
+        const publication = publicationMap.find(item =>
+          item.publisher_session_id === track.sessionId &&
+          item.track_name === track.trackName
+        );
+
+        if (!publication) {
+          return null;
+        }
+
+        return {
+          mid: String(track.mid),
+          participant_id: publication.participant_id,
+          user_id: publication.user_id,
+          username: publication.username,
+          display_name: publication.display_name,
+          avatar_url: publication.avatar_url,
+          role: publication.role,
+          stage_slot: publication.stage_slot,
+          track_name: track.trackName,
+          publisher_session_id: track.sessionId,
+        };
+      })
+      .filter(Boolean);
+
+    if (successfulPublications.length === 0) {
       throw new Error(
-        'The SFU could not allocate any subscription tracks'
+        'The SFU could not allocate any valid subscription tracks'
       );
     }
 
-    const successfulPublications = successfulTracks.map(track => {
-      const publication = publicationMap.find(item =>
-        item.publisher_session_id === track.sessionId &&
-        item.track_name === track.trackName
-      );
-
-      return {
-        mid: String(track.mid),
-        participant_id: publication?.participant_id || null,
-        user_id: publication?.user_id || null,
-        username: publication?.username || null,
-        display_name: publication?.display_name || null,
-        avatar_url: publication?.avatar_url || null,
-        role: publication?.role || null,
-        stage_slot: publication?.stage_slot ?? null,
-        track_name: track.trackName,
-        publisher_session_id: track.sessionId,
-      };
-    });
-
+    // Do not create a viewer record unless we have at least
+    // one valid publication and a valid subscriber session.
     const connectionId = crypto.randomUUID();
     const now = nowISO();
 
@@ -1648,12 +1791,31 @@ export async function createLiveViewerSubscription(
       error.message
     );
 
+    // Clean up a receiving SFU session if allocation,
+    // validation, or D1 persistence failed.
+    if (sfuSession?.sessionId) {
+      try {
+        await closeSfuSessionTracks(
+          sfu,
+          sfuSession.sessionId,
+          allocatedMids
+        );
+      } catch (cleanupError) {
+        console.error(
+          '[AURUM Live SFU] Failed subscription cleanup failed',
+          {
+            sessionId: sfuSession.sessionId,
+            error: cleanupError.message,
+          }
+        );
+      }
+    }
+
     return {
       error: 'Unable to connect to the Live broadcast. Please try again.',
     };
   }
 }
-
 
 export async function renegotiateLiveViewerSubscription(
   sessionId,
