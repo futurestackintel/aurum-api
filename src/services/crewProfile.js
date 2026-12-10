@@ -83,7 +83,11 @@ async function resolveMember(crewId, clerkId, db) {
   return { user, member };
 }
 
-export async function getPublicCrewProfile(crewId, db) {
+export async function getPublicCrewProfile(
+  crewId,
+  db,
+  clerkId = null
+) {
   const crew = await db.prepare(`
     SELECT
       c.id,
@@ -109,8 +113,19 @@ export async function getPublicCrewProfile(crewId, db) {
   if (!crew) return { error: 'Crew not found' };
 
   if (crew.is_public === 0) {
-    return { error: 'This Crew profile is not public' };
-  }
+    if (!clerkId) {
+      return { error: 'This Crew profile is not public' };
+    }
+
+    const access = await resolveMember(crewId, clerkId, db);
+
+    if (
+      access.error ||
+      !['captain', 'vice_captain'].includes(access.member.role)
+    ) {
+      return { error: 'This Crew profile is not public' };
+    }
+	}
 
   const [projectsResult, membersResult, reputation, completed] =
     await Promise.all([
