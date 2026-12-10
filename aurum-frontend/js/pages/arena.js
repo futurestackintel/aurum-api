@@ -6358,8 +6358,10 @@ document.getElementById('btn-submit-arena-evidence')
         }
 	  }
 
-    this.bindLivePanelButtons(panel);
-		
+          this.bindLivePanelButtons(panel);
+      this.bindLiveParticipantControls(panel);
+      await this.loadLiveParticipantControls(panel);
+
       const sponsorPanel = document.getElementById(
         'arena-sponsor-media-management'
       );
@@ -6380,9 +6382,7 @@ document.getElementById('btn-submit-arena-evidence')
         </div>
       `;
 
-      this.bindLivePanelButtons(panel);
-	  this.bindLiveParticipantControls(panel);
-      await this.loadLiveParticipantControls(panel);
+            this.bindLivePanelButtons(panel);
     }
   },
 
