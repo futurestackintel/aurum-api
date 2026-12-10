@@ -1180,15 +1180,33 @@ export async function publishLiveParticipant(
       }
     );
 
-    if (
+        if (
       !result?.sessionDescription ||
       result.sessionDescription.type !== 'answer' ||
-      typeof result.sessionDescription.sdp !== 'string'
+      typeof result.sessionDescription.sdp !== 'string' ||
+      !Array.isArray(result.tracks)
     ) {
       throw new Error(
         'The SFU did not return a valid publishing answer'
       );
     }
+
+    const successfulTracks = result.tracks.filter(track =>
+      track &&
+      !track.errorCode &&
+      !track.errorDescription &&
+      track.mid !== undefined
+    );
+
+    if (successfulTracks.length === 0) {
+      throw new Error(
+        'The SFU could not allocate any publishing tracks'
+      );
+    }
+
+    const successfulNames = new Set(
+      successfulTracks.map(track => track.trackName)
+    );
 
     const now = nowISO();
 
@@ -1207,8 +1225,8 @@ export async function publishLiveParticipant(
         AND status IN ('accepted', 'active')
     `).bind(
       sfuSession.sessionId,
-      seenNames.has('camera') ? 'camera' : null,
-      seenNames.has('audio') ? 'audio' : null,
+      successfulNames.has('camera') ? 'camera' : null,
+      successfulNames.has('audio') ? 'audio' : null,
       now,
       now,
       participant.id,
@@ -1222,11 +1240,12 @@ export async function publishLiveParticipant(
       );
     }
 
-    return {
+   return {
       published: true,
       participant_id: participant.id,
       producer_session_id: sfuSession.sessionId,
       session_description: result.sessionDescription,
+      tracks: successfulTracks,
     };
 
   } catch (error) {
@@ -1237,6 +1256,334 @@ export async function publishLiveParticipant(
 
     return {
       error: 'Unable to establish the Live stage connection. Please reconnect and try again.',
+    };
+  }
+}
+
+export async function createLiveViewerSubscription(
+  sessionId,
+  clerkId,
+  env
+) {
+  const db = env.DB;
+  const userId = await resolveUserId(clerkId, db);
+
+  if (!userId) {
+    return { error: 'User not found' };
+  }
+
+  const session = await db.prepare(`
+    SELECT id, status
+    FROM arena_live_sessions
+    WHERE id = ?
+  `).bind(sessionId).first();
+
+  if (!session) {
+    return { error: 'Live Session not found' };
+  }
+
+  if (session.status !== 'live') {
+    return {
+      error: 'This Live Session is not currently broadcasting',
+    };
+  }
+
+  const access = await getLiveSession(
+    sessionId,
+    clerkId,
+    env
+  );
+
+  if (access.error) {
+    return access;
+  }
+
+  const publishers = await db.prepare(`
+    SELECT
+      p.id AS participant_id,
+      p.user_id,
+      p.role,
+      p.stage_slot,
+      p.producer_session_id,
+      p.camera_track_name,
+      p.audio_track_name,
+      u.username,
+      u.display_name,
+      u.avatar_url
+    FROM arena_live_sfu_participants p
+    JOIN users u ON u.id = p.user_id
+    WHERE p.live_session_id = ?
+      AND p.user_id != ?
+      AND p.status = 'active'
+      AND p.producer_session_id IS NOT NULL
+      AND (
+        p.camera_track_name IS NOT NULL
+        OR p.audio_track_name IS NOT NULL
+      )
+    ORDER BY
+      CASE p.role
+        WHEN 'host' THEN 0
+        WHEN 'duel_competitor' THEN 1
+        ELSE 2
+      END,
+      p.stage_slot ASC
+  `).bind(sessionId, userId).all();
+
+  const tracks = [];
+  const publicationMap = [];
+
+  for (const publisher of publishers.results || []) {
+    const trackNames = [
+      publisher.camera_track_name,
+      publisher.audio_track_name,
+    ].filter(Boolean);
+
+    for (const trackName of trackNames) {
+      tracks.push({
+        location: 'remote',
+        sessionId: publisher.producer_session_id,
+        trackName,
+      });
+
+      publicationMap.push({
+        participant_id: publisher.participant_id,
+        user_id: publisher.user_id,
+        username: publisher.username,
+        display_name: publisher.display_name,
+        avatar_url: publisher.avatar_url,
+        role: publisher.role,
+        stage_slot: publisher.stage_slot,
+        publisher_session_id: publisher.producer_session_id,
+        track_name: trackName,
+      });
+    }
+  }
+
+  if (tracks.length === 0) {
+    return {
+      subscribed: false,
+      waiting_for_publishers: true,
+      publications: [],
+    };
+  }
+
+  let sfuSession;
+
+  try {
+    const sfu = new CloudflareRealtimeSfu(env);
+
+    sfuSession = await sfu.createSession();
+
+    const result = await sfu.addTracks(
+      sfuSession.sessionId,
+      { tracks }
+    );
+
+    if (
+      !result?.sessionDescription ||
+      result.sessionDescription.type !== 'offer' ||
+      typeof result.sessionDescription.sdp !== 'string' ||
+      !Array.isArray(result.tracks)
+    ) {
+      throw new Error(
+        'The SFU did not return a valid subscription offer'
+      );
+    }
+
+    const successfulTracks = result.tracks.filter(track =>
+      track &&
+      !track.errorCode &&
+      !track.errorDescription &&
+      track.mid !== undefined
+    );
+
+    if (successfulTracks.length === 0) {
+      throw new Error(
+        'The SFU could not allocate any subscription tracks'
+      );
+    }
+
+    const successfulPublications = successfulTracks.map(track => {
+      const publication = publicationMap.find(item =>
+        item.publisher_session_id === track.sessionId &&
+        item.track_name === track.trackName
+      );
+
+      return {
+        mid: String(track.mid),
+        participant_id: publication?.participant_id || null,
+        user_id: publication?.user_id || null,
+        username: publication?.username || null,
+        display_name: publication?.display_name || null,
+        avatar_url: publication?.avatar_url || null,
+        role: publication?.role || null,
+        stage_slot: publication?.stage_slot ?? null,
+        track_name: track.trackName,
+        publisher_session_id: track.sessionId,
+      };
+    });
+
+    const connectionId = crypto.randomUUID();
+    const now = nowISO();
+
+    await db.prepare(`
+      INSERT INTO arena_live_sfu_subscriptions (
+        id,
+        live_session_id,
+        user_id,
+        sfu_session_id,
+        status,
+        created_at,
+        updated_at
+      )
+      VALUES (?, ?, ?, ?, 'pending', ?, ?)
+    `).bind(
+      connectionId,
+      sessionId,
+      userId,
+      sfuSession.sessionId,
+      now,
+      now
+    ).run();
+
+    return {
+      subscribed: true,
+      connection_id: connectionId,
+      session_description: result.sessionDescription,
+      publications: successfulPublications,
+      failed_tracks: result.tracks
+        .filter(track =>
+          track?.errorCode || track?.errorDescription
+        )
+        .map(track => ({
+          track_name: track.trackName || null,
+          error_code: track.errorCode || null,
+          error_description: track.errorDescription || null,
+        })),
+    };
+
+  } catch (error) {
+    console.error(
+      '[AURUM Live SFU] Viewer subscription failed',
+      error.message
+    );
+
+    return {
+      error: 'Unable to connect to the Live broadcast. Please try again.',
+    };
+  }
+}
+
+
+export async function renegotiateLiveViewerSubscription(
+  sessionId,
+  connectionId,
+  clerkId,
+  body,
+  env
+) {
+  const db = env.DB;
+  const userId = await resolveUserId(clerkId, db);
+
+  if (!userId) {
+    return { error: 'User not found' };
+  }
+
+  const answer = body?.session_description;
+
+  if (
+    !answer ||
+    answer.type !== 'answer' ||
+    typeof answer.sdp !== 'string' ||
+    answer.sdp.length < 20 ||
+    answer.sdp.length > 200000
+  ) {
+    return {
+      error: 'A valid WebRTC subscription answer is required',
+    };
+  }
+
+  const connection = await db.prepare(`
+    SELECT
+      id,
+      sfu_session_id,
+      status
+    FROM arena_live_sfu_subscriptions
+    WHERE id = ?
+      AND live_session_id = ?
+      AND user_id = ?
+  `).bind(
+    connectionId,
+    sessionId,
+    userId
+  ).first();
+
+  if (!connection) {
+    return {
+      error: 'Viewer subscription connection not found',
+    };
+  }
+
+  if (connection.status !== 'pending') {
+    return {
+      error: 'This subscription connection is no longer awaiting an answer',
+    };
+  }
+
+  const liveSession = await db.prepare(`
+    SELECT status
+    FROM arena_live_sessions
+    WHERE id = ?
+  `).bind(sessionId).first();
+
+  if (!liveSession || liveSession.status !== 'live') {
+    return {
+      error: 'This Live Session is no longer active',
+    };
+  }
+
+  try {
+    const sfu = new CloudflareRealtimeSfu(env);
+
+    await sfu.renegotiate(
+      connection.sfu_session_id,
+      answer
+    );
+
+    const now = nowISO();
+
+    const update = await db.prepare(`
+      UPDATE arena_live_sfu_subscriptions
+      SET status = 'active',
+          updated_at = ?
+      WHERE id = ?
+        AND user_id = ?
+        AND status = 'pending'
+    `).bind(
+      now,
+      connectionId,
+      userId
+    ).run();
+
+    if (!update.meta?.changes) {
+      return {
+        error: 'Subscription state changed. Reconnect to the Live broadcast.',
+      };
+    }
+
+    return {
+      connected: true,
+      connection_id: connectionId,
+    };
+
+  } catch (error) {
+    console.error(
+      '[AURUM Live SFU] Viewer renegotiation failed',
+      error.message
+    );
+
+    return {
+      error: 'Unable to complete the Live connection. Please reconnect.',
     };
   }
 }
