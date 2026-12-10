@@ -1318,14 +1318,6 @@ const now = nowISO();
   };
 }
 
-  return {
-    advance: {
-      id: advanceId,
-      status: 'evidence_submitted',
-    },
-  };
-}
-
 
 export async function reconcileCrewTreasuryAdvance(
   advanceId,
