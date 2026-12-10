@@ -23,7 +23,9 @@ import {
   respondToLiveInvitation,
   removeLiveParticipant,
   getLiveParticipantRoster,
-  publishLiveParticipant
+  publishLiveParticipant,
+  createLiveViewerSubscription,
+  renegotiateLiveViewerSubscription
 } from '../services/liveSession.js';
 import { jsonResponse } from '../http.js';
 
@@ -258,6 +260,92 @@ export async function handleLiveRoutes(path, method, request, env) {
 
       return jsonResponse(
         { error: 'Unable to process sponsor intermission' },
+        500
+      );
+    }
+  }
+
+	  const participantSubscribeMatch = path.match(
+    /^\/api\/arena\/live-sessions\/([^/]+)\/participants\/subscribe$/
+  );
+
+  if (participantSubscribeMatch) {
+    if (method !== 'POST') {
+      return jsonResponse(
+        { error: 'Method not allowed' },
+        405
+      );
+    }
+
+    try {
+      const result = await createLiveViewerSubscription(
+        participantSubscribeMatch[1],
+        user.id,
+        env
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error },
+          400
+        );
+      }
+
+      return jsonResponse(result);
+
+    } catch (error) {
+      console.error(
+        '[AURUM Live SFU] Subscription route failed',
+        error.message
+      );
+
+      return jsonResponse(
+        { error: 'Unable to connect to the Live broadcast' },
+        500
+      );
+    }
+  }
+
+  const participantAnswerMatch = path.match(
+    /^\/api\/arena\/live-sessions\/([^/]+)\/participants\/subscriptions\/([^/]+)\/answer$/
+  );
+
+  if (participantAnswerMatch) {
+    if (method !== 'POST') {
+      return jsonResponse(
+        { error: 'Method not allowed' },
+        405
+      );
+    }
+
+    try {
+      const body = await request.json();
+
+      const result = await renegotiateLiveViewerSubscription(
+        participantAnswerMatch[1],
+        participantAnswerMatch[2],
+        user.id,
+        body,
+        env
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error },
+          400
+        );
+      }
+
+      return jsonResponse(result);
+
+    } catch (error) {
+      console.error(
+        '[AURUM Live SFU] Subscription answer route failed',
+        error.message
+      );
+
+      return jsonResponse(
+        { error: 'Unable to complete the Live connection' },
         500
       );
     }
