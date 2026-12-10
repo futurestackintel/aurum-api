@@ -1398,10 +1398,14 @@ export async function getLiveParticipantRoster(
   );
 }
 
-async function getLiveParticipantRosterInternal(
+export async function getLiveParticipantRoster(
   sessionId,
   clerkId,
   env
 ) {
-  return getLiveParticipantRoster(sessionId, clerkId, env);
+  return loadLiveParticipantRoster(
+    sessionId,
+    clerkId,
+    env
+  );
 }
