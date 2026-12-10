@@ -493,6 +493,32 @@ const LiveAPI = {
       `/api/arena/live-sessions/${encodeURIComponent(sessionId)}`
     ),
 
+	  getParticipants: (sessionId) =>
+    apiRequest(
+      'GET',
+      `/api/arena/live-sessions/${encodeURIComponent(sessionId)}/participants`
+    ),
+
+  inviteParticipant: (sessionId, username) =>
+    apiRequest(
+      'POST',
+      `/api/arena/live-sessions/${encodeURIComponent(sessionId)}/participants/invite`,
+      { username }
+    ),
+
+  respondToInvitation: (sessionId, action) =>
+    apiRequest(
+      'POST',
+      `/api/arena/live-sessions/${encodeURIComponent(sessionId)}/participants/respond`,
+      { action }
+    ),
+
+  removeParticipant: (sessionId, participantId) =>
+    apiRequest(
+      'POST',
+      `/api/arena/live-sessions/${encodeURIComponent(sessionId)}/participants/${encodeURIComponent(participantId)}/remove`
+    ),
+
   start: (sessionId) =>
     apiRequest(
       'POST',
