@@ -852,6 +852,36 @@ const CrewAPI = {
       `/api/crews/${crewId}/treasury/audit?limit=${limit}`
     ),
 
+	  // Crew Treasury — shared subscriptions
+  createCrewSubscription: (crewId, data) =>
+    apiRequest(
+      'POST',
+      `/api/crews/${crewId}/treasury/subscriptions`,
+      data
+    ),
+
+  updateCrewSubscription: (subscriptionId, data) =>
+    apiRequest(
+      'PATCH',
+      `/api/crew-treasury-subscriptions/${subscriptionId}`,
+      data
+    ),
+
+  // Crew Treasury — shared assets
+  createCrewAsset: (crewId, data) =>
+    apiRequest(
+      'POST',
+      `/api/crews/${crewId}/treasury/assets`,
+      data
+    ),
+
+  updateCrewAsset: (assetId, data) =>
+    apiRequest(
+      'PATCH',
+      `/api/crew-treasury-assets/${assetId}`,
+      data
+    ),
+
   createSpendRequest: (crewId, amount, currencyCode, reason) =>
     apiRequest('POST', `/api/crews/${crewId}/spend`, {
       amount: String(amount),
