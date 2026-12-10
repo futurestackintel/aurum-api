@@ -772,6 +772,41 @@ const CrewAPI = {
   getCrew: (id) =>
     apiRequest('GET', `/api/crews/${id}`),
 
+	  getPublicProfile: (crewId) =>
+    apiRequest(
+      'GET',
+      `/api/crews/${crewId}/public-profile`,
+      null,
+      'optional'
+    ),
+
+  updateProfessionalProfile: (crewId, data) =>
+    apiRequest(
+      'PUT',
+      `/api/crews/${crewId}/public-profile`,
+      data
+    ),
+
+  addPortfolioProject: (crewId, data) =>
+    apiRequest(
+      'POST',
+      `/api/crews/${crewId}/portfolio`,
+      data
+    ),
+
+  updatePortfolioProject: (projectId, data) =>
+    apiRequest(
+      'PATCH',
+      `/api/crew-portfolio-projects/${projectId}`,
+      data
+    ),
+
+  deletePortfolioProject: (projectId) =>
+    apiRequest(
+      'DELETE',
+      `/api/crew-portfolio-projects/${projectId}`
+    ),
+	
   createCrew: (data) =>
     apiRequest('POST', '/api/crews', data),
 
