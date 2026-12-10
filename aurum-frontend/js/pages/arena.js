@@ -7051,7 +7051,10 @@ panel._liveEverConnected = false;
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <span style="font-family:var(--font-mono);font-size:var(--text-sm);
             color:var(--color-gold);">
-            ${AURUM.formatAmount(duel.duel_tip_amount || 0)} stake
+            ${this.formatChallengeMoney(
+  duel.duel_tip_amount || 0,
+  duel.currency_code || 'USD'
+)} stake
           </span>
           ${isActive ? `
             <span class="duel-countdown mono" style="font-size:var(--text-xs);
@@ -7079,7 +7082,10 @@ panel._liveEverConnected = false;
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <span style="font-family:var(--font-mono);font-size:var(--text-sm);
             color:var(--color-gold);">
-            ${AURUM.formatAmount(duel.duel_tip_amount || 0)} stake
+            ${this.formatChallengeMoney(
+  duel.duel_tip_amount || 0,
+  duel.currency_code || 'USD'
+)} stake
           </span>
           ${isActive ? `
             <span class="duel-countdown mono" style="font-size:var(--text-xs);
