@@ -7428,7 +7428,6 @@ document.getElementById('btn-submit-arena-evidence')
     }
   },
 
-
   async connectLiveSfuViewer(sessionId, panel) {
     if (panel._liveSfuViewerPeer) {
       if (
@@ -7505,11 +7504,7 @@ document.getElementById('btn-submit-arena-evidence')
     stage.innerHTML = '';
 
     try {
-      // Apply the SFU offer before generating our answer.
-      await peer.setRemoteDescription(
-        subscription.session_description
-      );
-
+      // Register the media handler BEFORE applying the SFU offer.
       peer.ontrack = event => {
         const mid = String(
           event.transceiver?.mid ?? ''
@@ -7595,6 +7590,11 @@ document.getElementById('btn-submit-arena-evidence')
         });
       };
 
+      // The handler is ready; now apply the SFU offer.
+      await peer.setRemoteDescription(
+        subscription.session_description
+      );
+
       const answer = await peer.createAnswer();
 
       await peer.setLocalDescription(answer);
@@ -7649,7 +7649,7 @@ document.getElementById('btn-submit-arena-evidence')
       throw error;
     }
   },
-
+		
   waitForLiveIce(peer) {
     if (peer.iceGatheringState === 'complete') {
       return Promise.resolve();
