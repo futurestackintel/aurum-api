@@ -215,27 +215,131 @@ purchaser.username AS purchaser_username,
     LIMIT 50
   `).bind(crewId).all();
 
-	const { results: advances } = await db.prepare(`
-  SELECT
-    advance.id,
-    advance.request_id,
-    advance.purchaser_user_id,
-    purchaser.username AS purchaser_username,
-    advance.currency_code,
-    advance.amount_minor,
-    advance.spent_amount_minor,
-    advance.returned_amount_minor,
-    advance.status,
-    advance.disbursed_at,
-    advance.evidence_submitted_at,
-    advance.reconciled_at
-  FROM crew_treasury_advances advance
-  LEFT JOIN users purchaser
-    ON purchaser.id = advance.purchaser_user_id
-  WHERE advance.crew_id = ?
-  ORDER BY advance.created_at DESC
-  LIMIT 50
-`).bind(crewId).all();
+	  const { results: advances } = await db.prepare(`
+    SELECT
+      advance.id,
+      advance.request_id,
+      advance.purchaser_user_id,
+      purchaser.username AS purchaser_username,
+      advance.currency_code,
+      advance.amount_minor,
+      advance.spent_amount_minor,
+      advance.returned_amount_minor,
+      advance.status,
+      advance.disbursed_at,
+      advance.evidence_submitted_at,
+      advance.reconciled_at
+    FROM crew_treasury_advances advance
+    LEFT JOIN users purchaser
+      ON purchaser.id = advance.purchaser_user_id
+    WHERE advance.crew_id = ?
+    ORDER BY advance.created_at DESC
+    LIMIT 50
+  `).bind(crewId).all();
+
+  const { results: subscriptions } = await db.prepare(`
+    SELECT
+      subscription.id,
+      subscription.name,
+      subscription.provider_name,
+      subscription.administrator_user_id,
+      administrator.username AS administrator_username,
+      subscription.currency_code,
+      subscription.amount_minor,
+      subscription.billing_frequency,
+      subscription.renewal_date,
+      subscription.status,
+      subscription.notes,
+      subscription.created_at,
+      subscription.updated_at
+    FROM crew_treasury_subscriptions subscription
+    LEFT JOIN users administrator
+      ON administrator.id = subscription.administrator_user_id
+    WHERE subscription.crew_id = ?
+    ORDER BY
+      CASE subscription.status
+        WHEN 'active' THEN 1
+        WHEN 'paused' THEN 2
+        ELSE 3
+      END,
+      subscription.renewal_date ASC
+    LIMIT 100
+  `).bind(crewId).all();
+
+  const { results: beneficiaries } = await db.prepare(`
+    SELECT
+      beneficiary.subscription_id,
+      beneficiary.user_id,
+      member.username
+    FROM crew_treasury_subscription_beneficiaries beneficiary
+    LEFT JOIN users member
+      ON member.id = beneficiary.user_id
+    JOIN crew_treasury_subscriptions subscription
+      ON subscription.id = beneficiary.subscription_id
+    WHERE subscription.crew_id = ?
+  `).bind(crewId).all();
+
+  const beneficiariesBySubscription = {};
+
+  for (const beneficiary of beneficiaries || []) {
+    if (!beneficiariesBySubscription[beneficiary.subscription_id]) {
+      beneficiariesBySubscription[beneficiary.subscription_id] = [];
+    }
+
+    beneficiariesBySubscription[beneficiary.subscription_id].push({
+      user_id: beneficiary.user_id,
+      username: beneficiary.username || null,
+    });
+  }
+
+  const { results: assets } = await db.prepare(`
+    SELECT
+      asset.id,
+      asset.name,
+      asset.description,
+      asset.category,
+      asset.currency_code,
+      asset.purchase_amount_minor,
+      asset.purchased_at,
+      asset.custodian_user_id,
+      custodian.username AS custodian_username,
+      asset.status,
+      asset.created_by_user_id,
+      asset.created_at,
+      asset.updated_at
+    FROM crew_treasury_assets asset
+    LEFT JOIN users custodian
+      ON custodian.id = asset.custodian_user_id
+    WHERE asset.crew_id = ?
+    ORDER BY asset.created_at DESC
+    LIMIT 100
+  `).bind(crewId).all();
+
+  const { results: custodyHistory } = await db.prepare(`
+    SELECT
+      history.id,
+      history.asset_id,
+      history.previous_custodian_user_id,
+      previous.username AS previous_custodian_username,
+      history.new_custodian_user_id,
+      next.username AS new_custodian_username,
+      history.changed_by_user_id,
+      actor.username AS changed_by_username,
+      history.reason,
+      history.created_at
+    FROM crew_treasury_asset_custody_history history
+    JOIN crew_treasury_assets asset
+      ON asset.id = history.asset_id
+    LEFT JOIN users previous
+      ON previous.id = history.previous_custodian_user_id
+    LEFT JOIN users next
+      ON next.id = history.new_custodian_user_id
+    LEFT JOIN users actor
+      ON actor.id = history.changed_by_user_id
+    WHERE asset.crew_id = ?
+    ORDER BY history.created_at DESC
+    LIMIT 100
+  `).bind(crewId).all();
 
   return {
     treasury: {
@@ -244,7 +348,14 @@ purchaser.username AS purchaser_username,
       balances,
       legacy_reconciliation: legacy || null,
       spend_requests: requests || [],
-	  advances: advances || [],
+      advances: advances || [],
+      subscriptions: (subscriptions || []).map(subscription => ({
+        ...subscription,
+        beneficiaries:
+          beneficiariesBySubscription[subscription.id] || [],
+      })),
+      assets: assets || [],
+      asset_custody_history: custodyHistory || [],
     },
   };
 }
@@ -1536,6 +1647,1065 @@ export async function reconcileCrewTreasuryAdvance(
       spent_amount_minor: spentAmount,
       returned_amount_minor: returnedAmount,
       return_transaction_id: returnTransactionId,
+    },
+  };
+}
+
+// ============================================================
+// BATCH 4.3 — CREW SUBSCRIPTIONS AND ASSET MANAGEMENT
+// ============================================================
+
+const TREASURY_OFFICER_ROLES = ['captain', 'treasurer'];
+
+const SUBSCRIPTION_FREQUENCIES = [
+  'weekly',
+  'monthly',
+  'quarterly',
+  'yearly',
+];
+
+const SUBSCRIPTION_STATUSES = [
+  'active',
+  'paused',
+  'cancelled',
+];
+
+const ASSET_STATUSES = [
+  'active',
+  'under_maintenance',
+  'lost',
+  'retired',
+  'disposed',
+];
+
+function isValidTreasuryDate(value) {
+  if (value === null || value === undefined || value === '') {
+    return true;
+  }
+
+  const date = String(value).trim();
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return false;
+  }
+
+  const parsed = new Date(`${date}T00:00:00.000Z`);
+
+  return !Number.isNaN(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === date;
+}
+
+async function getTreasuryOfficer(crewId, clerkId, db) {
+  const userId = await getUserId(clerkId, db);
+
+  if (!userId) {
+    return { error: 'User not found' };
+  }
+
+  const membership = await getMember(crewId, userId, db);
+
+  if (!membership) {
+    return { error: 'You are not a member of this crew' };
+  }
+
+  if (!TREASURY_OFFICER_ROLES.includes(membership.role)) {
+    return {
+      error: 'Only the Crew Captain or Treasurer can manage Treasury subscriptions and assets',
+    };
+  }
+
+  const crew = await db.prepare(`
+    SELECT id, is_frozen
+    FROM crews
+    WHERE id = ?
+  `).bind(crewId).first();
+
+  if (!crew) {
+    return { error: 'Crew not found' };
+  }
+
+  if (crew.is_frozen) {
+    return {
+      error: 'Crew Treasury is frozen. Changes are currently blocked.',
+    };
+  }
+
+  return {
+    userId,
+    membership,
+    crew,
+  };
+}
+
+async function validateCrewMember(crewId, userId, db) {
+  if (!userId) return false;
+
+  const membership = await getMember(crewId, userId, db);
+
+  return Boolean(membership);
+}
+
+async function validateTreasuryCurrency(currencyCode, db) {
+  const code = String(currencyCode || '').trim().toUpperCase();
+
+  if (!LAUNCH_CURRENCIES.includes(code)) {
+    return null;
+  }
+
+  return db.prepare(`
+    SELECT currency_code, minor_unit_exponent
+    FROM financial_currencies
+    WHERE currency_code = ?
+      AND is_enabled = 1
+  `).bind(code).first();
+}
+
+async function getSubscription(subscriptionId, db) {
+  return db.prepare(`
+    SELECT *
+    FROM crew_treasury_subscriptions
+    WHERE id = ?
+  `).bind(subscriptionId).first();
+}
+
+async function getAsset(assetId, db) {
+  return db.prepare(`
+    SELECT *
+    FROM crew_treasury_assets
+    WHERE id = ?
+  `).bind(assetId).first();
+}
+
+
+// ------------------------------------------------------------
+// CREATE CREW SUBSCRIPTION
+// ------------------------------------------------------------
+
+export async function createCrewSubscription(
+  crewId,
+  clerkId,
+  body,
+  db
+) {
+  const officer = await getTreasuryOfficer(
+    crewId,
+    clerkId,
+    db
+  );
+
+  if (officer.error) return officer;
+
+  const name = String(body.name || '').trim();
+  const providerName = String(body.provider_name || '').trim();
+  const administratorUserId = String(
+    body.administrator_user_id || ''
+  ).trim();
+
+  const frequency = String(
+    body.billing_frequency || ''
+  ).trim();
+
+  const renewalDate = body.renewal_date || null;
+  const notes = String(body.notes || '').trim();
+
+  if (!name || name.length > 150) {
+    return {
+      error: 'Subscription name must contain 1–150 characters',
+    };
+  }
+
+  if (providerName.length > 150) {
+    return { error: 'Provider name cannot exceed 150 characters' };
+  }
+
+  if (!administratorUserId) {
+    return { error: 'A Crew member must be assigned as administrator' };
+  }
+
+  if (!await validateCrewMember(
+    crewId,
+    administratorUserId,
+    db
+  )) {
+    return {
+      error: 'The subscription administrator must be a Crew member',
+    };
+  }
+
+  if (!SUBSCRIPTION_FREQUENCIES.includes(frequency)) {
+    return { error: 'Choose a valid billing frequency' };
+  }
+
+  if (!isValidTreasuryDate(renewalDate)) {
+    return { error: 'Renewal date must use YYYY-MM-DD format' };
+  }
+
+  if (notes.length > 2000) {
+    return { error: 'Subscription notes cannot exceed 2000 characters' };
+  }
+
+  const currency = await validateTreasuryCurrency(
+    body.currency_code,
+    db
+  );
+
+  if (!currency) {
+    return {
+      error: 'Choose an enabled AURUM launch currency',
+    };
+  }
+
+  let amountMinor;
+
+  try {
+    amountMinor = toMinorUnits(
+      String(body.amount ?? '').trim(),
+      currency.minor_unit_exponent
+    );
+  } catch (error) {
+    return { error: error.message };
+  }
+
+  if (amountMinor <= 0) {
+    return {
+      error: 'Subscription amount must be greater than zero',
+    };
+  }
+
+  const beneficiaries = body.beneficiary_user_ids === undefined
+    ? []
+    : body.beneficiary_user_ids;
+
+  if (!Array.isArray(beneficiaries) || beneficiaries.length > 100) {
+    return {
+      error: 'Beneficiaries must be a list of up to 100 Crew members',
+    };
+  }
+
+  const uniqueBeneficiaries = [...new Set(
+    beneficiaries.map(id => String(id).trim())
+  )];
+
+  for (const beneficiaryId of uniqueBeneficiaries) {
+    if (!await validateCrewMember(
+      crewId,
+      beneficiaryId,
+      db
+    )) {
+      return {
+        error: 'Every subscription beneficiary must be a Crew member',
+      };
+    }
+  }
+
+  const subscriptionId = crypto.randomUUID();
+  const now = nowISO();
+
+  const statements = [
+    db.prepare(`
+      INSERT INTO crew_treasury_subscriptions (
+        id,
+        crew_id,
+        name,
+        provider_name,
+        administrator_user_id,
+        currency_code,
+        amount_minor,
+        billing_frequency,
+        renewal_date,
+        status,
+        notes,
+        created_by_user_id,
+        created_at,
+        updated_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
+    `).bind(
+      subscriptionId,
+      crewId,
+      name,
+      providerName || null,
+      administratorUserId,
+      currency.currency_code,
+      amountMinor,
+      frequency,
+      renewalDate,
+      notes || null,
+      officer.userId,
+      now,
+      now
+    ),
+  ];
+
+  for (const beneficiaryId of uniqueBeneficiaries) {
+    statements.push(
+      db.prepare(`
+        INSERT INTO crew_treasury_subscription_beneficiaries (
+          subscription_id,
+          user_id,
+          created_at
+        )
+        VALUES (?, ?, ?)
+      `).bind(
+        subscriptionId,
+        beneficiaryId,
+        now
+      )
+    );
+  }
+
+  statements.push(
+    db.prepare(`
+      INSERT INTO crew_treasury_audit_events (
+        id,
+        crew_id,
+        request_id,
+        actor_user_id,
+        event_type,
+        details_json,
+        created_at
+      )
+      VALUES (?, ?, NULL, ?, 'subscription_created', ?, ?)
+    `).bind(
+      crypto.randomUUID(),
+      crewId,
+      officer.userId,
+      JSON.stringify({
+        subscription_id: subscriptionId,
+        name,
+        currency_code: currency.currency_code,
+        amount_minor: amountMinor,
+        billing_frequency: frequency,
+        administrator_user_id: administratorUserId,
+        beneficiary_count: uniqueBeneficiaries.length,
+      }),
+      now
+    )
+  );
+
+  await db.batch(statements);
+
+  return {
+    subscription: {
+      id: subscriptionId,
+      crew_id: crewId,
+      name,
+      provider_name: providerName || null,
+      administrator_user_id: administratorUserId,
+      currency_code: currency.currency_code,
+      amount_minor: amountMinor,
+      billing_frequency: frequency,
+      renewal_date: renewalDate,
+      status: 'active',
+      beneficiary_user_ids: uniqueBeneficiaries,
+    },
+  };
+}
+
+
+// ------------------------------------------------------------
+// UPDATE CREW SUBSCRIPTION
+// ------------------------------------------------------------
+
+export async function updateCrewSubscription(
+  subscriptionId,
+  clerkId,
+  body,
+  db
+) {
+  const subscription = await getSubscription(
+    subscriptionId,
+    db
+  );
+
+  if (!subscription) {
+    return { error: 'Crew subscription not found' };
+  }
+
+  const officer = await getTreasuryOfficer(
+    subscription.crew_id,
+    clerkId,
+    db
+  );
+
+  if (officer.error) return officer;
+
+  if (subscription.status === 'cancelled') {
+    return {
+      error: 'Cancelled subscriptions cannot be modified',
+    };
+  }
+
+  const updates = {};
+  const details = {};
+
+  if (body.name !== undefined) {
+    const value = String(body.name).trim();
+
+    if (!value || value.length > 150) {
+      return { error: 'Subscription name must contain 1–150 characters' };
+    }
+
+    updates.name = value;
+    details.name = value;
+  }
+
+  if (body.provider_name !== undefined) {
+    const value = String(body.provider_name).trim();
+
+    if (value.length > 150) {
+      return { error: 'Provider name cannot exceed 150 characters' };
+    }
+
+    updates.provider_name = value || null;
+    details.provider_name = value || null;
+  }
+
+  if (body.administrator_user_id !== undefined) {
+    const value = String(body.administrator_user_id).trim();
+
+    if (!await validateCrewMember(
+      subscription.crew_id,
+      value,
+      db
+    )) {
+      return {
+        error: 'The subscription administrator must be a Crew member',
+      };
+    }
+
+    updates.administrator_user_id = value;
+    details.administrator_user_id = value;
+  }
+
+  if (body.currency_code !== undefined ||
+      body.amount !== undefined) {
+    const currencyCode = body.currency_code !== undefined
+      ? body.currency_code
+      : subscription.currency_code;
+
+    const currency = await validateTreasuryCurrency(
+      currencyCode,
+      db
+    );
+
+    if (!currency) {
+      return { error: 'Choose an enabled AURUM launch currency' };
+    }
+
+    let amountMinor = subscription.amount_minor;
+
+    if (body.amount !== undefined) {
+      try {
+        amountMinor = toMinorUnits(
+          String(body.amount).trim(),
+          currency.minor_unit_exponent
+        );
+      } catch (error) {
+        return { error: error.message };
+      }
+    }
+
+    if (amountMinor <= 0) {
+      return { error: 'Subscription amount must be greater than zero' };
+    }
+
+    updates.currency_code = currency.currency_code;
+    updates.amount_minor = amountMinor;
+
+    details.currency_code = currency.currency_code;
+    details.amount_minor = amountMinor;
+  }
+
+  if (body.billing_frequency !== undefined) {
+    const value = String(body.billing_frequency).trim();
+
+    if (!SUBSCRIPTION_FREQUENCIES.includes(value)) {
+      return { error: 'Choose a valid billing frequency' };
+    }
+
+    updates.billing_frequency = value;
+    details.billing_frequency = value;
+  }
+
+  if (body.renewal_date !== undefined) {
+    if (!isValidTreasuryDate(body.renewal_date)) {
+      return { error: 'Renewal date must use YYYY-MM-DD format' };
+    }
+
+    updates.renewal_date = body.renewal_date || null;
+    details.renewal_date = body.renewal_date || null;
+  }
+
+  if (body.notes !== undefined) {
+    const value = String(body.notes).trim();
+
+    if (value.length > 2000) {
+      return { error: 'Subscription notes cannot exceed 2000 characters' };
+    }
+
+    updates.notes = value || null;
+    details.notes = value || null;
+  }
+
+  if (body.status !== undefined) {
+    const value = String(body.status).trim();
+
+    if (!SUBSCRIPTION_STATUSES.includes(value)) {
+      return { error: 'Choose a valid subscription status' };
+    }
+
+    updates.status = value;
+    details.status = value;
+  }
+
+  const hasBeneficiaryUpdate =
+    body.beneficiary_user_ids !== undefined;
+
+  let beneficiaries = [];
+
+  if (hasBeneficiaryUpdate) {
+    if (!Array.isArray(body.beneficiary_user_ids) ||
+        body.beneficiary_user_ids.length > 100) {
+      return { error: 'Beneficiaries must be a list of up to 100 Crew members' };
+    }
+
+    beneficiaries = [...new Set(
+      body.beneficiary_user_ids.map(id => String(id).trim())
+    )];
+
+    for (const beneficiaryId of beneficiaries) {
+      if (!await validateCrewMember(
+        subscription.crew_id,
+        beneficiaryId,
+        db
+      )) {
+        return {
+          error: 'Every subscription beneficiary must be a Crew member',
+        };
+      }
+    }
+  }
+
+  if (Object.keys(updates).length === 0 && !hasBeneficiaryUpdate) {
+    return { error: 'No valid subscription changes were supplied' };
+  }
+
+  const now = nowISO();
+  const statements = [];
+
+  if (Object.keys(updates).length > 0) {
+    const setClause = Object.keys(updates)
+      .map(column => `${column} = ?`)
+      .join(', ');
+
+    statements.push(
+      db.prepare(`
+        UPDATE crew_treasury_subscriptions
+        SET ${setClause}, updated_at = ?
+        WHERE id = ?
+      `).bind(
+        ...Object.values(updates),
+        now,
+        subscriptionId
+      )
+    );
+  }
+
+  if (hasBeneficiaryUpdate) {
+    statements.push(
+      db.prepare(`
+        DELETE FROM crew_treasury_subscription_beneficiaries
+        WHERE subscription_id = ?
+      `).bind(subscriptionId)
+    );
+
+    for (const beneficiaryId of beneficiaries) {
+      statements.push(
+        db.prepare(`
+          INSERT INTO crew_treasury_subscription_beneficiaries (
+            subscription_id,
+            user_id,
+            created_at
+          )
+          VALUES (?, ?, ?)
+        `).bind(
+          subscriptionId,
+          beneficiaryId,
+          now
+        )
+      );
+    }
+  }
+
+  statements.push(
+    db.prepare(`
+      INSERT INTO crew_treasury_audit_events (
+        id,
+        crew_id,
+        request_id,
+        actor_user_id,
+        event_type,
+        details_json,
+        created_at
+      )
+      VALUES (?, ?, NULL, ?, 'subscription_updated', ?, ?)
+    `).bind(
+      crypto.randomUUID(),
+      subscription.crew_id,
+      officer.userId,
+      JSON.stringify({
+        subscription_id: subscriptionId,
+        changes: details,
+        beneficiaries_updated: hasBeneficiaryUpdate,
+        beneficiary_user_ids: hasBeneficiaryUpdate
+          ? beneficiaries
+          : undefined,
+      }),
+      now
+    )
+  );
+
+  await db.batch(statements);
+
+  return {
+    subscription: {
+      id: subscriptionId,
+      ...updates,
+      updated_at: now,
+      ...(hasBeneficiaryUpdate
+        ? { beneficiary_user_ids: beneficiaries }
+        : {}),
+    },
+  };
+}
+
+
+// ------------------------------------------------------------
+// CREATE CREW ASSET
+// ------------------------------------------------------------
+
+export async function createCrewAsset(
+  crewId,
+  clerkId,
+  body,
+  db
+) {
+  const officer = await getTreasuryOfficer(
+    crewId,
+    clerkId,
+    db
+  );
+
+  if (officer.error) return officer;
+
+  const name = String(body.name || '').trim();
+  const description = String(body.description || '').trim();
+  const category = String(body.category || 'equipment').trim();
+  const purchasedAt = body.purchased_at || null;
+
+  if (!name || name.length > 150) {
+    return { error: 'Asset name must contain 1–150 characters' };
+  }
+
+  if (description.length > 2000) {
+    return { error: 'Asset description cannot exceed 2000 characters' };
+  }
+
+  if (!category || category.length > 80) {
+    return { error: 'Asset category must contain 1–80 characters' };
+  }
+
+  if (!isValidTreasuryDate(purchasedAt)) {
+    return { error: 'Purchase date must use YYYY-MM-DD format' };
+  }
+
+  const currency = await validateTreasuryCurrency(
+    body.currency_code,
+    db
+  );
+
+  if (!currency) {
+    return { error: 'Choose an enabled AURUM launch currency' };
+  }
+
+  let purchaseAmountMinor = 0;
+
+  if (body.purchase_amount !== undefined &&
+      body.purchase_amount !== null &&
+      body.purchase_amount !== '') {
+    try {
+      purchaseAmountMinor = toMinorUnits(
+        String(body.purchase_amount).trim(),
+        currency.minor_unit_exponent
+      );
+    } catch (error) {
+      return { error: error.message };
+    }
+  }
+
+  if (purchaseAmountMinor < 0) {
+    return { error: 'Purchase amount cannot be negative' };
+  }
+
+  const custodianUserId = body.custodian_user_id
+    ? String(body.custodian_user_id).trim()
+    : null;
+
+  if (custodianUserId &&
+      !await validateCrewMember(crewId, custodianUserId, db)) {
+    return { error: 'The asset custodian must be a Crew member' };
+  }
+
+  const assetId = crypto.randomUUID();
+  const now = nowISO();
+
+  const statements = [
+    db.prepare(`
+      INSERT INTO crew_treasury_assets (
+        id,
+        crew_id,
+        name,
+        description,
+        category,
+        currency_code,
+        purchase_amount_minor,
+        purchased_at,
+        custodian_user_id,
+        status,
+        created_by_user_id,
+        created_at,
+        updated_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)
+    `).bind(
+      assetId,
+      crewId,
+      name,
+      description || null,
+      category,
+      currency.currency_code,
+      purchaseAmountMinor,
+      purchasedAt,
+      custodianUserId,
+      officer.userId,
+      now,
+      now
+    ),
+  ];
+
+  if (custodianUserId) {
+    statements.push(
+      db.prepare(`
+        INSERT INTO crew_treasury_asset_custody_history (
+          id,
+          asset_id,
+          previous_custodian_user_id,
+          new_custodian_user_id,
+          changed_by_user_id,
+          reason,
+          created_at
+        )
+        VALUES (?, ?, NULL, ?, ?, 'Initial asset assignment', ?)
+      `).bind(
+        crypto.randomUUID(),
+        assetId,
+        custodianUserId,
+        officer.userId,
+        now
+      )
+    );
+  }
+
+  statements.push(
+    db.prepare(`
+      INSERT INTO crew_treasury_audit_events (
+        id,
+        crew_id,
+        request_id,
+        actor_user_id,
+        event_type,
+        details_json,
+        created_at
+      )
+      VALUES (?, ?, NULL, ?, 'asset_created', ?, ?)
+    `).bind(
+      crypto.randomUUID(),
+      crewId,
+      officer.userId,
+      JSON.stringify({
+        asset_id: assetId,
+        name,
+        category,
+        currency_code: currency.currency_code,
+        purchase_amount_minor: purchaseAmountMinor,
+        custodian_user_id: custodianUserId,
+      }),
+      now
+    )
+  );
+
+  await db.batch(statements);
+
+  return {
+    asset: {
+      id: assetId,
+      crew_id: crewId,
+      name,
+      description: description || null,
+      category,
+      currency_code: currency.currency_code,
+      purchase_amount_minor: purchaseAmountMinor,
+      purchased_at: purchasedAt,
+      custodian_user_id: custodianUserId,
+      status: 'active',
+      created_at: now,
+    },
+  };
+}
+
+
+// ------------------------------------------------------------
+// UPDATE CREW ASSET AND CUSTODY
+// ------------------------------------------------------------
+
+export async function updateCrewAsset(
+  assetId,
+  clerkId,
+  body,
+  db
+) {
+  const asset = await getAsset(assetId, db);
+
+  if (!asset) {
+    return { error: 'Crew asset not found' };
+  }
+
+  const officer = await getTreasuryOfficer(
+    asset.crew_id,
+    clerkId,
+    db
+  );
+
+  if (officer.error) return officer;
+
+  if (asset.status === 'disposed') {
+    return {
+      error: 'Disposed assets cannot be modified',
+    };
+  }
+
+  const updates = {};
+  const details = {};
+
+  if (body.name !== undefined) {
+    const value = String(body.name).trim();
+
+    if (!value || value.length > 150) {
+      return { error: 'Asset name must contain 1–150 characters' };
+    }
+
+    updates.name = value;
+    details.name = value;
+  }
+
+  if (body.description !== undefined) {
+    const value = String(body.description).trim();
+
+    if (value.length > 2000) {
+      return { error: 'Asset description cannot exceed 2000 characters' };
+    }
+
+    updates.description = value || null;
+    details.description = value || null;
+  }
+
+  if (body.category !== undefined) {
+    const value = String(body.category).trim();
+
+    if (!value || value.length > 80) {
+      return { error: 'Asset category must contain 1–80 characters' };
+    }
+
+    updates.category = value;
+    details.category = value;
+  }
+
+  if (body.purchased_at !== undefined) {
+    if (!isValidTreasuryDate(body.purchased_at)) {
+      return { error: 'Purchase date must use YYYY-MM-DD format' };
+    }
+
+    updates.purchased_at = body.purchased_at || null;
+    details.purchased_at = body.purchased_at || null;
+  }
+
+  if (body.currency_code !== undefined ||
+      body.purchase_amount !== undefined) {
+    const currency = await validateTreasuryCurrency(
+      body.currency_code !== undefined
+        ? body.currency_code
+        : asset.currency_code,
+      db
+    );
+
+    if (!currency) {
+      return { error: 'Choose an enabled AURUM launch currency' };
+    }
+
+    let amountMinor = asset.purchase_amount_minor;
+
+    if (body.purchase_amount !== undefined) {
+      try {
+        amountMinor = toMinorUnits(
+          String(body.purchase_amount).trim(),
+          currency.minor_unit_exponent
+        );
+      } catch (error) {
+        return { error: error.message };
+      }
+    }
+
+    if (amountMinor < 0) {
+      return { error: 'Purchase amount cannot be negative' };
+    }
+
+    updates.currency_code = currency.currency_code;
+    updates.purchase_amount_minor = amountMinor;
+
+    details.currency_code = currency.currency_code;
+    details.purchase_amount_minor = amountMinor;
+  }
+
+  if (body.status !== undefined) {
+    const value = String(body.status).trim();
+
+    if (!ASSET_STATUSES.includes(value)) {
+      return { error: 'Choose a valid asset status' };
+    }
+
+    updates.status = value;
+    details.status = value;
+  }
+
+  const custodianChanging =
+    body.custodian_user_id !== undefined;
+
+  let newCustodianUserId = asset.custodian_user_id;
+
+  if (custodianChanging) {
+    newCustodianUserId = body.custodian_user_id
+      ? String(body.custodian_user_id).trim()
+      : null;
+
+    if (newCustodianUserId &&
+        !await validateCrewMember(
+          asset.crew_id,
+          newCustodianUserId,
+          db
+        )) {
+      return { error: 'The asset custodian must be a Crew member' };
+    }
+
+    if (newCustodianUserId !== asset.custodian_user_id) {
+      if (updates.status === 'disposed') {
+        return {
+          error: 'A disposed asset cannot be assigned to a custodian',
+        };
+      }
+
+      updates.custodian_user_id = newCustodianUserId;
+
+      details.previous_custodian_user_id =
+        asset.custodian_user_id;
+
+      details.new_custodian_user_id =
+        newCustodianUserId;
+    }
+  }
+
+  if (Object.keys(updates).length === 0) {
+    return { error: 'No asset changes were supplied' };
+  }
+
+  const now = nowISO();
+  const setClause = Object.keys(updates)
+    .map(column => `${column} = ?`)
+    .join(', ');
+
+  const statements = [
+    db.prepare(`
+      UPDATE crew_treasury_assets
+      SET ${setClause}, updated_at = ?
+      WHERE id = ?
+    `).bind(
+      ...Object.values(updates),
+      now,
+      assetId
+    ),
+  ];
+
+  if (custodianChanging &&
+      newCustodianUserId !== asset.custodian_user_id) {
+    statements.push(
+      db.prepare(`
+        INSERT INTO crew_treasury_asset_custody_history (
+          id,
+          asset_id,
+          previous_custodian_user_id,
+          new_custodian_user_id,
+          changed_by_user_id,
+          reason,
+          created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).bind(
+        crypto.randomUUID(),
+        assetId,
+        asset.custodian_user_id,
+        newCustodianUserId,
+        officer.userId,
+        String(body.custody_reason || '').trim().slice(0, 500) || null,
+        now
+      )
+    );
+  }
+
+  statements.push(
+    db.prepare(`
+      INSERT INTO crew_treasury_audit_events (
+        id,
+        crew_id,
+        request_id,
+        actor_user_id,
+        event_type,
+        details_json,
+        created_at
+      )
+      VALUES (?, ?, NULL, ?, ?, ?, ?)
+    `).bind(
+      crypto.randomUUID(),
+      asset.crew_id,
+      officer.userId,
+      custodianChanging &&
+        newCustodianUserId !== asset.custodian_user_id
+          ? 'asset_custodian_changed'
+          : 'asset_updated',
+      JSON.stringify({
+        asset_id: assetId,
+        changes: details,
+      }),
+      now
+    )
+  );
+
+  await db.batch(statements);
+
+  return {
+    asset: {
+      id: assetId,
+      ...updates,
+      updated_at: now,
     },
   };
 }
