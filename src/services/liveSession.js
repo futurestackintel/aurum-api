@@ -1925,9 +1925,9 @@ export async function renegotiateLiveViewerSubscription(
     };
   }
 
-  try {
     const sfu = new CloudflareRealtimeSfu(env);
 
+  try {
     await sfu.renegotiate(
       connection.sfu_session_id,
       answer
@@ -1949,6 +1949,11 @@ export async function renegotiateLiveViewerSubscription(
     ).run();
 
     if (!update.meta?.changes) {
+      await closeSfuSessionTracks(
+        sfu,
+        connection.sfu_session_id
+      );
+
       return {
         error: 'Subscription state changed. Reconnect to the Live broadcast.',
       };
@@ -1964,6 +1969,21 @@ export async function renegotiateLiveViewerSubscription(
       '[AURUM Live SFU] Viewer renegotiation failed',
       error.message
     );
+
+    try {
+      await closeSfuSessionTracks(
+        sfu,
+        connection.sfu_session_id
+      );
+    } catch (cleanupError) {
+      console.error(
+        '[AURUM Live SFU] Failed renegotiation cleanup',
+        {
+          sessionId: connection.sfu_session_id,
+          error: cleanupError.message,
+        }
+      );
+    }
 
     return {
       error: 'Unable to complete the Live connection. Please reconnect.',
