@@ -7161,108 +7161,150 @@ document.getElementById('btn-submit-arena-evidence')
     });
   },
 
-		
-  scheduleLiveReconnect(panel, role) {
-    if (
-      !panel?.isConnected ||
-      !panel._liveEverConnected ||
-      panel._liveReconnectTimer ||
-      panel._liveReconnectInProgress
-    ) {
-      return;
-    }
+		scheduleLiveReconnect(panel, role) {
+  if (
+    !panel?.isConnected ||
+    !panel._liveEverConnected ||
+    panel._liveReconnectTimer ||
+    panel._liveReconnectInProgress
+  ) {
+    return;
+  }
 
-    const delays = [1500, 3000, 6000];
-    const attempt = Number(panel._liveReconnectAttempts || 0);
+  const delays = [1500, 3000, 6000];
+  const attempt = Number(panel._liveReconnectAttempts || 0);
 
-    if (attempt >= delays.length) {
-      const feedback = panel.querySelector('.arena-live-feedback');
-      if (feedback) {
-        feedback.textContent =
-          'Automatic reconnect could not restore Live. Please reconnect manually.';
-      }
-      return;
-    }
-
-    panel._liveReconnectAttempts = attempt + 1;
-
+  if (attempt >= delays.length) {
     const feedback = panel.querySelector('.arena-live-feedback');
+
     if (feedback) {
       feedback.textContent =
-        `Connection interrupted. Automatic reconnect attempt ${attempt + 1} of ${delays.length}…`;
+        'Automatic reconnect could not restore Live. Please reconnect manually.';
     }
 
-    panel._liveReconnectTimer = setTimeout(async () => {
-      panel._liveReconnectTimer = null;
+    return;
+  }
 
-      if (!panel.isConnected) return;
+  panel._liveReconnectAttempts = attempt + 1;
 
-      if (panel._livePeer?.connectionState === 'connected') {
-        panel._liveReconnectAttempts = 0;
-        return;
+  const feedback = panel.querySelector('.arena-live-feedback');
+
+  if (feedback) {
+    feedback.textContent =
+      `Connection interrupted. Automatic reconnect attempt ${attempt + 1} of ${delays.length}…`;
+  }
+
+  panel._liveReconnectTimer = setTimeout(async () => {
+    panel._liveReconnectTimer = null;
+
+    if (!panel.isConnected) return;
+
+    if (panel._livePeer?.connectionState === 'connected') {
+      panel._liveReconnectAttempts = 0;
+      return;
+    }
+
+    panel._liveReconnectInProgress = true;
+
+    try {
+      this.closeLivePeer(panel);
+
+      // Wait for any previous viewer subscription cleanup.
+      if (panel._liveSfuViewerCleanupPromise) {
+        await panel._liveSfuViewerCleanupPromise;
       }
 
-      panel._liveReconnectInProgress = true;
+      const sessionId = panel._liveSession?.id;
 
-      try {
-        this.closeLivePeer(panel);
+      if (!sessionId) {
+        throw new Error('Live Session is unavailable.');
+      }
 
-        if (role === 'host') {
-          const sessionId = panel._liveSession?.id;
+      if (role === 'host') {
+        const latest = await AURUM.LiveAPI.get(sessionId);
+        const session = latest.session;
+        const publishUrl = session?.publish_url;
+        const stream = panel._livePreviewStream;
 
-          if (!sessionId) {
-            throw new Error('Live Session is unavailable.');
-          }
+        if (!publishUrl) {
+          throw new Error('Fresh broadcast credentials are unavailable.');
+        }
 
-          const latest = await AURUM.LiveAPI.get(sessionId);
-          const publishUrl = latest.session?.publish_url;
-          const stream = panel._livePreviewStream;
+        if (!stream?.active) {
+          throw new Error(
+            'Camera or microphone is no longer available. Please reconnect manually.'
+          );
+        }
 
-          if (!publishUrl) {
-            throw new Error('Fresh broadcast credentials are unavailable.');
-          }
+        const peer = await this.connectLivePublisher(
+          publishUrl,
+          stream,
+          panel
+        );
 
-          if (!stream?.active) {
+        panel._livePeer = peer;
+
+        // Restore the interactive host stage when the session is live.
+        if (session?.status === 'live') {
+          try {
+            await this.connectLiveSfuPublisher(
+              sessionId,
+              stream,
+              panel
+            );
+          } catch (sfuError) {
+            console.error(
+              '[AURUM Live SFU] Host stage recovery failed:',
+              sfuError
+            );
+
             throw new Error(
-              'Camera or microphone is no longer available. Please reconnect manually.'
+              'Broadcast recovered, but the interactive stage could not reconnect: ' +
+              sfuError.message
             );
           }
-
-          const peer = await this.connectLivePublisher(
-            publishUrl,
-            stream,
-            panel
-          );
-
-          panel._livePeer = peer;
-        } else {
-          const playbackUrl = panel._liveSession?.playback_url;
-
-          if (!playbackUrl) {
-            throw new Error('Live playback is unavailable.');
-          }
-
-          const peer = await this.connectLiveViewer(
-            playbackUrl,
-            panel
-          );
-
-          panel._livePeer = peer;
         }
 
-        panel._liveReconnectInProgress = false;
+      } else {
+        const latest = await AURUM.LiveAPI.get(sessionId);
+        const playbackUrl = latest.session?.playback_url;
 
-        if (panel._livePeer?.connectionState === 'connected') {
-          panel._liveReconnectAttempts = 0;
-        } else if (
-          ['failed', 'disconnected'].includes(
-            panel._livePeer?.connectionState
-          )
-        ) {
-          this.scheduleLiveReconnect(panel, role);
+        if (!playbackUrl) {
+          throw new Error('Live playback is unavailable.');
         }
-      } catch (error) {
-        panel._liveReconnectInProgress = false;
+
+        const peer = await this.connectLiveViewer(
+          playbackUrl,
+          panel
+        );
+
+        panel._livePeer = peer;
+
+        // Restore the interactive participant stage as well.
+        try {
+          await this.connectLiveSfuViewer(
+            sessionId,
+            panel
+          );
+        } catch (sfuError) {
+          console.error(
+            '[AURUM Live SFU] Viewer stage recovery failed:',
+            sfuError
+          );
+
+          throw new Error(
+            'Broadcast recovered, but the interactive stage could not reconnect: ' +
+            sfuError.message
+          );
+        }
+      }
+
+      panel._liveReconnectInProgress = false;
+
+      if (
+        panel._livePeer?.connectionState === 'connected'
+      ) {
+        panel._liveReconnectAttempts = 0;
 
         const currentFeedback = panel.querySelector(
           '.arena-live-feedback'
@@ -7270,15 +7312,32 @@ document.getElementById('btn-submit-arena-evidence')
 
         if (currentFeedback) {
           currentFeedback.textContent =
-            `Automatic reconnect attempt failed: ${error.message}`;
+            'Live broadcast and interactive stage reconnected.';
         }
 
+      } else {
         this.scheduleLiveReconnect(panel, role);
       }
-    }, delays[attempt]);
-  },
 
-		  async waitForLiveConnection(peer, timeout = 20000) {
+    } catch (error) {
+      panel._liveReconnectInProgress = false;
+
+      const currentFeedback = panel.querySelector(
+        '.arena-live-feedback'
+      );
+
+      if (currentFeedback) {
+        currentFeedback.textContent =
+          `Automatic reconnect attempt failed: ${error.message}`;
+      }
+
+      this.scheduleLiveReconnect(panel, role);
+    }
+
+  }, delays[attempt]);
+},
+
+ async waitForLiveConnection(peer, timeout = 20000) {
     if (peer.connectionState === 'connected') {
       return;
     }
@@ -7429,6 +7488,9 @@ document.getElementById('btn-submit-arena-evidence')
   },
 
   async connectLiveSfuViewer(sessionId, panel) {
+	      if (panel._liveSfuViewerCleanupPromise) {
+      await panel._liveSfuViewerCleanupPromise;
+		  }
     if (panel._liveSfuViewerPeer) {
       if (
         panel._liveSfuViewerPeer.connectionState === 'connected'
@@ -7836,44 +7898,63 @@ document.getElementById('btn-submit-arena-evidence')
   },
 
       async closeLiveSfuViewer(panel) {
-    if (!panel) return;
+  if (!panel) return;
 
-    const connectionId =
-      panel._liveSfuViewerConnectionId;
+  // Prevent concurrent cleanup requests for the same subscription.
+  if (panel._liveSfuViewerCleanupPromise) {
+    return panel._liveSfuViewerCleanupPromise;
+  }
 
-    const sessionId =
-      panel._liveSfuViewerSessionId ||
-      panel._liveSession?.id;
+  const connectionId =
+    panel._liveSfuViewerConnectionId;
 
-    const peer = panel._liveSfuViewerPeer;
+  const sessionId =
+    panel._liveSfuViewerSessionId ||
+    panel._liveSession?.id;
 
-    panel._liveSfuViewerPeer = null;
-    panel._liveSfuViewerConnectionId = null;
-    panel._liveSfuViewerSessionId = null;
+  const peer = panel._liveSfuViewerPeer;
 
-    if (peer) {
-      peer.ontrack = null;
-      peer.onconnectionstatechange = null;
-      peer.close();
+  panel._liveSfuViewerPeer = null;
+  panel._liveSfuViewerConnectionId = null;
+  panel._liveSfuViewerSessionId = null;
+
+  if (peer) {
+    peer.ontrack = null;
+    peer.onconnectionstatechange = null;
+    peer.close();
+  }
+
+  panel.querySelector('.arena-live-sfu-stage')
+    ?.replaceChildren();
+
+  const cleanupPromise = (async () => {
+    if (!connectionId || !sessionId) return;
+
+    try {
+      await AURUM.LiveAPI.closeSubscription(
+        sessionId,
+        connectionId
+      );
+    } catch (error) {
+      console.warn(
+        '[AURUM Live] Viewer subscription cleanup failed:',
+        error.message
+      );
     }
+  })();
 
-    panel.querySelector('.arena-live-sfu-stage')
-      ?.replaceChildren();
+  panel._liveSfuViewerCleanupPromise = cleanupPromise;
 
-    if (connectionId && sessionId) {
-      try {
-        await AURUM.LiveAPI.closeSubscription(
-          sessionId,
-          connectionId
-        );
-      } catch (error) {
-        console.warn(
-          '[AURUM Live] Viewer subscription cleanup failed:',
-          error.message
-        );
-      }
+  try {
+    await cleanupPromise;
+  } finally {
+    if (
+      panel._liveSfuViewerCleanupPromise === cleanupPromise
+    ) {
+      panel._liveSfuViewerCleanupPromise = null;
     }
-  },
+  }
+},
 
   closeLivePeer(panel) {
     if (!panel) return;
@@ -7887,8 +7968,13 @@ document.getElementById('btn-submit-arena-evidence')
       panel._liveSfuPublisherPeer = null;
     }
 
-    // Close the backend viewer subscription as well.
-    this.closeLiveSfuViewer(panel);
+    // Start cleanup immediately; new subscriptions wait for it.
+this.closeLiveSfuViewer(panel).catch(error => {
+  console.warn(
+    '[AURUM Live] Viewer cleanup did not complete:',
+    error.message
+  );
+});
 
     panel._liveSfuPublisherSessionId = null;
 
