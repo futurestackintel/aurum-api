@@ -8088,10 +8088,19 @@ async closeLiveSfuViewer(panel) {
         connectionId
       );
     } catch (error) {
+      // Preserve the identifiers so a later cleanup attempt
+      // can retry closing this exact backend subscription.
+      if (!panel._liveSfuViewerConnectionId) {
+        panel._liveSfuViewerConnectionId = connectionId;
+        panel._liveSfuViewerSessionId = sessionId;
+      }
+
       console.warn(
         '[AURUM Live] Viewer subscription cleanup failed:',
         error.message
       );
+
+      throw error;
     }
   })();
 
