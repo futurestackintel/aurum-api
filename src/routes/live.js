@@ -18,7 +18,11 @@ import {
   cancelLiveSession,
   startLiveSponsorBreak,
   endLiveSponsorBreak,
-  getLiveSponsorBreak
+  getLiveSponsorBreak,
+  inviteLiveParticipant,
+  respondToLiveInvitation,
+  removeLiveParticipant,
+  getLiveParticipantRoster
 } from '../services/liveSession.js';
 import { jsonResponse } from '../http.js';
 
@@ -227,44 +231,89 @@ export async function handleLiveRoutes(path, method, request, env) {
     }
   }
 
-  const match = path.match(
-    /^\/api\/arena\/live-sessions\/([^/]+)(?:\/(start|end|cancel))?$/
+    const liveParticipantMatch = path.match(
+    /^\/api\/arena\/live-sessions\/([^/]+)\/participants(?:\/([^/]+))?(?:\/(invite|respond|remove))?$/
   );
 
-  if (!match) return null;
+  if (liveParticipantMatch) {
+    const sessionId = liveParticipantMatch[1];
+    const participantId = liveParticipantMatch[2] || null;
+    const action = liveParticipantMatch[3] || null;
 
-  const sessionId = match[1];
-  const action = match[2] || null;
+    try {
+      let result;
 
-  try {
-    if (!action && method === 'GET') {
-      const result = await getLiveSession(
-        sessionId,
-        user.id,
-        env
-      );
+      if (!action && method === 'GET') {
+        result = await getLiveParticipantRoster(
+          sessionId,
+          user.id,
+          env
+        );
+      } else if (
+        action === 'invite' &&
+        method === 'POST' &&
+        !participantId
+      ) {
+        const body = await request.json();
+
+        result = await inviteLiveParticipant(
+          sessionId,
+          user.id,
+          body,
+          env
+        );
+      } else if (
+        action === 'respond' &&
+        method === 'POST' &&
+        !participantId
+      ) {
+        const body = await request.json();
+
+        result = await respondToLiveInvitation(
+          sessionId,
+          user.id,
+          body,
+          env
+        );
+      } else if (
+        action === 'remove' &&
+        method === 'POST' &&
+        participantId
+      ) {
+        result = await removeLiveParticipant(
+          sessionId,
+          participantId,
+          user.id,
+          env
+        );
+      } else {
+        return jsonResponse(
+          { error: 'Method not allowed' },
+          405
+        );
+      }
 
       if (result.error) {
-        return jsonResponse({ error: result.error }, 404);
+        return jsonResponse(
+          { error: result.error },
+          400
+        );
       }
 
       return jsonResponse(result);
-    }
-
-    if (action === 'start' && method === 'POST') {
-      const result = await startLiveSession(
-        sessionId,
-        user.id,
-        env
+    } catch (error) {
+      console.error(
+        '[AURUM Live SFU] Participant route failed',
+        error.message
       );
 
-      if (result.error) {
-        return jsonResponse({ error: result.error }, 400);
-      }
-
-      return jsonResponse(result);
+      return jsonResponse(
+        { error: 'Unable to process Live participant request' },
+        500
+      );
     }
-
+  }
+	
     if (action === 'end' && method === 'POST') {
       const result = await endLiveSession(
         sessionId,
