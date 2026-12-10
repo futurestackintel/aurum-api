@@ -25,7 +25,9 @@ import {
   getLiveParticipantRoster,
   publishLiveParticipant,
   createLiveViewerSubscription,
-  renegotiateLiveViewerSubscription
+  renegotiateLiveViewerSubscription,
+  leaveLiveParticipant,
+  closeLiveViewerSubscription
 } from '../services/liveSession.js';
 import { jsonResponse } from '../http.js';
 
@@ -306,6 +308,44 @@ export async function handleLiveRoutes(path, method, request, env) {
     }
   }
 
+	  const participantSubscriptionCloseMatch = path.match(
+    /^\/api\/arena\/live-sessions\/([^/]+)\/participants\/subscriptions\/([^/]+)\/close$/
+  );
+
+  if (participantSubscriptionCloseMatch) {
+    if (method !== 'POST') {
+      return jsonResponse(
+        { error: 'Method not allowed' },
+        405
+      );
+    }
+
+    try {
+      const result = await closeLiveViewerSubscription(
+        participantSubscriptionCloseMatch[1],
+        participantSubscriptionCloseMatch[2],
+        user.id,
+        env
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
+      return jsonResponse(result);
+    } catch (error) {
+      console.error(
+        '[AURUM Live SFU] Subscription cleanup route failed',
+        error.message
+      );
+
+      return jsonResponse(
+        { error: 'Unable to close the viewer connection' },
+        500
+      );
+    }
+  }
+
   const participantAnswerMatch = path.match(
     /^\/api\/arena\/live-sessions\/([^/]+)\/participants\/subscriptions\/([^/]+)\/answer$/
   );
@@ -412,17 +452,23 @@ export async function handleLiveRoutes(path, method, request, env) {
     /^\/api\/arena\/live-sessions\/([^/]+)\/participants\/([^/]+)\/remove$/
   );
 
+  const participantLeaveMatch = path.match(
+    /^\/api\/arena\/live-sessions\/([^/]+)\/participants\/leave$/
+  );
+
   if (
     participantRosterMatch ||
     participantInviteMatch ||
     participantRespondMatch ||
-    participantRemoveMatch
+    participantRemoveMatch ||
+    participantLeaveMatch
   ) {
-    const sessionId = (
+   const sessionId = (
       participantRosterMatch ||
       participantInviteMatch ||
       participantRespondMatch ||
-      participantRemoveMatch
+      participantRemoveMatch ||
+      participantLeaveMatch
     )[1];
 
     try {
@@ -456,6 +502,12 @@ export async function handleLiveRoutes(path, method, request, env) {
         result = await removeLiveParticipant(
           sessionId,
           participantRemoveMatch[2],
+          user.id,
+          env
+        );
+   } else if (participantLeaveMatch && method === 'POST') {
+        result = await leaveLiveParticipant(
+          sessionId,
           user.id,
           env
         );
