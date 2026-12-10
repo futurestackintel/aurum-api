@@ -7341,11 +7341,7 @@ document.getElementById('btn-submit-arena-evidence')
 
     const peer = new RTCPeerConnection();
 
-    panel._liveSfuPublisherPeer = peer;
-    panel._liveSfuViewerConnectionId =
-      subscription.connection_id;
-
-    panel._liveSfuViewerSessionId = sessionId;
+panel._liveSfuPublisherPeer = peer;
 
     try {
       const transceivers = [];
@@ -7513,7 +7509,7 @@ document.getElementById('btn-submit-arena-evidence')
 
     stage.innerHTML = '';
 
-    peer.ontrack = event => {
+        peer.ontrack = event => {
       const mid = String(
         event.transceiver?.mid ?? ''
       );
@@ -7529,94 +7525,33 @@ document.getElementById('btn-submit-arena-evidence')
         participantKey
       );
 
-            if (!participant) {
+      if (!participant) {
         const tile = document.createElement('article');
-
         tile.className = 'arena-live-sfu-tile';
 
         const video = document.createElement('video');
-
         video.autoplay = true;
         video.playsInline = true;
         video.controls = true;
         video.muted = false;
-
         video.className = 'arena-live-sfu-video';
 
         const identity = document.createElement('div');
-
         identity.className = 'arena-live-sfu-identity';
 
-        const liveBadge = document.createElement('span');
+        const label = document.createElement('strong');
+        label.className = 'arena-live-sfu-name';
+        label.textContent =
+          publication?.display_name ||
+          publication?.username ||
+          'Live participant';
 
+        const liveBadge = document.createElement('span');
         liveBadge.className = 'arena-live-sfu-live-badge';
         liveBadge.textContent = 'LIVE';
 
-        const label = document.createElement('strong');
-
-        label.className = 'arena-live-sfu-name';
-
-        label.textContent =
-          publication?.display_name ||
-          publication?.username ||
-          'Live participant';
-
         identity.append(label, liveBadge);
         tile.append(video, identity);
-
-        stage.appendChild(tile);
-
-        participant = {
-          stream: new MediaStream(),
-          video,
-        };
-
-        participantStreams.set(
-          participantKey,
-          participant
-        );
-
-        video.addEventListener('click', () => {
-          video.play().catch(() => {});
-        });
-      }
-
-        tile.style.cssText = `
-          min-width:0;
-          overflow:hidden;
-          border:1px solid var(--color-border);
-          border-radius:var(--radius-md);
-          background:#080808;
-        `;
-
-        const video = document.createElement('video');
-
-        video.autoplay = true;
-        video.playsInline = true;
-        video.controls = true;
-        video.muted = false;
-
-        video.style.cssText = `
-          width:100%;
-          aspect-ratio:16/9;
-          object-fit:contain;
-          background:#000;
-        `;
-
-        const label = document.createElement('div');
-
-        label.style.cssText = `
-          padding:9px 11px;
-          font-size:var(--text-xs);
-          color:var(--color-text);
-        `;
-
-        label.textContent =
-          publication?.display_name ||
-          publication?.username ||
-          'Live participant';
-
-        tile.append(video, label);
         stage.appendChild(tile);
 
         participant = {
@@ -7645,18 +7580,16 @@ document.getElementById('btn-submit-arena-evidence')
       participant.video.srcObject = participant.stream;
 
       participant.video.play().catch(() => {
-        const label = participant.video.nextElementSibling;
+        const identity = participant.video.nextElementSibling;
 
-        if (label) {
-          label.textContent += ' · Tap video to enable playback';
+        if (identity) {
+          identity.setAttribute(
+            'aria-label',
+            'Live video. Tap to enable playback.'
+          );
         }
       });
     };
-
-    try {
-      await peer.setRemoteDescription(
-        subscription.session_description
-      );
 
       const answer = await peer.createAnswer();
 
