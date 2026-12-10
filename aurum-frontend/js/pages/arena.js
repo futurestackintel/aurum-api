@@ -7390,6 +7390,122 @@ document.getElementById('btn-submit-arena-evidence')
     });
   },
 
+		scheduleLiveSfuReconnect(panel, role) {
+  if (
+    !panel?.isConnected ||
+    !panel._liveSession?.id ||
+    panel._liveSfuReconnectTimer ||
+    panel._liveSfuReconnectInProgress
+  ) {
+    return;
+  }
+
+  const delays = [1500, 3000, 6000];
+
+  const attempt = Number(
+    panel._liveSfuReconnectAttempts || 0
+  );
+
+  if (attempt >= delays.length) {
+    const feedback = panel.querySelector(
+      '.arena-live-feedback'
+    );
+
+    if (feedback) {
+      feedback.textContent =
+        'The interactive stage could not reconnect automatically. Please reconnect manually.';
+    }
+
+    return;
+  }
+
+  panel._liveSfuReconnectAttempts = attempt + 1;
+
+  const feedback = panel.querySelector(
+    '.arena-live-feedback'
+  );
+
+  if (feedback) {
+    feedback.textContent =
+      `Interactive stage reconnecting (${attempt + 1}/${delays.length})…`;
+  }
+
+  panel._liveSfuReconnectTimer = setTimeout(async () => {
+    panel._liveSfuReconnectTimer = null;
+
+    if (!panel.isConnected) return;
+
+    panel._liveSfuReconnectInProgress = true;
+
+    try {
+      const sessionId = panel._liveSession?.id;
+
+      if (!sessionId) {
+        throw new Error('Live Session is unavailable.');
+      }
+
+      if (role === 'host') {
+        const stream = panel._livePreviewStream;
+
+        if (!stream?.active) {
+          throw new Error(
+            'Your camera or microphone is unavailable.'
+          );
+        }
+
+        const previousPeer = panel._liveSfuPublisherPeer;
+
+        if (previousPeer) {
+          previousPeer.onconnectionstatechange = null;
+          previousPeer.ontrack = null;
+          previousPeer.close();
+
+          panel._liveSfuPublisherPeer = null;
+          panel._liveSfuPublisherSessionId = null;
+        }
+
+        await this.connectLiveSfuPublisher(
+          sessionId,
+          stream,
+          panel
+        );
+
+      } else {
+        await this.closeLiveSfuViewer(panel);
+
+        await this.connectLiveSfuViewer(
+          sessionId,
+          panel
+        );
+      }
+
+      panel._liveSfuReconnectAttempts = 0;
+
+      if (feedback) {
+        feedback.textContent =
+          'The interactive stage has reconnected successfully.';
+      }
+
+    } catch (error) {
+      console.warn(
+        '[AURUM Live SFU] Interactive stage reconnection failed:',
+        error.message
+      );
+
+      if (feedback) {
+        feedback.textContent =
+          `Interactive stage recovery failed: ${error.message}`;
+      }
+
+      this.scheduleLiveSfuReconnect(panel, role);
+
+    } finally {
+      panel._liveSfuReconnectInProgress = false;
+    }
+
+  }, delays[attempt]);
+},
+
   async connectLiveSfuPublisher(sessionId, stream, panel) {
     if (panel._liveSfuPublisherPeer) {
       throw new Error(
@@ -7400,6 +7516,21 @@ document.getElementById('btn-submit-arena-evidence')
     const peer = new RTCPeerConnection();
 
     panel._liveSfuPublisherPeer = peer;
+	peer.onconnectionstatechange = () => {
+  if (panel._liveSfuPublisherPeer !== peer) return;
+
+  if (peer.connectionState === 'connected') {
+    panel._liveSfuReconnectAttempts = 0;
+
+    clearTimeout(panel._liveSfuReconnectTimer);
+    panel._liveSfuReconnectTimer = null;
+
+  } else if (
+    ['failed', 'disconnected'].includes(peer.connectionState)
+  ) {
+    this.scheduleLiveSfuReconnect(panel, 'host');
+  }
+};
 
     try {
       const transceivers = [];
@@ -7475,6 +7606,7 @@ document.getElementById('btn-submit-arena-evidence')
       return peer;
 
     } catch (error) {
+	  peer.onconnectionstatechange = null;
       peer.close();
 
       if (panel._liveSfuPublisherPeer === peer) {
@@ -7553,6 +7685,21 @@ document.getElementById('btn-submit-arena-evidence')
     const peer = new RTCPeerConnection();
 
     panel._liveSfuViewerPeer = peer;
+	peer.onconnectionstatechange = () => {
+  if (panel._liveSfuViewerPeer !== peer) return;
+
+  if (peer.connectionState === 'connected') {
+    panel._liveSfuReconnectAttempts = 0;
+
+    clearTimeout(panel._liveSfuReconnectTimer);
+    panel._liveSfuReconnectTimer = null;
+
+  } else if (
+    ['failed', 'disconnected'].includes(peer.connectionState)
+  ) {
+    this.scheduleLiveSfuReconnect(panel, 'viewer');
+  }
+};
 
     const publications = new Map(
       (subscription.publications || []).map(publication => [
@@ -7897,7 +8044,7 @@ document.getElementById('btn-submit-arena-evidence')
     }
   },
 
-      async closeLiveSfuViewer(panel) {
+async closeLiveSfuViewer(panel) {
   if (!panel) return;
 
   // Prevent concurrent cleanup requests for the same subscription.
@@ -7966,6 +8113,11 @@ document.getElementById('btn-submit-arena-evidence')
       panel._liveSfuPublisherPeer.onconnectionstatechange = null;
       panel._liveSfuPublisherPeer.close();
       panel._liveSfuPublisherPeer = null;
+	clearTimeout(panel._liveSfuReconnectTimer);
+
+panel._liveSfuReconnectTimer = null;
+panel._liveSfuReconnectAttempts = 0;
+panel._liveSfuReconnectInProgress = false;
     }
 
     // Start cleanup immediately; new subscriptions wait for it.
