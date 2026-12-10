@@ -6247,6 +6247,19 @@ document.getElementById('btn-submit-arena-evidence')
           </div>
         </div>
 
+		<div class="arena-live-sfu-stage"
+  style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+  gap:12px;margin-top:12px;">
+
+  <div class="arena-live-sfu-empty"
+    style="padding:14px;border:1px solid var(--color-border);
+    border-radius:var(--radius-md);text-align:center;
+    color:var(--color-text-muted);font-size:var(--text-xs);">
+    Interactive stage participants will appear here.
+  </div>
+
+</div>
+
                 <div class="arena-live-actions">
           ${
             isHost && isReady
@@ -6466,14 +6479,37 @@ document.getElementById('btn-submit-arena-evidence')
 
             panel._livePeer = peer;
 
-            if (action === 'start') {
+                        if (action === 'start') {
               await AURUM.LiveAPI.start(session.id);
-            }
 
-            setFeedback('Broadcast connection established.');
+              setFeedback(
+                'Broadcast is live. Connecting the interactive stage…'
+              );
 
-            if (action === 'start') {
+              try {
+                await this.connectLiveSfuPublisher(
+                  session.id,
+                  stream,
+                  panel
+                );
+
+                setFeedback(
+                  'Your broadcast and interactive stage are connected.'
+                );
+              } catch (sfuError) {
+                console.error(
+                  '[AURUM Live SFU] Host publishing failed:',
+                  sfuError
+                );
+
+                setFeedback(
+                  'Your broadcast is live, but the interactive stage could not connect. The traditional broadcast remains available.'
+                );
+              }
+
               await this.refreshLivePanel(panel);
+            } else {
+              setFeedback('Broadcast connection established.');
             }
 
             return;
@@ -6490,12 +6526,35 @@ document.getElementById('btn-submit-arena-evidence')
             this.closeLivePeer(panel);
             setFeedback('Connecting to the live broadcast…');
 
-            await this.connectLiveViewer(
+                        await this.connectLiveViewer(
               session.playback_url,
               panel
             );
 
-            setFeedback('Connected to Live.');
+            setFeedback(
+              'Broadcast connected. Connecting to the interactive stage…'
+            );
+
+            try {
+              await this.connectLiveSfuViewer(
+                session.id,
+                panel
+              );
+
+              setFeedback(
+                'Connected to the broadcast and interactive stage.'
+              );
+            } catch (sfuError) {
+              console.error(
+                '[AURUM Live SFU] Viewer subscription failed:',
+                sfuError
+              );
+
+              setFeedback(
+                'Traditional broadcast connected. Interactive stage is temporarily unavailable.'
+              );
+            }
+
             return;
           }
 
@@ -6653,6 +6712,355 @@ document.getElementById('btn-submit-arena-evidence')
         this.scheduleLiveReconnect(panel, role);
       }
     }, delays[attempt]);
+  },
+
+		  async waitForLiveConnection(peer, timeout = 20000) {
+    if (peer.connectionState === 'connected') {
+      return;
+    }
+
+    await new Promise((resolve, reject) => {
+      let finished = false;
+
+      const cleanup = () => {
+        clearTimeout(timer);
+        peer.removeEventListener(
+          'connectionstatechange',
+          check
+        );
+      };
+
+      const finish = (error = null) => {
+        if (finished) return;
+
+        finished = true;
+        cleanup();
+
+        if (error) reject(error);
+        else resolve();
+      };
+
+      const check = () => {
+        if (peer.connectionState === 'connected') {
+          finish();
+        } else if (
+          ['failed', 'closed'].includes(peer.connectionState)
+        ) {
+          finish(
+            new Error('The interactive Live connection failed.')
+          );
+        }
+      };
+
+      const timer = setTimeout(() => {
+        finish(
+          new Error('The interactive Live connection timed out.')
+        );
+      }, timeout);
+
+      peer.addEventListener(
+        'connectionstatechange',
+        check
+      );
+
+      check();
+    });
+  },
+
+
+  async connectLiveSfuPublisher(sessionId, stream, panel) {
+    if (panel._liveSfuPublisherPeer) {
+      throw new Error(
+        'An interactive publishing connection already exists.'
+      );
+    }
+
+    const peer = new RTCPeerConnection();
+
+    panel._liveSfuPublisherPeer = peer;
+
+    try {
+      const transceivers = [];
+
+      stream.getTracks().forEach(track => {
+        const transceiver = peer.addTransceiver(
+          track,
+          {
+            direction: 'sendonly',
+            streams: [stream],
+          }
+        );
+
+        transceivers.push({
+          transceiver,
+          trackName: track.kind === 'video'
+            ? 'camera'
+            : 'audio',
+        });
+      });
+
+      if (!transceivers.length) {
+        throw new Error(
+          'No camera or microphone tracks are available.'
+        );
+      }
+
+      const offer = await peer.createOffer();
+
+      await peer.setLocalDescription(offer);
+
+      await this.waitForLiveIce(peer);
+
+      const tracks = transceivers.map(item => {
+        const mid = item.transceiver.mid;
+
+        if (mid === null || mid === undefined) {
+          throw new Error(
+            'A media track could not be assigned to the interactive stage.'
+          );
+        }
+
+        return {
+          mid: String(mid),
+          trackName: item.trackName,
+        };
+      });
+
+      const result = await AURUM.LiveAPI.publishParticipant(
+        sessionId,
+        peer.localDescription,
+        tracks
+      );
+
+      if (
+        !result?.session_description ||
+        result.session_description.type !== 'answer'
+      ) {
+        throw new Error(
+          'The interactive stage returned an invalid publishing answer.'
+        );
+      }
+
+      await peer.setRemoteDescription(
+        result.session_description
+      );
+
+      await this.waitForLiveConnection(peer);
+
+      panel._liveSfuPublisherSessionId =
+        result.producer_session_id;
+
+      return peer;
+
+    } catch (error) {
+      peer.close();
+
+      if (panel._liveSfuPublisherPeer === peer) {
+        panel._liveSfuPublisherPeer = null;
+      }
+
+      throw error;
+    }
+  },
+
+
+  async connectLiveSfuViewer(sessionId, panel) {
+    if (panel._liveSfuViewerPeer) {
+      if (
+        panel._liveSfuViewerPeer.connectionState === 'connected'
+      ) {
+        return panel._liveSfuViewerPeer;
+      }
+
+      panel._liveSfuViewerPeer.close();
+      panel._liveSfuViewerPeer = null;
+    }
+
+    let subscription = null;
+
+    // Allow the host a short window to finish publishing.
+    for (let attempt = 0; attempt < 6; attempt++) {
+      subscription = await AURUM.LiveAPI.subscribe(sessionId);
+
+      if (!subscription.waiting_for_publishers) {
+        break;
+      }
+
+      if (attempt < 5) {
+        await new Promise(resolve =>
+          setTimeout(resolve, 1200)
+        );
+      }
+    }
+
+    if (
+      !subscription ||
+      subscription.waiting_for_publishers ||
+      !subscription.session_description
+    ) {
+      throw new Error(
+        'The host has not published interactive stage media yet.'
+      );
+    }
+
+    const peer = new RTCPeerConnection();
+
+    panel._liveSfuViewerPeer = peer;
+
+    const publications = new Map(
+      (subscription.publications || []).map(publication => [
+        String(publication.mid),
+        publication,
+      ])
+    );
+
+    const participantStreams = new Map();
+
+    const stage = panel.querySelector(
+      '.arena-live-sfu-stage'
+    );
+
+    if (!stage) {
+      peer.close();
+      panel._liveSfuViewerPeer = null;
+
+      throw new Error(
+        'The interactive stage display is unavailable.'
+      );
+    }
+
+    stage.innerHTML = '';
+
+    peer.ontrack = event => {
+      const mid = String(
+        event.transceiver?.mid ?? ''
+      );
+
+      const publication = publications.get(mid);
+
+      const participantKey =
+        publication?.participant_id ||
+        publication?.user_id ||
+        `track-${mid}`;
+
+      let participant = participantStreams.get(
+        participantKey
+      );
+
+      if (!participant) {
+        const tile = document.createElement('div');
+
+        tile.style.cssText = `
+          min-width:0;
+          overflow:hidden;
+          border:1px solid var(--color-border);
+          border-radius:var(--radius-md);
+          background:#080808;
+        `;
+
+        const video = document.createElement('video');
+
+        video.autoplay = true;
+        video.playsInline = true;
+        video.controls = true;
+        video.muted = false;
+
+        video.style.cssText = `
+          width:100%;
+          aspect-ratio:16/9;
+          object-fit:contain;
+          background:#000;
+        `;
+
+        const label = document.createElement('div');
+
+        label.style.cssText = `
+          padding:9px 11px;
+          font-size:var(--text-xs);
+          color:var(--color-text);
+        `;
+
+        label.textContent =
+          publication?.display_name ||
+          publication?.username ||
+          'Live participant';
+
+        tile.append(video, label);
+        stage.appendChild(tile);
+
+        participant = {
+          stream: new MediaStream(),
+          video,
+        };
+
+        participantStreams.set(
+          participantKey,
+          participant
+        );
+
+        video.addEventListener('click', () => {
+          video.play().catch(() => {});
+        });
+      }
+
+      if (
+        !participant.stream.getTracks().some(
+          track => track.id === event.track.id
+        )
+      ) {
+        participant.stream.addTrack(event.track);
+      }
+
+      participant.video.srcObject = participant.stream;
+
+      participant.video.play().catch(() => {
+        const label = participant.video.nextElementSibling;
+
+        if (label) {
+          label.textContent += ' · Tap video to enable playback';
+        }
+      });
+    };
+
+    try {
+      await peer.setRemoteDescription(
+        subscription.session_description
+      );
+
+      const answer = await peer.createAnswer();
+
+      await peer.setLocalDescription(answer);
+
+      await this.waitForLiveIce(peer);
+
+      await AURUM.LiveAPI.answerSubscription(
+        sessionId,
+        subscription.connection_id,
+        peer.localDescription
+      );
+
+      await this.waitForLiveConnection(peer);
+
+      return peer;
+
+    } catch (error) {
+      peer.close();
+
+      if (panel._liveSfuViewerPeer === peer) {
+        panel._liveSfuViewerPeer = null;
+      }
+
+      stage.innerHTML = `
+        <div class="arena-live-sfu-empty"
+          style="padding:14px;border:1px solid var(--color-border);
+          border-radius:var(--radius-md);text-align:center;
+          color:var(--color-text-muted);font-size:var(--text-xs);">
+          Interactive stage connection unavailable.
+        </div>
+      `;
+
+      throw error;
+    }
   },
 
   waitForLiveIce(peer) {
@@ -6842,6 +7250,23 @@ document.getElementById('btn-submit-arena-evidence')
 
     closeLivePeer(panel) {
     if (!panel) return;
+    if (panel._liveSfuPublisherPeer) {
+      panel._liveSfuPublisherPeer.ontrack = null;
+      panel._liveSfuPublisherPeer.onconnectionstatechange = null;
+      panel._liveSfuPublisherPeer.close();
+      panel._liveSfuPublisherPeer = null;
+    }
+
+    if (panel._liveSfuViewerPeer) {
+      panel._liveSfuViewerPeer.ontrack = null;
+      panel._liveSfuViewerPeer.onconnectionstatechange = null;
+      panel._liveSfuViewerPeer.close();
+      panel._liveSfuViewerPeer = null;
+    }
+
+    panel._liveSfuPublisherSessionId = null;
+
+    panel.querySelector('.arena-live-sfu-stage')?.replaceChildren();
 
     if (panel._livePeer) {
       panel._livePeer.ontrack = null;
