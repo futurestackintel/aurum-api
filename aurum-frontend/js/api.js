@@ -882,11 +882,20 @@ const CrewAPI = {
       data
     ),
 
-  createSpendRequest: (crewId, amount, currencyCode, reason) =>
+    createSpendRequest: (
+    crewId,
+    amount,
+    currencyCode,
+    reason,
+    category,
+    purchaserUserId
+  ) =>
     apiRequest('POST', `/api/crews/${crewId}/spend`, {
       amount: String(amount),
       currency_code: currencyCode,
       reason,
+      category,
+      purchaser_user_id: purchaserUserId,
     }),
 
   approveSpendRequest: (requestId) =>
