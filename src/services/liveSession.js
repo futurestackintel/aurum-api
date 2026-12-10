@@ -20,6 +20,87 @@ function getProvider(env) {
   return new CloudflareStreamProvider(env);
 }
 
+async function closeSfuSessionTracks(
+  sfu,
+  sessionId,
+  knownMids = []
+) {
+  if (!sessionId) {
+    return { closed: 0 };
+  }
+
+  let mids = [
+    ...new Set(
+      knownMids
+        .filter(mid => mid !== null && mid !== undefined)
+        .map(mid => String(mid))
+        .filter(Boolean)
+    ),
+  ];
+
+  // Recover track IDs from Cloudflare if they were not
+  // available in the participant record.
+  if (!mids.length) {
+    const state = await sfu.getSession(sessionId);
+
+    mids = [
+      ...new Set(
+        (state.tracks || [])
+          .filter(track =>
+            track.location === 'local' &&
+            track.mid !== undefined &&
+            track.status !== 'inactive'
+          )
+          .map(track => String(track.mid))
+      ),
+    ];
+  }
+
+  if (!mids.length) {
+    return { closed: 0 };
+  }
+
+  const result = await sfu.closeTracks(
+    sessionId,
+    mids
+  );
+
+  const returnedTracks = Array.isArray(result.tracks)
+    ? result.tracks
+    : [];
+
+  const resultsByMid = new Map(
+    returnedTracks.map(track => [
+      String(track.mid),
+      track,
+    ])
+  );
+
+  const unresolved = mids.filter(mid => {
+    const track = resultsByMid.get(mid);
+
+    // Missing results must remain unresolved.
+    if (!track) return true;
+
+    // An already-closed or absent track is safe to treat
+    // as closed. Other provider errors need a retry.
+    return Boolean(
+      track.errorCode &&
+      track.errorCode !== 'close_track_error'
+    );
+  });
+
+  if (unresolved.length) {
+    throw new Error(
+      `Unable to close SFU tracks: ${unresolved.join(', ')}`
+    );
+  }
+
+  return {
+    closed: mids.length,
+  };
+}
+
 async function getContext(contextType, contextId, userId, db) {
   if (contextType === 'challenge') {
     const challenge = await db.prepare(`
@@ -1204,17 +1285,34 @@ export async function publishLiveParticipant(
       );
     }
 
-    const successfulNames = new Set(
-      successfulTracks.map(track => track.trackName)
-    );
+        const successfulTrackByName = new Map();
 
+    for (const resultTrack of successfulTracks) {
+      const requestedTrack = tracks.find(
+        item => item.mid === String(resultTrack.mid)
+      );
+
+      if (requestedTrack) {
+        successfulTrackByName.set(
+          requestedTrack.trackName,
+          String(resultTrack.mid)
+        );
+      }
+    }
+
+    const successfulNames = new Set(
+      successfulTrackByName.keys()
+    );
+	  
     const now = nowISO();
 
-    const update = await db.prepare(`
+        const update = await db.prepare(`
       UPDATE arena_live_sfu_participants
       SET producer_session_id = ?,
           camera_track_name = ?,
           audio_track_name = ?,
+          camera_track_mid = ?,
+          audio_track_mid = ?,
           status = 'active',
           joined_at = COALESCE(joined_at, ?),
           updated_at = ?
@@ -1227,6 +1325,8 @@ export async function publishLiveParticipant(
       sfuSession.sessionId,
       successfulNames.has('camera') ? 'camera' : null,
       successfulNames.has('audio') ? 'audio' : null,
+      successfulTrackByName.get('camera') || null,
+      successfulTrackByName.get('audio') || null,
       now,
       now,
       participant.id,
@@ -1588,6 +1688,89 @@ export async function renegotiateLiveViewerSubscription(
   }
 }
 
+export async function closeLiveViewerSubscription(
+  sessionId,
+  connectionId,
+  clerkId,
+  env
+) {
+  const db = env.DB;
+  const userId = await resolveUserId(clerkId, db);
+
+  if (!userId) {
+    return { error: 'User not found' };
+  }
+
+  const connection = await db.prepare(`
+    SELECT
+      id,
+      sfu_session_id,
+      status
+    FROM arena_live_sfu_subscriptions
+    WHERE id = ?
+      AND live_session_id = ?
+      AND user_id = ?
+  `).bind(
+    connectionId,
+    sessionId,
+    userId
+  ).first();
+
+  if (!connection) {
+    return {
+      error: 'Viewer subscription connection not found',
+    };
+  }
+
+  if (connection.status === 'closed') {
+    return {
+      closed: true,
+      already_closed: true,
+    };
+  }
+
+  try {
+    const sfu = new CloudflareRealtimeSfu(env);
+
+    // These are the receiving connection's local MIDs.
+    await closeSfuSessionTracks(
+      sfu,
+      connection.sfu_session_id
+    );
+  } catch (error) {
+    console.error(
+      '[AURUM Live SFU] Viewer subscription cleanup failed',
+      error.message
+    );
+
+    return {
+      error: 'Unable to close the viewer connection. Please retry.',
+    };
+  }
+
+  const now = nowISO();
+
+  await db.prepare(`
+    UPDATE arena_live_sfu_subscriptions
+    SET status = 'closed',
+        updated_at = ?
+    WHERE id = ?
+      AND live_session_id = ?
+      AND user_id = ?
+      AND status IN ('pending', 'active')
+  `).bind(
+    now,
+    connectionId,
+    sessionId,
+    userId
+  ).run();
+
+  return {
+    closed: true,
+    connection_id: connectionId,
+  };
+}
+
 async function loadLiveParticipantRoster(
   sessionId,
   clerkId,
@@ -1754,6 +1937,8 @@ export async function inviteLiveParticipant(
           consumer_session_id = NULL,
           camera_track_name = NULL,
           audio_track_name = NULL,
+          camera_track_mid = NULL,
+          audio_track_mid = NULL,
           invited_at = ?,
           responded_at = NULL,
           joined_at = NULL,
@@ -1915,15 +2100,26 @@ export async function removeLiveParticipant(
   if (!session) return { error: 'Live Session not found' };
 
   if (session.creator_id !== userId) {
-    return { error: 'Only the Live host can remove participants' };
+    return {
+      error: 'Only the Live host can remove participants',
+    };
   }
 
   if (!['ready', 'live'].includes(session.status)) {
-    return { error: 'This Live Session is no longer active' };
+    return {
+      error: 'This Live Session is no longer active',
+    };
   }
 
   const participant = await db.prepare(`
-    SELECT id, role, user_id
+    SELECT
+      id,
+      role,
+      user_id,
+      status,
+      producer_session_id,
+      camera_track_mid,
+      audio_track_mid
     FROM arena_live_sfu_participants
     WHERE id = ?
       AND live_session_id = ?
@@ -1934,19 +2130,62 @@ export async function removeLiveParticipant(
   }
 
   if (participant.role === 'host') {
-    return { error: 'The host cannot be removed from their own Live Session' };
+    return {
+      error: 'The host cannot be removed from their own Live Session',
+    };
+  }
+
+  if (['removed', 'left'].includes(participant.status)) {
+    return {
+      removed: true,
+      already_removed: true,
+      participant_id: participantId,
+    };
+  }
+
+  // Withdraw the participant's actual SFU publication before
+  // clearing its discovery record.
+  if (participant.producer_session_id) {
+    try {
+      const sfu = new CloudflareRealtimeSfu(env);
+
+      await closeSfuSessionTracks(
+        sfu,
+        participant.producer_session_id,
+        [
+          participant.camera_track_mid,
+          participant.audio_track_mid,
+        ]
+      );
+    } catch (error) {
+      console.error(
+        '[AURUM Live SFU] Participant publication withdrawal failed',
+        error.message
+      );
+
+      return {
+        error: 'Unable to disconnect this participant from the stage. Please retry.',
+      };
+    }
   }
 
   const now = nowISO();
 
-  await db.prepare(`
+  const update = await db.prepare(`
     UPDATE arena_live_sfu_participants
     SET status = 'removed',
         stage_slot = NULL,
+        producer_session_id = NULL,
+        consumer_session_id = NULL,
+        camera_track_name = NULL,
+        audio_track_name = NULL,
+        camera_track_mid = NULL,
+        audio_track_mid = NULL,
         left_at = ?,
         updated_at = ?
     WHERE id = ?
       AND live_session_id = ?
+      AND status NOT IN ('removed', 'left')
   `).bind(
     now,
     now,
@@ -1954,9 +2193,135 @@ export async function removeLiveParticipant(
     sessionId
   ).run();
 
+  if (!update.meta?.changes) {
+    return {
+      error: 'Participant state changed. Refresh the Live roster.',
+    };
+  }
+
   return {
     removed: true,
     participant_id: participantId,
+  };
+}
+
+export async function leaveLiveParticipant(
+  sessionId,
+  clerkId,
+  env
+) {
+  const db = env.DB;
+  const userId = await resolveUserId(clerkId, db);
+
+  if (!userId) return { error: 'User not found' };
+
+  const session = await db.prepare(`
+    SELECT id, status
+    FROM arena_live_sessions
+    WHERE id = ?
+  `).bind(sessionId).first();
+
+  if (!session) {
+    return { error: 'Live Session not found' };
+  }
+
+  if (!['ready', 'live'].includes(session.status)) {
+    return {
+      error: 'This Live Session is no longer active',
+    };
+  }
+
+  const participant = await db.prepare(`
+    SELECT
+      id,
+      role,
+      status,
+      producer_session_id,
+      camera_track_mid,
+      audio_track_mid
+    FROM arena_live_sfu_participants
+    WHERE live_session_id = ?
+      AND user_id = ?
+  `).bind(sessionId, userId).first();
+
+  if (!participant || participant.role === 'host') {
+    return {
+      error: 'You cannot leave this Live Session as a participant',
+    };
+  }
+
+  if (['left', 'removed'].includes(participant.status)) {
+    return {
+      left: true,
+      already_left: true,
+    };
+  }
+
+  if (!['accepted', 'active'].includes(participant.status)) {
+    return {
+      error: 'You are not currently an accepted stage participant',
+    };
+  }
+
+  if (participant.producer_session_id) {
+    try {
+      const sfu = new CloudflareRealtimeSfu(env);
+
+      await closeSfuSessionTracks(
+        sfu,
+        participant.producer_session_id,
+        [
+          participant.camera_track_mid,
+          participant.audio_track_mid,
+        ]
+      );
+    } catch (error) {
+      console.error(
+        '[AURUM Live SFU] Participant departure cleanup failed',
+        error.message
+      );
+
+      return {
+        error: 'Unable to disconnect from the stage. Please retry.',
+      };
+    }
+  }
+
+  const now = nowISO();
+
+  const update = await db.prepare(`
+    UPDATE arena_live_sfu_participants
+    SET status = 'left',
+        stage_slot = NULL,
+        producer_session_id = NULL,
+        consumer_session_id = NULL,
+        camera_track_name = NULL,
+        audio_track_name = NULL,
+        camera_track_mid = NULL,
+        audio_track_mid = NULL,
+        left_at = ?,
+        updated_at = ?
+    WHERE id = ?
+      AND live_session_id = ?
+      AND user_id = ?
+      AND status IN ('accepted', 'active')
+  `).bind(
+    now,
+    now,
+    participant.id,
+    sessionId,
+    userId
+  ).run();
+
+  if (!update.meta?.changes) {
+    return {
+      error: 'Your participant state changed. Refresh Live and try again.',
+    };
+  }
+
+  return {
+    left: true,
+    participant_id: participant.id,
   };
 }
 
