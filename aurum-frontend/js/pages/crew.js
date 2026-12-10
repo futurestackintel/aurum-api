@@ -1828,8 +1828,11 @@ document.getElementById('crew-native-chat-pinned')
       const balances = treasury.balances || [];
       const requests = treasury.spend_requests || [];
       const auditEvents = auditResult.events || [];
-	       const crew = crewResult.crew || {};
+	             const crew = crewResult.crew || {};
       const crewMembers = crew.members || [];
+
+      const currentUserId = String(member.user_id);
+      const currentRole = member.role;
 
       const canManageTreasury =
         ['captain', 'treasurer'].includes(currentRole) &&
@@ -1865,9 +1868,6 @@ document.getElementById('crew-native-chat-pinned')
       const canInitiate = permissions.includes('initiate_crew_spend');
       const canCosign = permissions.includes('cosign_crew_spend');
       const canVeto = permissions.includes('veto_crew_spend');
-
-      const currentUserId = String(member.user_id);
-      const currentRole = member.role;
 
       const balancesHTML = balances.length
         ? balances.map(balance => `
@@ -2027,54 +2027,121 @@ document.getElementById('crew-native-chat-pinned')
         </option>
       `).join('');
 
-      const requestFormHTML =
-  canInitiate && balances.length && !treasury.is_frozen
-        ? `
-          <div class="crew-detail-section">
-            <h3>Prepare a Spending Request</h3>
-            <p class="crew-detail-empty">
-              Requests require independent approval and the required
-              Moderator co-signatures. Submitting a request reserves
-              the funds; it does not pay a recipient.
-            </p>
+            const requestFormHTML =
+        canInitiate && balances.length && !treasury.is_frozen
+          ? `
+            <div class="crew-detail-section">
 
-            <form id="crew-treasury-request-form" class="crew-detail-form">
-              <div class="input-group">
-                <label class="input-label" for="crew-treasury-currency">
-                  Settlement currency
-                </label>
-                <select class="input" id="crew-treasury-currency" required>
-                  ${currencyOptions}
-                </select>
-              </div>
+              <h3>Prepare a Spending Request</h3>
 
-              <div class="input-group">
-                <label class="input-label" for="crew-treasury-amount">
-                  Amount
-                </label>
-                <input class="input" id="crew-treasury-amount"
-                  type="number" min="0.01" step="0.01"
-                  placeholder="Enter amount" required />
-              </div>
+              <p class="crew-detail-empty">
+                Requests require independent approval and the required
+                Moderator co-signatures. Submitting a request reserves
+                the funds; it does not pay a recipient.
+              </p>
 
-              <div class="input-group">
-                <label class="input-label" for="crew-treasury-reason">
-                  Reason for spending
-                </label>
-                <textarea class="input" id="crew-treasury-reason"
-                  rows="3" maxlength="1000"
-                  placeholder="Explain what the crew needs the funds for..."
-                  required></textarea>
-              </div>
+              <form id="crew-treasury-request-form"
+                class="crew-detail-form">
 
-              <button class="btn btn-primary" type="submit"
-                id="crew-treasury-request-submit">
-                Submit Spending Request
-              </button>
-            </form>
-          </div>
-        `
-        : '';
+                <div class="input-group">
+                  <label class="input-label"
+                    for="crew-treasury-currency">
+                    Settlement currency
+                  </label>
+
+                  <select class="input"
+                    id="crew-treasury-currency"
+                    required>
+                    ${currencyOptions}
+                  </select>
+                </div>
+
+                <div class="input-group">
+                  <label class="input-label"
+                    for="crew-treasury-amount">
+                    Amount
+                  </label>
+
+                  <input class="input"
+                    id="crew-treasury-amount"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    placeholder="Enter amount"
+                    required />
+                </div>
+
+                <div class="input-group">
+                  <label class="input-label"
+                    for="crew-treasury-category">
+                    Spending category
+                  </label>
+
+                  <select class="input"
+                    id="crew-treasury-category"
+                    required>
+
+                    <option value="operations">Operations</option>
+                    <option value="software_subscriptions">
+                      Software subscriptions
+                    </option>
+                    <option value="equipment_assets">
+                      Equipment and assets
+                    </option>
+                    <option value="project_expenses">
+                      Project expenses
+                    </option>
+                    <option value="training_development">
+                      Training and development
+                    </option>
+                    <option value="emergency">Emergency</option>
+
+                  </select>
+                </div>
+
+                <div class="input-group">
+                  <label class="input-label"
+                    for="crew-treasury-purchaser">
+                    Designated purchaser
+                  </label>
+
+                  <select class="input"
+                    id="crew-treasury-purchaser"
+                    required>
+
+                    <option value="">
+                      Select the Crew member who will make the purchase
+                    </option>
+
+                    ${memberOptions}
+
+                  </select>
+                </div>
+
+                <div class="input-group">
+                  <label class="input-label"
+                    for="crew-treasury-reason">
+                    Reason for spending
+                  </label>
+
+                  <textarea class="input"
+                    id="crew-treasury-reason"
+                    rows="3"
+                    maxlength="1000"
+                    placeholder="Explain what the Crew needs the funds for..."
+                    required></textarea>
+                </div>
+
+                <button class="btn btn-primary"
+                  type="submit"
+                  id="crew-treasury-request-submit">
+                  Submit Spending Request
+                </button>
+
+              </form>
+            </div>
+          `
+          : '';
 
       const legacyHTML = treasury.legacy_reconciliation
         ? `
@@ -2330,6 +2397,239 @@ document.getElementById('crew-native-chat-pinned')
           </form>
         `
         : '';
+
+		      // --------------------------------------------------
+      // CREW ASSET REGISTER
+      // --------------------------------------------------
+
+      const assets = treasury.assets || [];
+      const custodyHistory = treasury.asset_custody_history || [];
+
+      const assetFormHTML =
+        canManageTreasury && balances.length
+          ? `
+            <form id="crew-asset-create-form"
+              class="crew-detail-form">
+
+              <h4>Register Crew Asset</h4>
+
+              <label class="input-label">Asset name</label>
+              <input class="input"
+                name="name"
+                maxlength="150"
+                placeholder="e.g. Crew Development Laptop"
+                required />
+
+              <label class="input-label">Description</label>
+              <textarea class="input"
+                name="description"
+                rows="3"
+                maxlength="2000"
+                placeholder="Describe the asset"></textarea>
+
+              <label class="input-label">Category</label>
+              <input class="input"
+                name="category"
+                maxlength="80"
+                value="equipment"
+                required />
+
+              <label class="input-label">Purchase currency</label>
+              <select class="input"
+                name="currency_code"
+                required>
+                ${currencyOptions}
+              </select>
+
+              <label class="input-label">Purchase amount</label>
+              <input class="input"
+                name="purchase_amount"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="Optional" />
+
+              <label class="input-label">Purchase date</label>
+              <input class="input"
+                name="purchased_at"
+                type="date" />
+
+              <label class="input-label">Initial custodian</label>
+              <select class="input"
+                name="custodian_user_id">
+                <option value="">No custodian assigned</option>
+                ${memberOptions}
+              </select>
+
+              <button class="btn btn-primary" type="submit">
+                Register Asset
+              </button>
+            </form>
+          `
+          : '';
+
+      const assetHTML = assets.length
+        ? assets.map(asset => {
+            const exponent = balances.find(
+              balance =>
+                balance.currency_code === asset.currency_code
+            )?.minor_unit_exponent ?? 2;
+
+            const purchaseAmount =
+              Number(asset.purchase_amount_minor || 0) > 0
+                ? this.formatTreasuryAmount(
+                    asset.purchase_amount_minor,
+                    asset.currency_code,
+                    exponent
+                  )
+                : 'Not recorded';
+
+            const custodianOptions = crewMembers.map(person => {
+              const userId = String(person.user_id);
+
+              return `
+                <option value="${this.escape(userId)}"
+                  ${String(asset.custodian_user_id || '') === userId
+                    ? 'selected'
+                    : ''}>
+                  ${this.escape(person.username || 'Crew member')}
+                </option>
+              `;
+            }).join('');
+
+            const updateHTML =
+              canManageTreasury && asset.status !== 'disposed'
+                ? `
+                  <form class="crew-detail-form"
+                    data-asset-update="${this.escape(asset.id)}">
+
+                    <label class="input-label">Asset status</label>
+                    <select class="input" name="status">
+                      ${Object.entries(assetStatusLabels).map(
+                        ([value, label]) => `
+                          <option value="${value}"
+                            ${asset.status === value ? 'selected' : ''}>
+                            ${label}
+                          </option>
+                        `
+                      ).join('')}
+                    </select>
+
+                    <label class="input-label">Assigned custodian</label>
+                    <select class="input" name="custodian_user_id">
+                      <option value="">Unassigned</option>
+                      ${custodianOptions}
+                    </select>
+
+                    <label class="input-label">
+                      Reason for custody change
+                    </label>
+                    <input class="input"
+                      name="custody_reason"
+                      maxlength="500"
+                      placeholder="Explain the reassignment if applicable" />
+
+                    <button class="btn btn-primary btn-sm"
+                      type="submit">
+                      Update Asset
+                    </button>
+                  </form>
+                `
+                : '';
+
+            return `
+              <article class="crew-review-card">
+
+                <div class="crew-card-top">
+                  <strong>${this.escape(asset.name)}</strong>
+
+                  <span class="badge badge-muted">
+                    ${this.escape(
+                      assetStatusLabels[asset.status] || asset.status
+                    )}
+                  </span>
+                </div>
+
+                <p>
+                  Category:
+                  ${this.escape(asset.category || 'Uncategorised')}
+                </p>
+
+                <p>
+                  Purchase value:
+                  <strong>${this.escape(purchaseAmount)}</strong>
+                </p>
+
+                <p>
+                  Purchase date:
+                  ${this.escape(asset.purchased_at || 'Not recorded')}
+                </p>
+
+                <p>
+                  Current custodian:
+                  ${this.escape(
+                    asset.custodian_username || 'Unassigned'
+                  )}
+                </p>
+
+                ${asset.description ? `
+                  <p>${this.escape(asset.description)}</p>
+                ` : ''}
+
+                ${updateHTML}
+
+              </article>
+            `;
+          }).join('')
+        : `
+          <p class="crew-detail-empty">
+            No Crew assets have been registered yet.
+          </p>
+        `;
+
+      const custodyHistoryHTML = custodyHistory.length
+        ? custodyHistory.map(history => `
+            <article class="crew-review-card">
+
+              <strong>
+                ${this.escape(
+                  history.previous_custodian_username || 'Unassigned'
+                )}
+                →
+                ${this.escape(
+                  history.new_custodian_username || 'Unassigned'
+                )}
+              </strong>
+
+              <p>
+                Asset ID:
+                ${this.escape(history.asset_id)}
+              </p>
+
+              <p>
+                Changed by:
+                ${this.escape(
+                  history.changed_by_username || 'Crew officer'
+                )}
+              </p>
+
+              ${history.reason ? `
+                <p>${this.escape(history.reason)}</p>
+              ` : ''}
+
+              <small class="crew-field-hint">
+                ${this.escape(
+                  new Date(history.created_at).toLocaleString()
+                )}
+              </small>
+
+            </article>
+          `).join('')
+        : `
+          <p class="crew-detail-empty">
+            No asset custody changes have been recorded.
+          </p>
+        `;
 		
       container.innerHTML = `
         <p class="crew-detail-empty">
@@ -2594,8 +2894,25 @@ document.getElementById('crew-native-chat-pinned')
           '#crew-treasury-reason'
         ).value.trim();
 
-        if (!amount || Number(amount) <= 0 || !reason) {
-          AURUM.showToast('Enter a valid amount and reason.', 'error');
+		const category = requestForm.querySelector(
+          '#crew-treasury-category'
+        ).value;
+
+        const purchaserUserId = requestForm.querySelector(
+          '#crew-treasury-purchaser'
+        ).value;
+
+                if (
+          !amount ||
+          Number(amount) <= 0 ||
+          !reason ||
+          !category ||
+          !purchaserUserId
+        ) {
+          AURUM.showToast(
+            'Complete the amount, category, purchaser and reason.',
+            'error'
+          );
           return;
         }
 
@@ -2603,11 +2920,13 @@ document.getElementById('crew-native-chat-pinned')
         button.textContent = 'Submitting...';
 
         try {
-          await AURUM.CrewAPI.createSpendRequest(
+        await AURUM.CrewAPI.createSpendRequest(
             crewId,
             amount,
             currencyCode,
-            reason
+            reason,
+            category,
+            purchaserUserId
           );
 
           AURUM.showToast('Spending request submitted.', 'gold');
