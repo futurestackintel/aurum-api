@@ -6140,9 +6140,10 @@ document.getElementById('btn-submit-arena-evidence')
     await this.refreshLivePanel(panel);
   },
 
-  async refreshLivePanel(panel) {
+    async refreshLivePanel(panel) {
     if (!panel) return;
 
+    this.stopLiveRosterSync(panel);
     const contextType = panel.dataset.liveContext;
     const contextId = panel.dataset.liveId;
     const canHost = panel.dataset.liveCanHost === '1';
@@ -6361,6 +6362,7 @@ document.getElementById('btn-submit-arena-evidence')
           this.bindLivePanelButtons(panel);
       this.bindLiveParticipantControls(panel);
       await this.loadLiveParticipantControls(panel);
+		      this.startLiveRosterSync(panel);
 
       const sponsorPanel = document.getElementById(
         'arena-sponsor-media-management'
@@ -6502,15 +6504,24 @@ document.getElementById('btn-submit-arena-evidence')
                 Join Stage
               </button>
             `;
-          } else if (
+                    } else if (
             participant.is_current_user &&
             participant.status === 'active'
           ) {
             controls = `
-              <span class="arena-live-stage-connected">
-                <i></i> ON STAGE
-              </span>
+              <div class="arena-live-stage-actions">
+                <span class="arena-live-stage-connected">
+                  <i></i> ON STAGE
+                </span>
+                <button
+                  class="arena-live-leave-button"
+                  type="button"
+                  data-live-participant-action="leave-stage">
+                  Leave Stage
+                </button>
+              </div>
             `;
+			  
           } else if (
             session.is_host &&
             participant.role !== 'host'
@@ -6565,6 +6576,150 @@ document.getElementById('btn-submit-arena-evidence')
     }
   },
 
+  startLiveRosterSync(panel) {
+    if (!panel || panel._liveRosterSyncTimer) return;
+
+    panel._liveSfuStageSignature = null;
+
+    panel._liveRosterSyncTimer = setInterval(async () => {
+      if (
+        !panel.isConnected ||
+        panel._liveRosterSyncInProgress ||
+        !panel._liveSession?.id
+      ) {
+        return;
+      }
+
+      panel._liveRosterSyncInProgress = true;
+
+      try {
+        const data = await AURUM.LiveAPI.getParticipants(
+          panel._liveSession.id
+        );
+
+        const participants = data.participants || [];
+
+        const currentUser = participants.find(
+          participant => participant.is_current_user
+        );
+
+        // If the host removed this user, stop their local media.
+        if (
+          panel._liveSfuPublisherPeer &&
+          (!currentUser || currentUser.status !== 'active')
+        ) {
+          if (panel._livePreviewStream) {
+            panel._livePreviewStream
+              .getTracks()
+              .forEach(track => track.stop());
+
+            panel._livePreviewStream = null;
+          }
+
+          if (panel._liveSfuPublisherPeer) {
+            panel._liveSfuPublisherPeer.ontrack = null;
+            panel._liveSfuPublisherPeer.close();
+            panel._liveSfuPublisherPeer = null;
+          }
+
+          panel._liveSfuPublisherSessionId = null;
+
+          const video = panel.querySelector('.arena-live-video');
+
+          if (video) {
+            video.pause();
+            video.srcObject = null;
+          }
+
+          panel.querySelector('.arena-live-video-placeholder')
+            ?.classList.remove('is-hidden');
+
+          const feedback = panel.querySelector('.arena-live-feedback');
+
+          if (feedback) {
+            feedback.textContent =
+              'Your stage access has ended. Your camera and microphone are disconnected.';
+          }
+        }
+
+        // Only active stage participants affect the viewer stage.
+        const stageSignature = participants
+          .filter(participant => participant.status === 'active')
+          .map(participant => [
+            participant.id,
+            participant.stage_slot,
+            participant.joined_at,
+          ].join(':'))
+          .sort()
+          .join('|');
+
+        const previousSignature = panel._liveSfuStageSignature;
+
+        panel._liveSfuStageSignature = stageSignature;
+
+        // Refresh only the interactive SFU subscription.
+        // Keep the traditional Stream fallback untouched.
+        if (
+          previousSignature !== null &&
+          previousSignature !== undefined &&
+          previousSignature !== stageSignature &&
+          panel._liveSfuViewerPeer &&
+          panel._liveSfuViewerPeer.connectionState === 'connected'
+        ) {
+          const feedback = panel.querySelector('.arena-live-feedback');
+
+          if (feedback) {
+            feedback.textContent =
+              'The stage has changed. Updating the live participants…';
+          }
+
+          await this.closeLiveSfuViewer(panel);
+
+          try {
+            await this.connectLiveSfuViewer(
+              panel._liveSession.id,
+              panel
+            );
+
+            if (feedback) {
+              feedback.textContent =
+                'The interactive stage is up to date.';
+            }
+          } catch (error) {
+            console.warn(
+              '[AURUM Live] Stage refresh failed:',
+              error.message
+            );
+
+            if (feedback) {
+              feedback.textContent =
+                'The stage changed. Reconnect to refresh the interactive view.';
+            }
+          }
+        }
+
+        await this.loadLiveParticipantControls(panel);
+
+      } catch (error) {
+        console.warn(
+          '[AURUM Live] Roster synchronization failed:',
+          error.message
+        );
+      } finally {
+        panel._liveRosterSyncInProgress = false;
+      }
+    }, 5000);
+  },
+
+  stopLiveRosterSync(panel) {
+    if (!panel) return;
+
+    clearInterval(panel._liveRosterSyncTimer);
+
+    panel._liveRosterSyncTimer = null;
+    panel._liveRosterSyncInProgress = false;
+    panel._liveSfuStageSignature = null;
+  },
 
   bindLiveParticipantControls(panel) {
     if (!panel || panel._liveParticipantControlsBound) return;
@@ -6715,9 +6870,43 @@ document.getElementById('btn-submit-arena-evidence')
             await video.play().catch(() => {});
           }
 
-          placeholder?.classList.add('is-hidden');
+                    placeholder?.classList.add('is-hidden');
 
           setFeedback('You are connected to the interactive stage.');
+
+        } else if (action === 'leave-stage') {
+          setFeedback('Disconnecting you from the stage…');
+
+          await AURUM.LiveAPI.leaveParticipant(session.id);
+
+          if (panel._livePreviewStream) {
+            panel._livePreviewStream
+              .getTracks()
+              .forEach(track => track.stop());
+
+            panel._livePreviewStream = null;
+          }
+
+          if (panel._liveSfuPublisherPeer) {
+            panel._liveSfuPublisherPeer.ontrack = null;
+            panel._liveSfuPublisherPeer.onconnectionstatechange = null;
+            panel._liveSfuPublisherPeer.close();
+            panel._liveSfuPublisherPeer = null;
+          }
+
+          panel._liveSfuPublisherSessionId = null;
+
+          const video = panel.querySelector('.arena-live-video');
+
+          if (video) {
+            video.pause();
+            video.srcObject = null;
+          }
+
+          panel.querySelector('.arena-live-video-placeholder')
+            ?.classList.remove('is-hidden');
+
+          setFeedback('You have left the interactive stage.');
         }
 
         await this.loadLiveParticipantControls(panel);
@@ -7153,6 +7342,10 @@ document.getElementById('btn-submit-arena-evidence')
     const peer = new RTCPeerConnection();
 
     panel._liveSfuPublisherPeer = peer;
+    panel._liveSfuViewerConnectionId =
+      subscription.connection_id;
+
+    panel._liveSfuViewerSessionId = sessionId;
 
     try {
       const transceivers = [];
@@ -7229,6 +7422,20 @@ document.getElementById('btn-submit-arena-evidence')
 
     } catch (error) {
       peer.close();
+ if (subscription?.connection_id) {
+        AURUM.LiveAPI.closeSubscription(
+          sessionId,
+          subscription.connection_id
+        ).catch(cleanupError => {
+          console.warn(
+            '[AURUM Live] Failed to close incomplete subscription:',
+            cleanupError.message
+          );
+        });
+      }
+
+      panel._liveSfuViewerConnectionId = null;
+      panel._liveSfuViewerSessionId = null;
 
       if (panel._liveSfuPublisherPeer === peer) {
         panel._liveSfuPublisherPeer = null;
@@ -7322,8 +7529,57 @@ document.getElementById('btn-submit-arena-evidence')
         participantKey
       );
 
-      if (!participant) {
-        const tile = document.createElement('div');
+            if (!participant) {
+        const tile = document.createElement('article');
+
+        tile.className = 'arena-live-sfu-tile';
+
+        const video = document.createElement('video');
+
+        video.autoplay = true;
+        video.playsInline = true;
+        video.controls = true;
+        video.muted = false;
+
+        video.className = 'arena-live-sfu-video';
+
+        const identity = document.createElement('div');
+
+        identity.className = 'arena-live-sfu-identity';
+
+        const liveBadge = document.createElement('span');
+
+        liveBadge.className = 'arena-live-sfu-live-badge';
+        liveBadge.textContent = 'LIVE';
+
+        const label = document.createElement('strong');
+
+        label.className = 'arena-live-sfu-name';
+
+        label.textContent =
+          publication?.display_name ||
+          publication?.username ||
+          'Live participant';
+
+        identity.append(label, liveBadge);
+        tile.append(video, identity);
+
+        stage.appendChild(tile);
+
+        participant = {
+          stream: new MediaStream(),
+          video,
+        };
+
+        participantStreams.set(
+          participantKey,
+          participant
+        );
+
+        video.addEventListener('click', () => {
+          video.play().catch(() => {});
+        });
+      }
 
         tile.style.cssText = `
           min-width:0;
@@ -7414,12 +7670,30 @@ document.getElementById('btn-submit-arena-evidence')
         peer.localDescription
       );
 
-      await this.waitForLiveConnection(peer);
+     await this.waitForLiveConnection(peer);
+
+      panel._liveSfuViewerConnectionId =
+        subscription.connection_id;
+
+      panel._liveSfuViewerSessionId = sessionId;
 
       return peer;
-
     } catch (error) {
       peer.close();
+  if (subscription?.connection_id) {
+        AURUM.LiveAPI.closeSubscription(
+          sessionId,
+          subscription.connection_id
+        ).catch(cleanupError => {
+          console.warn(
+            '[AURUM Live] Failed to close incomplete subscription:',
+            cleanupError.message
+          );
+        });
+      }
+
+      panel._liveSfuViewerConnectionId = null;
+      panel._liveSfuViewerSessionId = null;
 
       if (panel._liveSfuViewerPeer === peer) {
         panel._liveSfuViewerPeer = null;
@@ -7623,8 +7897,51 @@ document.getElementById('btn-submit-arena-evidence')
     }
   },
 
-    closeLivePeer(panel) {
+      async closeLiveSfuViewer(panel) {
     if (!panel) return;
+
+    const connectionId =
+      panel._liveSfuViewerConnectionId;
+
+    const sessionId =
+      panel._liveSfuViewerSessionId ||
+      panel._liveSession?.id;
+
+    const peer = panel._liveSfuViewerPeer;
+
+    panel._liveSfuViewerPeer = null;
+    panel._liveSfuViewerConnectionId = null;
+    panel._liveSfuViewerSessionId = null;
+
+    if (peer) {
+      peer.ontrack = null;
+      peer.onconnectionstatechange = null;
+      peer.close();
+    }
+
+    panel.querySelector('.arena-live-sfu-stage')
+      ?.replaceChildren();
+
+    if (connectionId && sessionId) {
+      try {
+        await AURUM.LiveAPI.closeSubscription(
+          sessionId,
+          connectionId
+        );
+      } catch (error) {
+        console.warn(
+          '[AURUM Live] Viewer subscription cleanup failed:',
+          error.message
+        );
+      }
+    }
+  },
+
+  closeLivePeer(panel) {
+    if (!panel) return;
+
+    this.stopLiveRosterSync(panel);
+
     if (panel._liveSfuPublisherPeer) {
       panel._liveSfuPublisherPeer.ontrack = null;
       panel._liveSfuPublisherPeer.onconnectionstatechange = null;
@@ -7632,16 +7949,10 @@ document.getElementById('btn-submit-arena-evidence')
       panel._liveSfuPublisherPeer = null;
     }
 
-    if (panel._liveSfuViewerPeer) {
-      panel._liveSfuViewerPeer.ontrack = null;
-      panel._liveSfuViewerPeer.onconnectionstatechange = null;
-      panel._liveSfuViewerPeer.close();
-      panel._liveSfuViewerPeer = null;
-    }
+    // Close the backend viewer subscription as well.
+    this.closeLiveSfuViewer(panel);
 
     panel._liveSfuPublisherSessionId = null;
-
-    panel.querySelector('.arena-live-sfu-stage')?.replaceChildren();
 
     if (panel._livePeer) {
       panel._livePeer.ontrack = null;
@@ -7655,6 +7966,7 @@ document.getElementById('btn-submit-arena-evidence')
     const video = panel.querySelector('.arena-live-video');
 
     if (video && !panel._livePreviewStream) {
+      video.pause();
       video.srcObject = null;
     }
   },
