@@ -92,6 +92,148 @@ import {
 export async function handleCrewRoutes(path, method, request, env) {
   const db = env.DB;
 
+	  // ==========================================================
+  // CREW PROFESSIONAL IDENTITY — BATCH 4.4
+  // Public profile and portfolio management.
+  // ==========================================================
+
+  const publicProfileMatch = path.match(
+    /^\/api\/crews\/([^/]+)\/public-profile$/
+  );
+
+  if (publicProfileMatch && method === 'GET') {
+    try {
+      const result = await getPublicCrewProfile(
+        publicProfileMatch[1],
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 404);
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Public Crew profile error:', err);
+      return jsonResponse({
+        error: 'Unable to load this Crew profile.',
+      }, 500);
+    }
+  }
+
+  if (publicProfileMatch && method === 'PUT') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      const body = await request.json();
+
+      const result = await updateCrewProfessionalProfile(
+        publicProfileMatch[1],
+        user.id,
+        body,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Update Crew professional profile error:', err);
+      return jsonResponse({
+        error: 'Unable to update the Crew profile.',
+      }, 500);
+    }
+  }
+
+  const portfolioCollectionMatch = path.match(
+    /^\/api\/crews\/([^/]+)\/portfolio$/
+  );
+
+  if (portfolioCollectionMatch && method === 'POST') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      const body = await request.json();
+
+      const result = await createCrewPortfolioProject(
+        portfolioCollectionMatch[1],
+        user.id,
+        body,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
+      return jsonResponse(result, 201);
+    } catch (err) {
+      console.error('Create Crew portfolio project error:', err);
+      return jsonResponse({
+        error: 'Unable to add this portfolio project.',
+      }, 500);
+    }
+  }
+
+  const portfolioProjectMatch = path.match(
+    /^\/api\/crew-portfolio-projects\/([^/]+)$/
+  );
+
+  if (portfolioProjectMatch && method === 'PATCH') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      const body = await request.json();
+
+      const result = await updateCrewPortfolioProject(
+        portfolioProjectMatch[1],
+        user.id,
+        body,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Update Crew portfolio project error:', err);
+      return jsonResponse({
+        error: 'Unable to update this portfolio project.',
+      }, 500);
+    }
+  }
+
+  if (portfolioProjectMatch && method === 'DELETE') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      const result = await deleteCrewPortfolioProject(
+        portfolioProjectMatch[1],
+        user.id,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Delete Crew portfolio project error:', err);
+      return jsonResponse({
+        error: 'Unable to delete this portfolio project.',
+      }, 500);
+    }
+  }
+
   // ── GET /api/crews ──────────────────────────────────────
   if (path === '/api/crews' && method === 'GET') {
     try {
