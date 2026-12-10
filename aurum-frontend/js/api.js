@@ -519,6 +519,16 @@ const LiveAPI = {
       `/api/arena/live-sessions/${encodeURIComponent(sessionId)}/participants/${encodeURIComponent(participantId)}/remove`
     ),
 
+	  publishParticipant: (sessionId, sessionDescription, tracks) =>
+    apiRequest(
+      'POST',
+      `/api/arena/live-sessions/${encodeURIComponent(sessionId)}/participants/publish`,
+      {
+        session_description: sessionDescription,
+        tracks,
+      }
+    ),
+
   start: (sessionId) =>
     apiRequest(
       'POST',
