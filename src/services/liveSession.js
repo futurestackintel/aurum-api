@@ -1442,7 +1442,6 @@ let allocatedMids = [];
       tracks: successfulTracks,
     };
 
-  } catch (error) {
     } catch (error) {
     console.error(
       '[AURUM Live SFU] Participant publishing failed',
