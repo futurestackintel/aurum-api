@@ -139,6 +139,20 @@ export class CloudflareRealtimeSfu {
     );
   }
 
+	  async getSession(sessionId) {
+    if (
+      typeof sessionId !== 'string' ||
+      !sessionId
+    ) {
+      throw new Error('A valid SFU session ID is required');
+    }
+
+    return this.request(
+      `/sessions/${encodeURIComponent(sessionId)}`,
+      'GET'
+    );
+		}
+
   async closeTracks(sessionId, mids = []) {
     if (!Array.isArray(mids) || mids.length === 0) {
       return { tracks: [] };
