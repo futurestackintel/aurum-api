@@ -1260,10 +1260,10 @@ export async function submitCrewTreasuryAdvanceEvidence(
       error: 'Evidence URL must be a valid HTTPS link',
     };
   }
+	
+const now = nowISO();
 
-  const now = nowISO();
-
-    await db.batch([
+  await db.batch([
     db.prepare(`
       INSERT INTO crew_treasury_advance_evidence (
         id,
@@ -1309,39 +1309,14 @@ export async function submitCrewTreasuryAdvanceEvidence(
       now
     ),
   ]);
-    db.prepare(`
-      UPDATE crew_treasury_advances
-      SET status = 'evidence_submitted',
-          evidence_submitted_at = ?,
-          updated_at = ?
-      WHERE id = ?
-        AND status = 'disbursed'
-    `).bind(now, now, advanceId),
 
-    db.prepare(`
-      INSERT INTO crew_treasury_audit_events (
-        id,
-        crew_id,
-        request_id,
-        actor_user_id,
-        event_type,
-        details_json,
-        created_at
-      )
-      VALUES (?, ?, ?, ?, 'advance_evidence_submitted', ?, ?)
-    `).bind(
-      crypto.randomUUID(),
-      advance.crew_id,
-      advance.request_id,
-      userId,
-      JSON.stringify({
-        advance_id: advanceId,
-        evidence_type: evidenceType,
-        evidence_url: evidenceUrl || null,
-      }),
-      now
-    ),
-  ]);
+  return {
+    advance: {
+      id: advanceId,
+      status: 'evidence_submitted',
+    },
+  };
+}
 
   return {
     advance: {
