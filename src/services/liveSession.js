@@ -729,7 +729,8 @@ export async function startLiveSession(sessionId, clerkId, env) {
   return { started: true, status: 'live', started_at: now };
 }
 
-export async function endLiveSession(sessionId, clerkId, env) {
+
+      export async function endLiveSession(sessionId, clerkId, env) {
   const db = env.DB;
   const userId = await resolveUserId(clerkId, db);
 
@@ -747,7 +748,7 @@ export async function endLiveSession(sessionId, clerkId, env) {
     return { error: 'Only the host can end this Live Session' };
   }
 
-    if (['ended', 'cancelled'].includes(session.status)) {
+  if (['ended', 'cancelled'].includes(session.status)) {
     const sfuCleanup = await safelyCleanupLiveSfuResources(
       sessionId,
       db,
@@ -761,7 +762,7 @@ export async function endLiveSession(sessionId, clerkId, env) {
       sfu_cleanup_pending: sfuCleanup.pending_cleanup_count > 0,
       sfu_cleanup_pending_count: sfuCleanup.pending_cleanup_count,
     };
-	}
+  }
 
   if (!['ready', 'live'].includes(session.status)) {
     return { error: 'This Live Session cannot be ended' };
@@ -797,11 +798,19 @@ export async function endLiveSession(sessionId, clerkId, env) {
       WHERE id = ?
     `).bind(sessionId).first();
 
-    if (latest?.status === 'ended') {
+    if (['ended', 'cancelled'].includes(latest?.status)) {
+      const sfuCleanup = await safelyCleanupLiveSfuResources(
+        sessionId,
+        db,
+        env
+      );
+
       return {
         ended: true,
         already_ended: true,
-        status: 'ended',
+        status: latest.status,
+        sfu_cleanup_pending: sfuCleanup.pending_cleanup_count > 0,
+        sfu_cleanup_pending_count: sfuCleanup.pending_cleanup_count,
       };
     }
 
@@ -809,6 +818,7 @@ export async function endLiveSession(sessionId, clerkId, env) {
       error: 'Live Session state changed. Refresh and check its current status.',
     };
   }
+
   await db.prepare(`
     UPDATE arena_live_sponsor_breaks
     SET status = 'ended',
@@ -823,8 +833,8 @@ export async function endLiveSession(sessionId, clerkId, env) {
     db,
     env
   );
-	
-    return {
+
+  return {
     ended: true,
     status: 'ended',
     ended_at: now,
