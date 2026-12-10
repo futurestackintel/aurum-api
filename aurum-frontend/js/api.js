@@ -529,6 +529,25 @@ const LiveAPI = {
       }
     ),
 
+	  subscribe: (sessionId) =>
+    apiRequest(
+      'POST',
+      `/api/arena/live-sessions/${encodeURIComponent(sessionId)}/participants/subscribe`
+    ),
+
+  answerSubscription: (
+    sessionId,
+    connectionId,
+    sessionDescription
+  ) =>
+    apiRequest(
+      'POST',
+      `/api/arena/live-sessions/${encodeURIComponent(sessionId)}/participants/subscriptions/${encodeURIComponent(connectionId)}/answer`,
+      {
+        session_description: sessionDescription,
+      }
+    ),
+
   start: (sessionId) =>
     apiRequest(
       'POST',
