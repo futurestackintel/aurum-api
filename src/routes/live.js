@@ -22,7 +22,8 @@ import {
   inviteLiveParticipant,
   respondToLiveInvitation,
   removeLiveParticipant,
-  getLiveParticipantRoster
+  getLiveParticipantRoster,
+  publishLiveParticipant
 } from '../services/liveSession.js';
 import { jsonResponse } from '../http.js';
 
@@ -257,6 +258,52 @@ export async function handleLiveRoutes(path, method, request, env) {
 
       return jsonResponse(
         { error: 'Unable to process sponsor intermission' },
+        500
+      );
+    }
+  }
+
+	  const participantPublishMatch = path.match(
+    /^\/api\/arena\/live-sessions\/([^/]+)\/participants\/publish$/
+  );
+
+  if (participantPublishMatch) {
+    if (method !== 'POST') {
+      return jsonResponse(
+        { error: 'Method not allowed' },
+        405
+      );
+    }
+
+    try {
+      const body = await request.json();
+
+      const result = await publishLiveParticipant(
+        participantPublishMatch[1],
+        user.id,
+        body,
+        env
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error },
+          400
+        );
+      }
+
+      return jsonResponse(result);
+
+    } catch (error) {
+      console.error(
+        '[AURUM Live SFU] Publishing route failed',
+        error.message
+      );
+
+      return jsonResponse(
+        {
+          error: 'Unable to establish the Live stage connection',
+        },
         500
       );
     }
