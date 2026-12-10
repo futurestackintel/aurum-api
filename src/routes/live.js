@@ -230,9 +230,6 @@ export async function handleLiveRoutes(path, method, request, env) {
       );
     }
   }
-
-    
-      await respondToLiveInvitation(
         const participantRosterMatch = path.match(
     /^\/api\/arena\/live-sessions\/([^/]+)\/participants$/
   );
