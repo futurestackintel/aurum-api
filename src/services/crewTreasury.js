@@ -875,3 +875,611 @@ export async function getCrewTreasuryAuditHistory(
     }),
   };
 }
+
+// ============================================================
+// BATCH 4.1 — PURCHASER ADVANCES AND RECONCILIATION
+// ============================================================
+
+async function getUserAccounts(userId, currencyCode, db) {
+  const provisioning = new AccountProvisioningService(db);
+
+  const provisioned = await provisioning.provisionUserAccounts(
+    userId,
+    currencyCode
+  );
+
+  const available = provisioned.accounts.find(
+    account =>
+      account.account_code ===
+      `USER:AVAILABLE:${userId}:${currencyCode}`
+  );
+
+  if (!available) {
+    throw new Error('Purchaser wallet account is unavailable');
+  }
+
+  return { available };
+}
+
+
+async function getAdvance(advanceId, db) {
+  return db.prepare(`
+    SELECT *
+    FROM crew_treasury_advances
+    WHERE id = ?
+  `).bind(advanceId).first();
+}
+
+
+export async function disburseCrewTreasuryAdvance(
+  requestId,
+  clerkId,
+  db
+) {
+  const actorUserId = await getUserId(clerkId, db);
+
+  if (!actorUserId) {
+    return { error: 'User not found' };
+  }
+
+  const request = await getRequest(requestId, db);
+
+  if (!request) {
+    return { error: 'Spending request not found' };
+  }
+
+  if (request.status !== 'approved') {
+    return { error: 'This spending request has not completed approval' };
+  }
+
+  if (!request.purchaser_user_id) {
+    return { error: 'No designated purchaser was assigned to this request' };
+  }
+
+  if (request.purchaser_user_id !== actorUserId) {
+    return {
+      error: 'Only the designated purchaser can receive this advance',
+    };
+  }
+
+  const membership = await getMember(
+    request.crew_id,
+    actorUserId,
+    db
+  );
+
+  if (!membership) {
+    return {
+      error: 'The designated purchaser is no longer a Crew member',
+    };
+  }
+
+  const crew = await db.prepare(`
+    SELECT is_frozen
+    FROM crews
+    WHERE id = ?
+  `).bind(request.crew_id).first();
+
+  if (!crew || crew.is_frozen) {
+    return { error: 'Crew Treasury operations are currently restricted' };
+  }
+
+  const existing = await db.prepare(`
+    SELECT id, status
+    FROM crew_treasury_advances
+    WHERE request_id = ?
+  `).bind(requestId).first();
+
+  if (existing) {
+    return {
+      error: 'An advance has already been created for this request',
+      advance: existing,
+    };
+  }
+
+  const outstanding = await db.prepare(`
+    SELECT id
+    FROM crew_treasury_advances
+    WHERE crew_id = ?
+      AND purchaser_user_id = ?
+      AND status IN (
+        'disbursed',
+        'evidence_submitted',
+        'disputed'
+      )
+    LIMIT 1
+  `).bind(request.crew_id, actorUserId).first();
+
+  if (outstanding) {
+    return {
+      error: 'You must reconcile your previous Crew advance before receiving another one',
+      outstanding_advance_id: outstanding.id,
+    };
+  }
+
+  const crewAccounts = await getCrewAccounts(
+    request.crew_id,
+    request.currency_code,
+    db
+  );
+
+  const purchaserAccounts = await getUserAccounts(
+    actorUserId,
+    request.currency_code,
+    db
+  );
+
+  const advanceId = crypto.randomUUID();
+  const transactionId = crypto.randomUUID();
+  const now = nowISO();
+
+  const ledger = new LedgerService(db);
+
+  try {
+    await ledger.postTransaction({
+      transactionId,
+      idempotencyScope: 'crew-treasury-purchaser-advance',
+      idempotencyKey: request.id,
+      sourceModule: 'crew_treasury',
+      transactionType: 'purchaser_advance',
+      actorType: 'member',
+      actorId: actorUserId,
+      description: 'Approved Crew Treasury purchaser advance',
+      reference: request.id,
+
+      metadata: {
+        crew_id: request.crew_id,
+        request_id: request.id,
+        advance_id: advanceId,
+        purchaser_user_id: actorUserId,
+        currency_code: request.currency_code,
+        amount_minor: request.amount_minor,
+      },
+
+      entries: [
+        {
+          accountId: crewAccounts.held.id,
+          currencyCode: request.currency_code,
+          side: 'debit',
+          amountMinor: request.amount_minor,
+          description: 'Approved Crew spending advance',
+        },
+        {
+          accountId: purchaserAccounts.available.id,
+          currencyCode: request.currency_code,
+          side: 'credit',
+          amountMinor: request.amount_minor,
+          description: 'Crew Treasury purchaser advance',
+        },
+      ],
+
+      atomicStatements: [
+        db.prepare(`
+          INSERT INTO crew_treasury_advances (
+            id,
+            crew_id,
+            request_id,
+            purchaser_user_id,
+            currency_code,
+            amount_minor,
+            status,
+            disbursement_transaction_id,
+            disbursed_at,
+            created_at,
+            updated_at
+          )
+          VALUES (?, ?, ?, ?, ?, ?, 'disbursed', ?, ?, ?, ?)
+        `).bind(
+          advanceId,
+          request.crew_id,
+          request.id,
+          actorUserId,
+          request.currency_code,
+          request.amount_minor,
+          transactionId,
+          now,
+          now,
+          now
+        ),
+
+        db.prepare(`
+          INSERT INTO crew_treasury_audit_events (
+            id,
+            crew_id,
+            request_id,
+            actor_user_id,
+            event_type,
+            details_json,
+            created_at
+          )
+          VALUES (?, ?, ?, ?, 'purchaser_advance_disbursed', ?, ?)
+        `).bind(
+          crypto.randomUUID(),
+          request.crew_id,
+          request.id,
+          actorUserId,
+          JSON.stringify({
+            advance_id: advanceId,
+            amount_minor: request.amount_minor,
+            currency_code: request.currency_code,
+          }),
+          now
+        ),
+      ],
+    });
+  } catch (error) {
+    if (String(error.message).includes('UNIQUE')) {
+      return {
+        error: 'This purchaser already has an outstanding advance or this request has been processed',
+      };
+    }
+
+    throw error;
+  }
+
+  return {
+    advance: {
+      id: advanceId,
+      request_id: request.id,
+      amount_minor: request.amount_minor,
+      currency_code: request.currency_code,
+      status: 'disbursed',
+    },
+  };
+}
+
+
+export async function submitCrewTreasuryAdvanceEvidence(
+  advanceId,
+  clerkId,
+  body,
+  db
+) {
+  const userId = await getUserId(clerkId, db);
+
+  if (!userId) {
+    return { error: 'User not found' };
+  }
+
+  const advance = await getAdvance(advanceId, db);
+
+  if (!advance) {
+    return { error: 'Treasury advance not found' };
+  }
+
+  if (advance.purchaser_user_id !== userId) {
+    return {
+      error: 'Only the designated purchaser can submit payment evidence',
+    };
+  }
+
+  if (advance.status !== 'disbursed') {
+    return {
+      error: 'Evidence can only be submitted for an outstanding disbursed advance',
+    };
+  }
+
+  const evidenceType = String(
+    body.evidence_type || 'receipt'
+  ).trim();
+
+  const allowedTypes = [
+    'receipt',
+    'invoice',
+    'payment_confirmation',
+    'other',
+  ];
+
+  if (!allowedTypes.includes(evidenceType)) {
+    return { error: 'Invalid evidence type' };
+  }
+
+  const description = String(body.description || '').trim();
+
+  if (!description || description.length > 2000) {
+    return {
+      error: 'Evidence description must contain 1–2000 characters',
+    };
+  }
+
+  const evidenceUrl = String(body.evidence_url || '').trim();
+
+  if (
+    evidenceUrl &&
+    (
+      evidenceUrl.length > 2000 ||
+      !/^https:\/\//i.test(evidenceUrl)
+    )
+  ) {
+    return {
+      error: 'Evidence URL must be a valid HTTPS link',
+    };
+  }
+
+  const now = nowISO();
+
+  await db.batch([
+    db.prepare(`
+      INSERT INTO crew_treasury_advance_evidence (
+        id,
+        advance_id,
+        submitted_by_user_id,
+        evidence_type,
+        evidence_url,
+        description,
+        created_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).bind(
+      crypto.randomUUID(),
+      advanceId,
+      userId,
+      evidenceType,
+      evidenceUrl || null,
+      description,
+      now
+    ),
+
+    db.prepare(`
+      UPDATE crew_treasury_advances
+      SET status = 'evidence_submitted',
+          evidence_submitted_at = ?,
+          updated_at = ?
+      WHERE id = ?
+        AND status = 'disbursed'
+    `).bind(now, now, advanceId),
+
+    db.prepare(`
+      INSERT INTO crew_treasury_audit_events (
+        id,
+        crew_id,
+        request_id,
+        actor_user_id,
+        event_type,
+        details_json,
+        created_at
+      )
+      VALUES (?, ?, ?, ?, 'advance_evidence_submitted', ?, ?)
+    `).bind(
+      crypto.randomUUID(),
+      advance.crew_id,
+      advance.request_id,
+      userId,
+      JSON.stringify({
+        advance_id: advanceId,
+        evidence_type: evidenceType,
+        evidence_url: evidenceUrl || null,
+      }),
+      now
+    ),
+  ]);
+
+  return {
+    advance: {
+      id: advanceId,
+      status: 'evidence_submitted',
+    },
+  };
+}
+
+
+export async function reconcileCrewTreasuryAdvance(
+  advanceId,
+  clerkId,
+  body,
+  db
+) {
+  const actorUserId = await getUserId(clerkId, db);
+
+  if (!actorUserId) {
+    return { error: 'User not found' };
+  }
+
+  const advance = await getAdvance(advanceId, db);
+
+  if (!advance) {
+    return { error: 'Treasury advance not found' };
+  }
+
+  const membership = await getMember(
+    advance.crew_id,
+    actorUserId,
+    db
+  );
+
+  if (!membership || membership.role !== 'treasurer') {
+    return {
+      error: 'Only the appointed Crew Treasurer can reconcile an advance',
+    };
+  }
+
+  if (advance.status !== 'evidence_submitted') {
+    return {
+      error: 'The purchaser must submit evidence before reconciliation',
+    };
+  }
+
+  const spentAmount = Number(body.spent_amount_minor);
+
+  if (
+    !Number.isSafeInteger(spentAmount) ||
+    spentAmount < 0 ||
+    spentAmount > advance.amount_minor
+  ) {
+    return {
+      error: 'Spent amount must be a valid minor-unit amount within the advance',
+    };
+  }
+
+  const returnedAmount = advance.amount_minor - spentAmount;
+  const now = nowISO();
+
+  const statements = [];
+
+  let returnTransactionId = null;
+
+  if (returnedAmount > 0) {
+    const crewAccounts = await getCrewAccounts(
+      advance.crew_id,
+      advance.currency_code,
+      db
+    );
+
+    const purchaserAccounts = await getUserAccounts(
+      advance.purchaser_user_id,
+      advance.currency_code,
+      db
+    );
+
+    const purchaserBalance = await getAccountBalance(
+      purchaserAccounts.available.id,
+      db
+    );
+
+    if (purchaserBalance < returnedAmount) {
+      return {
+        error: 'The purchaser wallet does not contain enough available funds to return the unused advance',
+        required_return_minor: returnedAmount,
+        available_minor: purchaserBalance,
+      };
+    }
+
+    returnTransactionId = crypto.randomUUID();
+
+    const ledger = new LedgerService(db);
+
+    await ledger.postTransaction({
+      transactionId: returnTransactionId,
+      idempotencyScope: 'crew-treasury-advance-return',
+      idempotencyKey: advance.id,
+      sourceModule: 'crew_treasury',
+      transactionType: 'advance_return',
+      actorType: 'member',
+      actorId: actorUserId,
+      description: 'Return unused Crew Treasury purchaser advance',
+      reference: advance.request_id,
+
+      metadata: {
+        advance_id: advance.id,
+        crew_id: advance.crew_id,
+        purchaser_user_id: advance.purchaser_user_id,
+        returned_amount_minor: returnedAmount,
+        spent_amount_minor: spentAmount,
+      },
+
+      entries: [
+        {
+          accountId: purchaserAccounts.available.id,
+          currencyCode: advance.currency_code,
+          side: 'debit',
+          amountMinor: returnedAmount,
+          description: 'Unused Crew advance returned',
+        },
+        {
+          accountId: crewAccounts.available.id,
+          currencyCode: advance.currency_code,
+          side: 'credit',
+          amountMinor: returnedAmount,
+          description: 'Unused funds returned to Crew Treasury',
+        },
+      ],
+
+      atomicStatements: [
+        db.prepare(`
+          UPDATE crew_treasury_advances
+          SET status = 'reconciled',
+              spent_amount_minor = ?,
+              returned_amount_minor = ?,
+              return_transaction_id = ?,
+              reconciled_at = ?,
+              updated_at = ?
+          WHERE id = ?
+            AND status = 'evidence_submitted'
+        `).bind(
+          spentAmount,
+          returnedAmount,
+          returnTransactionId,
+          now,
+          now,
+          advanceId
+        ),
+
+        db.prepare(`
+          INSERT INTO crew_treasury_audit_events (
+            id,
+            crew_id,
+            request_id,
+            actor_user_id,
+            event_type,
+            details_json,
+            created_at
+          )
+          VALUES (?, ?, ?, ?, 'advance_reconciled', ?, ?)
+        `).bind(
+          crypto.randomUUID(),
+          advance.crew_id,
+          advance.request_id,
+          actorUserId,
+          JSON.stringify({
+            advance_id: advanceId,
+            spent_amount_minor: spentAmount,
+            returned_amount_minor: returnedAmount,
+          }),
+          now
+        ),
+      ],
+    });
+  } else {
+    await db.batch([
+      db.prepare(`
+        UPDATE crew_treasury_advances
+        SET status = 'reconciled',
+            spent_amount_minor = ?,
+            returned_amount_minor = 0,
+            reconciled_at = ?,
+            updated_at = ?
+        WHERE id = ?
+          AND status = 'evidence_submitted'
+      `).bind(
+        spentAmount,
+        now,
+        now,
+        advanceId
+      ),
+
+      db.prepare(`
+        INSERT INTO crew_treasury_audit_events (
+          id,
+          crew_id,
+          request_id,
+          actor_user_id,
+          event_type,
+          details_json,
+          created_at
+        )
+        VALUES (?, ?, ?, ?, 'advance_reconciled', ?, ?)
+      `).bind(
+        crypto.randomUUID(),
+        advance.crew_id,
+        advance.request_id,
+        actorUserId,
+        JSON.stringify({
+          advance_id: advanceId,
+          spent_amount_minor: spentAmount,
+          returned_amount_minor: 0,
+        }),
+        now
+      ),
+    ]);
+  }
+
+  return {
+    advance: {
+      id: advanceId,
+      status: 'reconciled',
+      spent_amount_minor: spentAmount,
+      returned_amount_minor: returnedAmount,
+      return_transaction_id: returnTransactionId,
+    },
+  };
+}
