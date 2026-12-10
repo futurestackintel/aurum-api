@@ -1816,9 +1816,10 @@ document.getElementById('crew-native-chat-pinned')
         return;
       }
 
-      const [treasuryResult, auditResult] = await Promise.all([
+            const [treasuryResult, auditResult, crewResult] = await Promise.all([
         AURUM.CrewAPI.getTreasury(crewId),
-        AURUM.CrewAPI.getTreasuryAuditHistory(crewId, 20),
+        AURUM.CrewAPI.getTreasuryAuditHistory(crewId, 50),
+        AURUM.CrewAPI.getCrew(crewId),
       ]);
 
       if (!modal.isConnected) return;
@@ -1827,6 +1828,39 @@ document.getElementById('crew-native-chat-pinned')
       const balances = treasury.balances || [];
       const requests = treasury.spend_requests || [];
       const auditEvents = auditResult.events || [];
+	       const crew = crewResult.crew || {};
+      const crewMembers = crew.members || [];
+
+      const canManageTreasury =
+        ['captain', 'treasurer'].includes(currentRole) &&
+        !treasury.is_frozen;
+
+      const memberOptions = crewMembers.map(person => `
+        <option value="${this.escape(person.user_id || person.id)}">
+          ${this.escape(person.username || 'Crew member')}
+        </option>
+      `).join('');
+
+      const subscriptionFrequencies = [
+        'weekly',
+        'monthly',
+        'quarterly',
+        'yearly',
+      ];
+
+      const subscriptionStatusLabels = {
+        active: 'Active',
+        paused: 'Paused',
+        cancelled: 'Cancelled',
+      };
+
+      const assetStatusLabels = {
+        active: 'Active',
+        under_maintenance: 'Under maintenance',
+        lost: 'Lost',
+        retired: 'Retired',
+        disposed: 'Disposed',
+      };
 
       const canInitiate = permissions.includes('initiate_crew_spend');
       const canCosign = permissions.includes('cosign_crew_spend');
@@ -2085,6 +2119,218 @@ document.getElementById('crew-native-chat-pinned')
           </p>
         `;
 
+      // --------------------------------------------------
+      // SHARED CREW SUBSCRIPTIONS
+      // --------------------------------------------------
+
+      const subscriptions = treasury.subscriptions || [];
+
+      const subscriptionHTML = subscriptions.length
+        ? subscriptions.map(subscription => {
+            const exponent = balances.find(
+              item => item.currency_code === subscription.currency_code
+            )?.minor_unit_exponent ?? 2;
+
+            const beneficiaries = subscription.beneficiaries || [];
+
+            const beneficiaryNames = beneficiaries.length
+              ? beneficiaries.map(person =>
+                  this.escape(person.username || 'Crew member')
+                ).join(', ')
+              : 'No beneficiaries assigned';
+
+            const beneficiaryOptions = crewMembers.map(person => {
+              const userId = String(person.user_id || person.id);
+
+              const selected = beneficiaries.some(
+                beneficiary => String(beneficiary.user_id) === userId
+              );
+
+              return `
+                <option value="${this.escape(userId)}"
+                  ${selected ? 'selected' : ''}>
+                  ${this.escape(person.username || 'Crew member')}
+                </option>
+              `;
+            }).join('');
+
+            const renewalDate = subscription.renewal_date || '';
+
+            const managementHTML = canManageTreasury &&
+              subscription.status !== 'cancelled'
+              ? `
+                <form class="crew-detail-form"
+                  data-subscription-update="${this.escape(subscription.id)}">
+
+                  <label class="input-label">Renewal date</label>
+                  <input class="input"
+                    type="date"
+                    name="renewal_date"
+                    value="${this.escape(renewalDate)}"
+                    required />
+
+                  <label class="input-label">Subscription status</label>
+                  <select class="input" name="status">
+                    ${Object.entries(subscriptionStatusLabels).map(
+                      ([value, label]) => `
+                        <option value="${value}"
+                          ${subscription.status === value ? 'selected' : ''}>
+                          ${label}
+                        </option>
+                      `
+                    ).join('')}
+                  </select>
+
+                  <label class="input-label">Beneficiary members</label>
+                  <select class="input"
+                    name="beneficiary_user_ids"
+                    multiple
+                    size="4">
+                    ${beneficiaryOptions}
+                  </select>
+
+                  <small class="crew-field-hint">
+                    Hold Ctrl or use your device's selection controls
+                    to select multiple members.
+                  </small>
+
+                  <button class="btn btn-primary btn-sm" type="submit">
+                    Save Subscription
+                  </button>
+                </form>
+              `
+              : '';
+
+            return `
+              <article class="crew-review-card">
+                <div class="crew-card-top">
+                  <strong>${this.escape(subscription.name)}</strong>
+                  <span class="badge badge-muted">
+                    ${this.escape(
+                      subscriptionStatusLabels[subscription.status] ||
+                      subscription.status
+                    )}
+                  </span>
+                </div>
+
+                <p>
+                  Provider:
+                  ${this.escape(subscription.provider_name || 'Not specified')}
+                </p>
+
+                <p>
+                  Cost:
+                  <strong>
+                    ${this.escape(this.formatTreasuryAmount(
+                      subscription.amount_minor,
+                      subscription.currency_code,
+                      exponent
+                    ))}
+                  </strong>
+                  / ${this.escape(subscription.billing_frequency)}
+                </p>
+
+                <p>
+                  Administrator:
+                  ${this.escape(
+                    subscription.administrator_username || 'Unassigned'
+                  )}
+                </p>
+
+                <p>
+                  Next renewal:
+                  <strong>${this.escape(renewalDate || 'Not scheduled')}</strong>
+                </p>
+
+                <p>
+                  Beneficiaries:
+                  ${beneficiaryNames}
+                </p>
+
+                ${subscription.notes ? `
+                  <p>${this.escape(subscription.notes)}</p>
+                ` : ''}
+
+                ${managementHTML}
+              </article>
+            `;
+          }).join('')
+        : `
+          <p class="crew-detail-empty">
+            No shared Crew subscriptions have been registered.
+          </p>
+        `;
+
+      const subscriptionFormHTML = canManageTreasury
+        ? `
+          <form id="crew-subscription-create-form"
+            class="crew-detail-form">
+
+            <h4>Register a Shared Subscription</h4>
+
+            <label class="input-label">Subscription name</label>
+            <input class="input" name="name"
+              maxlength="150"
+              placeholder="e.g. Crew ChatGPT Subscription"
+              required />
+
+            <label class="input-label">Provider</label>
+            <input class="input" name="provider_name"
+              maxlength="150"
+              placeholder="e.g. OpenAI" />
+
+            <label class="input-label">Administrator</label>
+            <select class="input" name="administrator_user_id" required>
+              <option value="">Select administrator</option>
+              ${memberOptions}
+            </select>
+
+            <label class="input-label">Settlement currency</label>
+            <select class="input" name="currency_code" required>
+              ${balances.map(balance => `
+                <option value="${this.escape(balance.currency_code)}">
+                  ${this.escape(balance.currency_code)}
+                </option>
+              `).join('')}
+            </select>
+
+            <label class="input-label">Subscription cost</label>
+            <input class="input" name="amount"
+              type="number" min="0.01" step="0.01"
+              placeholder="Enter subscription cost"
+              required />
+
+            <label class="input-label">Billing frequency</label>
+            <select class="input" name="billing_frequency" required>
+              ${subscriptionFrequencies.map(frequency => `
+                <option value="${frequency}">${frequency}</option>
+              `).join('')}
+            </select>
+
+            <label class="input-label">Next renewal date</label>
+            <input class="input" name="renewal_date"
+              type="date" required />
+
+            <label class="input-label">Beneficiary members</label>
+            <select class="input"
+              name="beneficiary_user_ids"
+              multiple
+              size="4">
+              ${memberOptions}
+            </select>
+
+            <label class="input-label">Notes</label>
+            <textarea class="input" name="notes"
+              rows="3" maxlength="2000"
+              placeholder="Explain what this subscription provides"></textarea>
+
+            <button class="btn btn-primary" type="submit">
+              Register Subscription
+            </button>
+          </form>
+        `
+        : '';
+		
       container.innerHTML = `
         <p class="crew-detail-empty">
           Each currency has its own real ledger balance.
@@ -2109,6 +2355,36 @@ document.getElementById('crew-native-chat-pinned')
           ${requestHTML}
         </div>
 
+		        <div class="crew-detail-section">
+          <h3>Shared Crew Subscriptions</h3>
+
+          <p class="crew-detail-empty">
+            Track shared services, administrators, beneficiaries,
+            subscription costs and renewal dates.
+            Registration does not automatically charge Treasury.
+          </p>
+
+          ${subscriptionFormHTML}
+          ${subscriptionHTML}
+        </div>
+
+        <div class="crew-detail-section">
+          <h3>Crew Asset Register</h3>
+
+          <p class="crew-detail-empty">
+            Record equipment and other Crew-owned assets.
+            Custodian assignment does not transfer asset ownership.
+          </p>
+
+          ${assetFormHTML}
+          ${assetHTML}
+        </div>
+
+        <div class="crew-detail-section">
+          <h3>Asset Custody History</h3>
+          ${custodyHistoryHTML}
+        </div>
+
         ${legacyHTML}
 
         <div class="crew-detail-section">
@@ -2117,6 +2393,184 @@ document.getElementById('crew-native-chat-pinned')
         </div>
       `;
 
+		      // --------------------------------------------------
+      // CREATE SHARED SUBSCRIPTION
+      // --------------------------------------------------
+
+      const subscriptionCreateForm = container.querySelector(
+        '#crew-subscription-create-form'
+      );
+
+      subscriptionCreateForm?.addEventListener('submit', async event => {
+        event.preventDefault();
+
+        const form = event.currentTarget;
+        const data = new FormData(form);
+
+        const beneficiaryIds = [
+          ...form.querySelector('[name="beneficiary_user_ids"]').selectedOptions
+        ].map(option => option.value);
+
+        const button = form.querySelector('button[type="submit"]');
+        button.disabled = true;
+        button.textContent = 'Registering...';
+
+        try {
+          await AURUM.CrewAPI.createCrewSubscription(crewId, {
+            name: data.get('name'),
+            provider_name: data.get('provider_name'),
+            administrator_user_id: data.get('administrator_user_id'),
+            currency_code: data.get('currency_code'),
+            amount: data.get('amount'),
+            billing_frequency: data.get('billing_frequency'),
+            renewal_date: data.get('renewal_date'),
+            beneficiary_user_ids: beneficiaryIds,
+            notes: data.get('notes'),
+          });
+
+          AURUM.showToast('Shared subscription registered.', 'gold');
+          await this.loadCrewTreasury(crewId, modal);
+        } catch (error) {
+          AURUM.showToast(
+            error.message || 'Could not register subscription.',
+            'error'
+          );
+
+          button.disabled = false;
+          button.textContent = 'Register Subscription';
+        }
+      });
+
+
+      // --------------------------------------------------
+      // UPDATE SUBSCRIPTION
+      // --------------------------------------------------
+
+      container.querySelectorAll('[data-subscription-update]')
+        .forEach(form => {
+          form.addEventListener('submit', async event => {
+            event.preventDefault();
+
+            const data = new FormData(form);
+
+            const beneficiaryIds = [
+              ...form.querySelector(
+                '[name="beneficiary_user_ids"]'
+              ).selectedOptions
+            ].map(option => option.value);
+
+            const button = form.querySelector('button[type="submit"]');
+            button.disabled = true;
+            button.textContent = 'Saving...';
+
+            try {
+              await AURUM.CrewAPI.updateCrewSubscription(
+                form.dataset.subscriptionUpdate,
+                {
+                  renewal_date: data.get('renewal_date'),
+                  status: data.get('status'),
+                  beneficiary_user_ids: beneficiaryIds,
+                }
+              );
+
+              AURUM.showToast('Subscription updated.', 'gold');
+              await this.loadCrewTreasury(crewId, modal);
+            } catch (error) {
+              AURUM.showToast(
+                error.message || 'Could not update subscription.',
+                'error'
+              );
+
+              button.disabled = false;
+              button.textContent = 'Save Subscription';
+            }
+          });
+        });
+
+
+      // --------------------------------------------------
+      // CREATE CREW ASSET
+      // --------------------------------------------------
+
+      const assetCreateForm = container.querySelector(
+        '#crew-asset-create-form'
+      );
+
+      assetCreateForm?.addEventListener('submit', async event => {
+        event.preventDefault();
+
+        const form = event.currentTarget;
+        const data = new FormData(form);
+
+        const button = form.querySelector('button[type="submit"]');
+        button.disabled = true;
+        button.textContent = 'Registering...';
+
+        try {
+          await AURUM.CrewAPI.createCrewAsset(crewId, {
+            name: data.get('name'),
+            description: data.get('description'),
+            category: data.get('category'),
+            currency_code: data.get('currency_code'),
+            purchase_amount: data.get('purchase_amount'),
+            purchased_at: data.get('purchased_at'),
+            custodian_user_id: data.get('custodian_user_id') || null,
+          });
+
+          AURUM.showToast('Crew asset registered.', 'gold');
+          await this.loadCrewTreasury(crewId, modal);
+        } catch (error) {
+          AURUM.showToast(
+            error.message || 'Could not register asset.',
+            'error'
+          );
+
+          button.disabled = false;
+          button.textContent = 'Register Asset';
+        }
+      });
+
+
+      // --------------------------------------------------
+      // UPDATE ASSET AND CUSTODIAN
+      // --------------------------------------------------
+
+      container.querySelectorAll('[data-asset-update]')
+        .forEach(form => {
+          form.addEventListener('submit', async event => {
+            event.preventDefault();
+
+            const data = new FormData(form);
+
+            const button = form.querySelector('button[type="submit"]');
+            button.disabled = true;
+            button.textContent = 'Updating...';
+
+            try {
+              await AURUM.CrewAPI.updateCrewAsset(
+                form.dataset.assetUpdate,
+                {
+                  status: data.get('status'),
+                  custodian_user_id:
+                    data.get('custodian_user_id') || null,
+                  custody_reason: data.get('custody_reason') || '',
+                }
+              );
+
+              AURUM.showToast('Crew asset updated.', 'gold');
+              await this.loadCrewTreasury(crewId, modal);
+            } catch (error) {
+              AURUM.showToast(
+                error.message || 'Could not update asset.',
+                'error'
+              );
+
+              button.disabled = false;
+              button.textContent = 'Update Asset';
+            }
+          });
+        });
+		
       const requestForm = container.querySelector(
         '#crew-treasury-request-form'
       );
