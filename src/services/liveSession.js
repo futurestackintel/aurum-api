@@ -1609,6 +1609,10 @@ async function loadLiveParticipantRoster(
     SELECT
       p.id,
       p.user_id,
+	  CASE
+        WHEN p.user_id = ? THEN 1
+        ELSE 0
+      END AS is_current_user,
       p.role,
       p.status,
       p.stage_slot,
@@ -1630,7 +1634,7 @@ async function loadLiveParticipantRoster(
         ELSE 2
       END,
       p.created_at ASC
-  `).bind(sessionId).all();
+    `).bind(userId, sessionId).all();
 
   return {
     participants: (rows.results || []).map(row => ({
@@ -1646,6 +1650,7 @@ async function loadLiveParticipantRoster(
       responded_at: row.responded_at,
       joined_at: row.joined_at,
       left_at: row.left_at,
+	  is_current_user: Boolean(row.is_current_user),
     })),
   };
 }
