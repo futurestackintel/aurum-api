@@ -10,6 +10,8 @@ window.CrewPage = {
   crews: [],
   pendingInvites: [],
   activeApplicationCrew: null,
+  activeDirectoryTab: 'all',
+  activePublicCrewProfile: null,
 
   escape(value) {
     const el = document.createElement('div');
@@ -21,13 +23,363 @@ window.CrewPage = {
     this.container = document.getElementById(containerId);
     if (!this.container) return;
 
-    if (!this.initialized) {
+        if (!this.initialized) {
       this.render();
+      this.ensureProfessionalStyles();
       this.bindEvents();
       this.initialized = true;
     }
 
     this.loadCrews();
+  },
+
+	  ensureProfessionalStyles() {
+    if (document.getElementById('crew-professional-styles')) return;
+
+    const style = document.createElement('style');
+    style.id = 'crew-professional-styles';
+
+    style.textContent = `
+      .crew-directory-tabs {
+        display:flex;
+        gap:9px;
+        flex-wrap:wrap;
+        margin:0 0 18px;
+      }
+
+      .crew-directory-tab {
+        padding:9px 15px;
+        border:1px solid var(--color-border);
+        border-radius:30px;
+        background:var(--color-surface);
+        color:var(--color-text-muted);
+        font-size:12px;
+        font-weight:700;
+        cursor:pointer;
+      }
+
+      .crew-directory-tab.active {
+        border-color:var(--color-gold);
+        background:rgba(212,175,55,.12);
+        color:var(--color-gold);
+      }
+
+      .crew-professional-card {
+        position:relative;
+        overflow:hidden;
+        border:1px solid var(--color-border);
+        border-radius:18px;
+        background:var(--color-surface);
+        transition:transform .2s ease,border-color .2s ease;
+      }
+
+      .crew-professional-card:hover {
+        transform:translateY(-3px);
+        border-color:rgba(212,175,55,.5);
+      }
+
+      .crew-professional-card-cover {
+        height:105px;
+        background:
+          radial-gradient(circle at 80% 20%,rgba(212,175,55,.25),transparent 35%),
+          linear-gradient(135deg,rgba(212,175,55,.16),var(--color-bg));
+        background-position:center;
+        background-size:cover;
+      }
+
+      .crew-professional-card-body {
+        padding:0 17px 17px;
+      }
+
+      .crew-professional-card-logo {
+        width:54px;
+        height:54px;
+        margin-top:-27px;
+        display:grid;
+        place-items:center;
+        overflow:hidden;
+        border:3px solid var(--color-surface);
+        border-radius:15px;
+        background:var(--color-bg);
+        color:var(--color-gold);
+        font-size:21px;
+        font-weight:800;
+      }
+
+      .crew-professional-card-logo img {
+        width:100%;
+        height:100%;
+        object-fit:cover;
+      }
+
+      .crew-professional-card h3 {
+        margin:12px 0 5px;
+        font-size:17px;
+      }
+
+      .crew-professional-card p {
+        color:var(--color-text-muted);
+        font-size:12px;
+        line-height:1.6;
+      }
+
+      .crew-professional-profile {
+        width:min(920px,96vw);
+        max-height:92vh;
+        overflow-y:auto;
+        padding:0;
+      }
+
+      .crew-profile-banner {
+        min-height:180px;
+        display:flex;
+        align-items:flex-end;
+        padding:22px;
+        background:
+          radial-gradient(circle at 80% 20%,rgba(212,175,55,.28),transparent 35%),
+          linear-gradient(135deg,#242019,#111);
+        background-position:center;
+        background-size:cover;
+      }
+
+      .crew-profile-identity {
+        display:flex;
+        align-items:flex-end;
+        gap:15px;
+        width:100%;
+      }
+
+      .crew-profile-logo {
+        width:76px;
+        height:76px;
+        flex-shrink:0;
+        display:grid;
+        place-items:center;
+        overflow:hidden;
+        border:3px solid var(--color-bg);
+        border-radius:19px;
+        background:var(--color-surface);
+        color:var(--color-gold);
+        font-size:28px;
+        font-weight:800;
+      }
+
+      .crew-profile-logo img {
+        width:100%;
+        height:100%;
+        object-fit:cover;
+      }
+
+      .crew-profile-heading {
+        min-width:0;
+        color:#fff;
+      }
+
+      .crew-profile-heading h2 {
+        margin:0 0 5px;
+        font-size:clamp(21px,4vw,29px);
+        overflow-wrap:anywhere;
+      }
+
+      .crew-profile-heading p {
+        margin:0;
+        color:rgba(255,255,255,.75);
+        font-size:12px;
+      }
+
+      .crew-profile-content {
+        padding:22px;
+      }
+
+      .crew-profile-actions {
+        display:flex;
+        justify-content:flex-end;
+        gap:9px;
+        flex-wrap:wrap;
+        margin-bottom:20px;
+      }
+
+      .crew-profile-stats {
+        display:grid;
+        grid-template-columns:repeat(3,minmax(0,1fr));
+        gap:10px;
+        margin:20px 0;
+      }
+
+      .crew-profile-stat {
+        padding:15px;
+        border:1px solid var(--color-border);
+        border-radius:13px;
+        background:var(--color-bg);
+      }
+
+      .crew-profile-stat strong {
+        display:block;
+        font-size:21px;
+        color:var(--color-gold);
+      }
+
+      .crew-profile-stat span {
+        display:block;
+        margin-top:4px;
+        color:var(--color-text-muted);
+        font-size:11px;
+      }
+
+      .crew-profile-section {
+        margin-top:25px;
+      }
+
+      .crew-profile-section h3 {
+        margin:0 0 13px;
+        font-size:17px;
+      }
+
+      .crew-profile-tags {
+        display:flex;
+        flex-wrap:wrap;
+        gap:8px;
+      }
+
+      .crew-profile-tag {
+        padding:7px 11px;
+        border:1px solid var(--color-border);
+        border-radius:30px;
+        color:var(--color-text-muted);
+        font-size:11px;
+      }
+
+      .crew-portfolio-grid {
+        display:grid;
+        grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));
+        gap:13px;
+      }
+
+      .crew-portfolio-card {
+        overflow:hidden;
+        border:1px solid var(--color-border);
+        border-radius:15px;
+        background:var(--color-bg);
+      }
+
+      .crew-portfolio-cover {
+        height:145px;
+        display:grid;
+        place-items:center;
+        overflow:hidden;
+        background:linear-gradient(135deg,rgba(212,175,55,.15),var(--color-surface));
+        color:var(--color-gold);
+        font-size:30px;
+      }
+
+      .crew-portfolio-cover img {
+        width:100%;
+        height:100%;
+        object-fit:cover;
+      }
+
+      .crew-portfolio-body {
+        padding:14px;
+      }
+
+      .crew-portfolio-body h4 {
+        margin:0 0 7px;
+        font-size:15px;
+      }
+
+      .crew-portfolio-body p {
+        margin:0;
+        color:var(--color-text-muted);
+        font-size:12px;
+        line-height:1.6;
+      }
+
+      .crew-portfolio-card-actions {
+        display:flex;
+        gap:7px;
+        margin-top:12px;
+      }
+
+      .crew-portfolio-card-actions button {
+        flex:1;
+      }
+
+      .crew-profile-member {
+        display:flex;
+        justify-content:space-between;
+        align-items:center;
+        gap:12px;
+        padding:11px 0;
+        border-bottom:1px solid var(--color-border);
+      }
+
+      .crew-profile-member span {
+        color:var(--color-text-muted);
+        font-size:12px;
+      }
+
+      .crew-profile-editor {
+        width:min(620px,94vw);
+        max-height:90vh;
+        overflow-y:auto;
+      }
+
+      .crew-profile-editor .input-group {
+        margin-bottom:13px;
+      }
+
+      .crew-profile-editor textarea {
+        resize:vertical;
+      }
+
+      .crew-profile-editor-actions {
+        display:flex;
+        gap:9px;
+        margin-top:18px;
+      }
+
+      @media(max-width:520px) {
+        .crew-profile-banner {
+          min-height:155px;
+          padding:15px;
+        }
+
+        .crew-profile-content {
+          padding:16px;
+        }
+
+        .crew-profile-identity {
+          align-items:flex-start;
+          flex-direction:column;
+        }
+
+        .crew-profile-stats {
+          gap:7px;
+        }
+
+        .crew-profile-stat {
+          padding:11px;
+        }
+
+        .crew-profile-stat strong {
+          font-size:17px;
+        }
+
+        .crew-profile-actions {
+          justify-content:stretch;
+        }
+
+        .crew-profile-actions button {
+          flex:1;
+        }
+
+        .crew-profile-editor-actions {
+          flex-direction:column;
+        }
+      }
+    `;
+
+    document.head.appendChild(style);
   },
 
   render() {
@@ -59,6 +411,18 @@ window.CrewPage = {
             Refresh
           </button>
         </section>
+
+		        <nav class="crew-directory-tabs" aria-label="Crew directory">
+          <button class="crew-directory-tab active"
+            data-crew-directory-tab="all">
+            Discover Crews
+          </button>
+
+          <button class="crew-directory-tab"
+            data-crew-directory-tab="mine">
+            My Crews
+          </button>
+        </nav>
 		
         <section class="crew-invitations-section" id="crew-invitations-section" style="display:none;">
           <h2>My Crew Invitations</h2>
@@ -882,6 +1246,23 @@ window.CrewPage = {
       this.closeNativeCrewChat();
     }
   });
+	      document.querySelectorAll('[data-crew-directory-tab]')
+      .forEach(button => {
+        button.addEventListener('click', () => {
+          this.activeDirectoryTab =
+            button.dataset.crewDirectoryTab;
+
+          document.querySelectorAll('[data-crew-directory-tab]')
+            .forEach(tab => {
+              tab.classList.toggle(
+                'active',
+                tab === button
+              );
+            });
+
+          this.renderCrews();
+        });
+      });
   },
 
   closeModal(id) {
@@ -1004,31 +1385,53 @@ window.CrewPage = {
     }
   },
 	
-  renderCrews() {
+    renderCrews() {
     const list = document.getElementById('crew-page-list');
     if (!list) return;
 
-    const query = (document.getElementById('crew-page-search')?.value || '')
-      .trim().toLowerCase();
+    const query = (
+      document.getElementById('crew-page-search')?.value || ''
+    ).trim().toLowerCase();
 
-    const filtered = this.crews.filter(crew =>
-      `${crew.name || ''} ${crew.description || ''}`.toLowerCase().includes(query)
+    let filtered = this.crews.filter(crew =>
+      `${crew.name || ''} ${crew.description || ''}`
+        .toLowerCase()
+        .includes(query)
     );
 
+    if (this.activeDirectoryTab === 'mine') {
+      filtered = filtered.filter(crew => crew.user_member);
+    }
+
     const count = document.getElementById('crew-page-count');
-    if (count) count.textContent = `${filtered.length} ${filtered.length === 1 ? 'crew' : 'crews'}`;
+
+    if (count) {
+      count.textContent =
+        `${filtered.length} ${filtered.length === 1 ? 'crew' : 'crews'}`;
+    }
 
     if (!filtered.length) {
+      const mine = this.activeDirectoryTab === 'mine';
+
       list.innerHTML = `
         <div class="empty-state">
-          <h4>${query ? 'No matching crews' : 'No crews yet'}</h4>
-          <p>${query ? 'Try another search.' : 'Create the first crew and start building together.'}</p>
-        </div>`;
+          <h4>${query ? 'No matching crews' : mine ? 'No joined crews yet' : 'No crews yet'}</h4>
+          <p>
+            ${query
+              ? 'Try another search.'
+              : mine
+                ? 'Crews you join will appear here.'
+                : 'Create the first crew and start building together.'}
+          </p>
+        </div>
+      `;
+
       return;
     }
 
     list.innerHTML = filtered.map(crew => {
       const mode = crew.recruitment_mode || 'request';
+
       const modeLabel = {
         open: 'Open membership',
         request: 'Request to join',
@@ -1036,52 +1439,691 @@ window.CrewPage = {
       }[mode] || 'Request to join';
 
       let action = '';
+
       if (crew.user_member) {
-  action = `<button class="btn btn-outline btn-sm" data-crew-open="${this.escape(crew.id)}">View Crew</button>`;
-} else if (crew.is_locked) {
-        action = '<button class="btn btn-outline btn-sm" disabled>Not accepting members</button>';
+        action = `
+          <button class="btn btn-outline btn-sm"
+            data-crew-open="${this.escape(crew.id)}">
+            Crew Workspace
+          </button>
+        `;
+      } else if (crew.is_locked) {
+        action = `
+          <button class="btn btn-outline btn-sm" disabled>
+            Not accepting members
+          </button>
+        `;
       } else if (mode === 'open') {
-        action = `<button class="btn btn-primary btn-sm" data-crew-join="${this.escape(crew.id)}">Join Crew</button>`;
+        action = `
+          <button class="btn btn-primary btn-sm"
+            data-crew-join="${this.escape(crew.id)}">
+            Join Crew
+          </button>
+        `;
       } else if (mode === 'application') {
-        action = `<button class="btn btn-primary btn-sm" data-crew-apply="${this.escape(crew.id)}">Apply to Join</button>`;
+        action = `
+          <button class="btn btn-primary btn-sm"
+            data-crew-apply="${this.escape(crew.id)}">
+            Apply to Join
+          </button>
+        `;
       } else {
-        action = `<button class="btn btn-primary btn-sm" data-crew-request="${this.escape(crew.id)}">Request to Join</button>`;
+        action = `
+          <button class="btn btn-primary btn-sm"
+            data-crew-request="${this.escape(crew.id)}">
+            Request to Join
+          </button>
+        `;
       }
 
       return `
-        <article class="crew-discovery-card">
-          <div class="crew-card-top">
-            <h3>${this.escape(crew.name)}</h3>
-            <span class="crew-recruitment-label">${modeLabel}</span>
+        <article class="crew-professional-card">
+
+          <div class="crew-professional-card-cover"></div>
+
+          <div class="crew-professional-card-body">
+
+            <div class="crew-professional-card-logo">
+              ${this.escape((crew.name || 'A').charAt(0).toUpperCase())}
+            </div>
+
+            <div class="crew-card-top">
+              <h3>${this.escape(crew.name || 'AURUM Crew')}</h3>
+              <span class="crew-recruitment-label">
+                ${modeLabel}
+              </span>
+            </div>
+
+            <p>
+              ${this.escape(
+                (crew.description || 'This Crew is building something together.')
+                  .slice(0, 150)
+              )}
+            </p>
+
+            <div class="crew-card-meta">
+              <span class="badge badge-muted">
+                ${Number(crew.member_count) || 0} members
+              </span>
+            </div>
+
+            <div class="crew-card-actions">
+              <button class="btn btn-outline btn-sm"
+                data-crew-public-profile="${this.escape(crew.id)}">
+                View Profile
+              </button>
+
+              ${action}
+            </div>
+
           </div>
-          <p>${this.escape(crew.description || 'This crew has not added a description yet.')}</p>
-          <div class="crew-card-meta">
-            <span class="badge badge-muted">${Number(crew.member_count) || 0} members</span>
-          </div>
-          <div class="crew-card-actions">${action}</div>
         </article>
       `;
     }).join('');
 
     list.querySelectorAll('[data-crew-join]').forEach(button => {
-      button.addEventListener('click', () => this.joinCrew(button.dataset.crewJoin, button));
+      button.addEventListener('click', () =>
+        this.joinCrew(button.dataset.crewJoin, button)
+      );
     });
 
-	  list.querySelectorAll('[data-crew-open]').forEach(button => {
-  button.addEventListener('click', () => {
-    this.openCrewDetail(button.dataset.crewOpen);
-  });
-});		  
+    list.querySelectorAll('[data-crew-open]').forEach(button => {
+      button.addEventListener('click', () =>
+        this.openCrewDetail(button.dataset.crewOpen)
+      );
+    });
 
     list.querySelectorAll('[data-crew-request]').forEach(button => {
-      button.addEventListener('click', () => this.requestToJoin(button.dataset.crewRequest, button));
+      button.addEventListener('click', () =>
+        this.requestToJoin(button.dataset.crewRequest, button)
+      );
     });
 
     list.querySelectorAll('[data-crew-apply]').forEach(button => {
-      button.addEventListener('click', () => this.openApplication(button.dataset.crewApply));
+      button.addEventListener('click', () =>
+        this.openApplication(button.dataset.crewApply)
+      );
+    });
+
+    list.querySelectorAll('[data-crew-public-profile]').forEach(button => {
+      button.addEventListener('click', () =>
+        this.openPublicCrewProfile(button.dataset.crewPublicProfile)
+      );
     });
   },
 
+	  async openPublicCrewProfile(crewId) {
+    if (!crewId) return;
+
+    const existing = document.getElementById('crew-public-profile-modal');
+    existing?.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'crew-public-profile-modal';
+    modal.className = 'modal-overlay';
+    modal.style.display = 'flex';
+
+    modal.innerHTML = `
+      <div class="modal crew-professional-profile">
+        <div class="crew-profile-content">
+          <p class="crew-detail-empty">Loading professional Crew profile...</p>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    modal.addEventListener('click', event => {
+      if (event.target === modal) modal.remove();
+    });
+
+    try {
+      const result = await AURUM.CrewAPI.getPublicProfile(crewId);
+      const profile = result.profile;
+
+      if (!profile) {
+        throw new Error('This Crew profile is unavailable.');
+      }
+
+      this.activePublicCrewProfile = profile;
+      this.renderPublicCrewProfile(profile, modal);
+
+    } catch (error) {
+      modal.querySelector('.crew-profile-content').innerHTML = `
+        <button class="btn btn-ghost btn-sm"
+          id="crew-public-profile-close">
+          Close
+        </button>
+
+        <div class="empty-state">
+          <h4>Profile unavailable</h4>
+          <p>${this.escape(error.message || 'Could not load this profile.')}</p>
+        </div>
+      `;
+
+      modal.querySelector('#crew-public-profile-close')
+        ?.addEventListener('click', () => modal.remove());
+    }
+  },
+
+  renderPublicCrewProfile(profile, modal) {
+    const content = modal.querySelector('.crew-professional-profile');
+
+    if (!content) return;
+
+    const members = profile.members || [];
+    const projects = profile.projects || [];
+    const expertise = profile.expertise || [];
+    const services = profile.services || [];
+    const reputation = profile.reputation || {};
+
+    const canManage = members.some(member =>
+      member.username &&
+      String(member.username) === String(
+        AURUM.ProfileCache.get()?.username || ''
+      ) &&
+      ['captain', 'vice_captain'].includes(member.role)
+    );
+
+    const logo = profile.logo_url
+      ? `<img src="${this.escape(profile.logo_url)}" alt="">`
+      : this.escape((profile.name || 'A').charAt(0).toUpperCase());
+
+    const bannerStyle = profile.banner_url
+      ? `background-image:linear-gradient(90deg,rgba(0,0,0,.55),rgba(0,0,0,.12)),url("${this.escape(profile.banner_url)}")`
+      : '';
+
+    const tags = values => values.length
+      ? `<div class="crew-profile-tags">
+          ${values.map(value => `
+            <span class="crew-profile-tag">${this.escape(value)}</span>
+          `).join('')}
+        </div>`
+      : '<p class="crew-detail-empty">Nothing added yet.</p>';
+
+    const projectHTML = projects.length
+      ? projects.map(project => `
+          <article class="crew-portfolio-card">
+
+            <div class="crew-portfolio-cover">
+              ${project.cover_image_url
+                ? `<img src="${this.escape(project.cover_image_url)}" alt="${this.escape(project.title)}" loading="lazy">`
+                : '✦'}
+            </div>
+
+            <div class="crew-portfolio-body">
+              <h4>${this.escape(project.title)}</h4>
+
+              <p>
+                ${this.escape((project.description || '').slice(0, 125))}
+                ${(project.description || '').length > 125 ? '…' : ''}
+              </p>
+
+              <div class="crew-portfolio-card-actions">
+                <button class="btn btn-outline btn-sm"
+                  data-crew-project-view="${this.escape(project.id)}">
+                  View Project
+                </button>
+              </div>
+            </div>
+          </article>
+        `).join('')
+      : `
+        <div class="empty-state">
+          <h4>Portfolio coming together</h4>
+          <p>This Crew has not published any portfolio projects yet.</p>
+        </div>
+      `;
+
+    content.innerHTML = `
+      <div class="crew-profile-banner" style="${bannerStyle}">
+        <div class="crew-profile-identity">
+
+          <div class="crew-profile-logo">${logo}</div>
+
+          <div class="crew-profile-heading">
+            <h2>${this.escape(profile.name)}</h2>
+            <p>${this.escape(profile.tagline || 'Professional AURUM Crew')}</p>
+          </div>
+
+        </div>
+      </div>
+
+      <div class="crew-profile-content">
+
+        <div class="crew-profile-actions">
+
+          <button class="btn btn-ghost btn-sm"
+            id="crew-public-profile-close">
+            Close
+          </button>
+
+          ${canManage ? `
+            <button class="btn btn-outline btn-sm"
+              id="crew-profile-edit">
+              Edit Profile
+            </button>
+
+            <button class="btn btn-primary btn-sm"
+              id="crew-portfolio-add">
+              + Add Project
+            </button>
+          ` : ''}
+        </div>
+
+        <p class="crew-modal-description">
+          ${this.escape(profile.description || 'No Crew description has been added.')}
+        </p>
+
+        <div class="crew-profile-stats">
+
+          <div class="crew-profile-stat">
+            <strong>${Number(profile.member_count) || members.length}</strong>
+            <span>Crew Members</span>
+          </div>
+
+          <div class="crew-profile-stat">
+            <strong>${Number(reputation.completed_projects) || 0}</strong>
+            <span>Completed Work</span>
+          </div>
+
+          <div class="crew-profile-stat">
+            <strong>
+              ${reputation.average_rating == null
+                ? '—'
+                : Number(reputation.average_rating).toFixed(1)}
+            </strong>
+            <span>Client Rating (${Number(reputation.review_count) || 0})</span>
+          </div>
+
+        </div>
+
+        ${profile.location || profile.website_url ? `
+          <div class="crew-profile-section">
+            <h3>Professional Details</h3>
+
+            <div class="crew-card-meta">
+              ${profile.location ? `
+                <span class="badge badge-muted">
+                  ${this.escape(profile.location)}
+                </span>
+              ` : ''}
+
+              ${profile.website_url ? `
+                <a class="btn btn-outline btn-sm"
+                  href="${this.escape(profile.website_url)}"
+                  target="_blank"
+                  rel="noopener noreferrer">
+                  Visit Website ↗
+                </a>
+              ` : ''}
+            </div>
+          </div>
+        ` : ''}
+
+        <section class="crew-profile-section">
+          <h3>Expertise</h3>
+          ${tags(expertise)}
+        </section>
+
+        <section class="crew-profile-section">
+          <h3>Services</h3>
+          ${tags(services)}
+        </section>
+
+        <section class="crew-profile-section">
+          <h3>Portfolio & Selected Work</h3>
+          <div class="crew-portfolio-grid">
+            ${projectHTML}
+          </div>
+        </section>
+
+        <section class="crew-profile-section">
+          <h3>Our Team</h3>
+
+          ${members.length ? members.map(member => `
+            <div class="crew-profile-member">
+              <strong>${this.escape(member.username || 'AURUM Member')}</strong>
+              <span>
+                ${this.escape(
+                  String(member.role || 'member')
+                    .replaceAll('_', ' ')
+                    .replace(/\b\w/g, letter => letter.toUpperCase())
+                )}
+              </span>
+            </div>
+          `).join('') : '<p class="crew-detail-empty">No public members listed.</p>'}
+        </section>
+
+      </div>
+    `;
+
+    modal.querySelector('#crew-public-profile-close')
+      ?.addEventListener('click', () => modal.remove());
+
+    modal.querySelector('#crew-profile-edit')
+      ?.addEventListener('click', () =>
+        this.openCrewProfileEditor(profile, modal)
+      );
+
+    modal.querySelector('#crew-portfolio-add')
+      ?.addEventListener('click', () =>
+        this.openPortfolioProjectEditor(profile, modal)
+      );
+
+    modal.querySelectorAll('[data-crew-project-view]')
+      .forEach(button => {
+        button.addEventListener('click', () => {
+          const project = projects.find(item =>
+            String(item.id) === String(button.dataset.crewProjectView)
+          );
+
+          if (project) this.viewPortfolioProject(project);
+        });
+      });
+  },
+
+  openCrewProfileEditor(profile, parentModal) {
+    const editor = document.createElement('div');
+    editor.className = 'modal-overlay';
+    editor.style.display = 'flex';
+
+    editor.innerHTML = `
+      <div class="modal crew-profile-editor">
+
+        <h3 class="modal-title">Edit Professional Profile</h3>
+
+        <form id="crew-professional-profile-form">
+
+          <div class="input-group">
+            <label class="input-label">Professional tagline</label>
+            <input class="input" name="tagline"
+              maxlength="160"
+              value="${this.escape(profile.tagline || '')}">
+          </div>
+
+          <div class="input-group">
+            <label class="input-label">Logo image URL</label>
+            <input class="input" name="logo_url" type="url"
+              value="${this.escape(profile.logo_url || '')}"
+              placeholder="https://...">
+          </div>
+
+          <div class="input-group">
+            <label class="input-label">Banner image URL</label>
+            <input class="input" name="banner_url" type="url"
+              value="${this.escape(profile.banner_url || '')}"
+              placeholder="https://...">
+          </div>
+
+          <div class="input-group">
+            <label class="input-label">Website</label>
+            <input class="input" name="website_url" type="url"
+              value="${this.escape(profile.website_url || '')}"
+              placeholder="https://...">
+          </div>
+
+          <div class="input-group">
+            <label class="input-label">Location</label>
+            <input class="input" name="location"
+              maxlength="120"
+              value="${this.escape(profile.location || '')}">
+          </div>
+
+          <div class="input-group">
+            <label class="input-label">Expertise (comma separated)</label>
+            <input class="input" name="expertise"
+              value="${this.escape((profile.expertise || []).join(', '))}"
+              placeholder="Software, Design, Marketing">
+          </div>
+
+          <div class="input-group">
+            <label class="input-label">Services (comma separated)</label>
+            <textarea class="input" name="services" rows="3"
+              placeholder="Web development, UI/UX design">${this.escape((profile.services || []).join(', '))}</textarea>
+          </div>
+
+          <label class="crew-profile-tag">
+            <input type="checkbox" name="is_public"
+              ${profile.is_public === 0 ? '' : 'checked'}>
+            Make this Crew profile publicly visible
+          </label>
+
+          <div class="crew-profile-editor-actions">
+            <button type="button" class="btn btn-ghost"
+              id="crew-profile-editor-cancel">
+              Cancel
+            </button>
+
+            <button type="submit" class="btn btn-primary">
+              Save Profile
+            </button>
+          </div>
+
+        </form>
+      </div>
+    `;
+
+    parentModal.appendChild(editor);
+
+    editor.addEventListener('click', event => {
+      if (event.target === editor) editor.remove();
+    });
+
+    editor.querySelector('#crew-profile-editor-cancel')
+      .addEventListener('click', () => editor.remove());
+
+    editor.querySelector('form')
+      .addEventListener('submit', async event => {
+        event.preventDefault();
+
+        const form = event.currentTarget;
+        const button = form.querySelector('[type="submit"]');
+        const data = new FormData(form);
+
+        button.disabled = true;
+        button.textContent = 'Saving...';
+
+        try {
+          await AURUM.CrewAPI.updateProfessionalProfile(profile.id, {
+            tagline: data.get('tagline'),
+            logo_url: data.get('logo_url'),
+            banner_url: data.get('banner_url'),
+            website_url: data.get('website_url'),
+            location: data.get('location'),
+            expertise: String(data.get('expertise') || '')
+              .split(',')
+              .map(item => item.trim())
+              .filter(Boolean),
+            services: String(data.get('services') || '')
+              .split(',')
+              .map(item => item.trim())
+              .filter(Boolean),
+            is_public: form.elements.is_public.checked
+          });
+
+          AURUM.showToast('Professional profile updated.', 'gold');
+          editor.remove();
+          await this.openPublicCrewProfile(profile.id);
+
+        } catch (error) {
+          AURUM.showToast(error.message || 'Could not update profile.', 'error');
+          button.disabled = false;
+          button.textContent = 'Save Profile';
+        }
+      });
+  },
+
+  openPortfolioProjectEditor(profile, parentModal) {
+    const editor = document.createElement('div');
+    editor.className = 'modal-overlay';
+    editor.style.display = 'flex';
+
+    editor.innerHTML = `
+      <div class="modal crew-profile-editor">
+
+        <h3 class="modal-title">Add Portfolio Project</h3>
+
+        <form id="crew-portfolio-project-form">
+
+          <div class="input-group">
+            <label class="input-label">Project title</label>
+            <input class="input" name="title"
+              maxlength="100" required>
+          </div>
+
+          <div class="input-group">
+            <label class="input-label">Description</label>
+            <textarea class="input" name="description"
+              rows="4" maxlength="3000" required></textarea>
+          </div>
+
+          <div class="input-group">
+            <label class="input-label">Cover image URL</label>
+            <input class="input" name="cover_image_url"
+              type="url" placeholder="https://...">
+          </div>
+
+          <div class="input-group">
+            <label class="input-label">Project URL</label>
+            <input class="input" name="project_url"
+              type="url" placeholder="https://...">
+          </div>
+
+          <div class="input-group">
+            <label class="input-label">Technologies (comma separated)</label>
+            <input class="input" name="technologies"
+              placeholder="JavaScript, Cloudflare, React">
+          </div>
+
+          <div class="input-group">
+            <label class="input-label">Outcome / Result</label>
+            <textarea class="input" name="outcome"
+              rows="2" maxlength="500"></textarea>
+          </div>
+
+          <div class="crew-profile-editor-actions">
+            <button type="button" class="btn btn-ghost"
+              id="crew-portfolio-editor-cancel">
+              Cancel
+            </button>
+
+            <button type="submit" class="btn btn-primary">
+              Publish Project
+            </button>
+          </div>
+
+        </form>
+      </div>
+    `;
+
+    parentModal.appendChild(editor);
+
+    editor.addEventListener('click', event => {
+      if (event.target === editor) editor.remove();
+    });
+
+    editor.querySelector('#crew-portfolio-editor-cancel')
+      .addEventListener('click', () => editor.remove());
+
+    editor.querySelector('form')
+      .addEventListener('submit', async event => {
+        event.preventDefault();
+
+        const form = event.currentTarget;
+        const button = form.querySelector('[type="submit"]');
+        const data = new FormData(form);
+
+        button.disabled = true;
+        button.textContent = 'Publishing...';
+
+        try {
+          await AURUM.CrewAPI.addPortfolioProject(profile.id, {
+            title: data.get('title'),
+            description: data.get('description'),
+            cover_image_url: data.get('cover_image_url'),
+            project_url: data.get('project_url'),
+            technologies: String(data.get('technologies') || '')
+              .split(',')
+              .map(item => item.trim())
+              .filter(Boolean),
+            outcome: data.get('outcome')
+          });
+
+          AURUM.showToast('Portfolio project published.', 'gold');
+          editor.remove();
+          await this.openPublicCrewProfile(profile.id);
+
+        } catch (error) {
+          AURUM.showToast(error.message || 'Could not publish project.', 'error');
+          button.disabled = false;
+          button.textContent = 'Publish Project';
+        }
+      });
+  },
+
+  viewPortfolioProject(project) {
+    const modal = document.createElement('div');
+    modal.className = 'modal-overlay';
+    modal.style.display = 'flex';
+
+    modal.innerHTML = `
+      <div class="modal crew-profile-editor">
+
+        <button type="button" class="btn btn-ghost btn-sm"
+          id="crew-project-detail-close">
+          Close
+        </button>
+
+        ${project.cover_image_url ? `
+          <img src="${this.escape(project.cover_image_url)}"
+            alt="${this.escape(project.title)}"
+            style="width:100%;max-height:260px;object-fit:cover;border-radius:14px;margin:12px 0">
+        ` : ''}
+
+        <h2>${this.escape(project.title)}</h2>
+
+        <p class="crew-modal-description">
+          ${this.escape(project.description)}
+        </p>
+
+        ${project.outcome ? `
+          <section class="crew-profile-section">
+            <h3>Project Outcome</h3>
+            <p>${this.escape(project.outcome)}</p>
+          </section>
+        ` : ''}
+
+        <section class="crew-profile-section">
+          <h3>Technologies</h3>
+          <div class="crew-profile-tags">
+            ${(project.technologies || []).map(item => `
+              <span class="crew-profile-tag">${this.escape(item)}</span>
+            `).join('')}
+          </div>
+        </section>
+
+        ${project.project_url ? `
+          <a class="btn btn-primary btn-full"
+            href="${this.escape(project.project_url)}"
+            target="_blank"
+            rel="noopener noreferrer">
+            View Live Project ↗
+          </a>
+        ` : ''}
+
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    modal.addEventListener('click', event => {
+      if (event.target === modal) modal.remove();
+    });
+
+    modal.querySelector('#crew-project-detail-close')
+      ?.addEventListener('click', () => modal.remove());
+  },
 	
     async openCrewDetail(crewId) {
     if (!crewId) return;
