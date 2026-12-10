@@ -6260,6 +6260,28 @@ document.getElementById('btn-submit-arena-evidence')
 
 </div>
 
+        <section class="arena-live-participants">
+          <div class="arena-live-participants-head">
+            <div>
+              <span class="arena-live-kicker">THE LIVE STAGE</span>
+              <h5>Participants</h5>
+              <p>Manage invitations and see who's taking the stage.</p>
+            </div>
+            <span class="arena-live-participant-count"
+              data-live-participant-count>0 MEMBERS</span>
+          </div>
+
+          <div class="arena-live-invite-area"
+            data-live-invite-area></div>
+
+          <div class="arena-live-participant-list"
+            data-live-participant-list>
+            <div class="arena-live-participants-loading">
+              Loading participants…
+            </div>
+          </div>
+        </section>
+
                 <div class="arena-live-actions">
           ${
             isHost && isReady
@@ -6359,7 +6381,360 @@ document.getElementById('btn-submit-arena-evidence')
       `;
 
       this.bindLivePanelButtons(panel);
+	  this.bindLiveParticipantControls(panel);
+      await this.loadLiveParticipantControls(panel);
     }
+  },
+
+		  async loadLiveParticipantControls(panel) {
+    const list = panel.querySelector(
+      '[data-live-participant-list]'
+    );
+
+    const inviteArea = panel.querySelector(
+      '[data-live-invite-area]'
+    );
+
+    const count = panel.querySelector(
+      '[data-live-participant-count]'
+    );
+
+    const session = panel._liveSession;
+
+    if (!list || !session?.id) return;
+
+    try {
+      const data = await AURUM.LiveAPI.getParticipants(
+        session.id
+      );
+
+      const participants = data.participants || [];
+
+      if (count) {
+        count.textContent =
+          `${participants.length} MEMBER${participants.length === 1 ? '' : 'S'}`;
+      }
+
+      if (session.is_host && session.context_type === 'challenge') {
+        inviteArea.innerHTML = `
+          <form class="arena-live-invite-form"
+            data-live-invite-form>
+            <div class="arena-live-invite-input">
+              <span>@</span>
+              <input
+                type="text"
+                name="username"
+                maxlength="30"
+                placeholder="Enter participant username"
+                autocomplete="off"
+                required
+              >
+            </div>
+
+            <button class="btn btn-primary btn-sm" type="submit">
+              Invite to Spotlight
+            </button>
+          </form>
+          <p class="arena-live-invite-hint">
+            Only users who entered this Challenge can be invited.
+          </p>
+        `;
+      } else {
+        inviteArea.innerHTML = '';
+      }
+
+      if (!participants.length) {
+        list.innerHTML = `
+          <div class="arena-live-participants-empty">
+            <span>◎</span>
+            <strong>No participants yet</strong>
+            <p>Participants will appear here when they join the stage.</p>
+          </div>
+        `;
+      } else {
+        list.innerHTML = participants.map(participant => {
+          const name = this.escapeHTML(
+            participant.display_name ||
+            participant.username ||
+            'AURUM Member'
+          );
+
+          const username = this.escapeHTML(
+            participant.username || ''
+          );
+
+          const avatar = participant.avatar_url
+            ? `<img src="${this.escapeHTML(participant.avatar_url)}"
+                 alt="" loading="lazy">`
+            : `<span>${name.charAt(0).toUpperCase()}</span>`;
+
+          const role = participant.role === 'host'
+            ? 'HOST'
+            : participant.role === 'duel_competitor'
+              ? 'DUEL COMPETITOR'
+              : 'SPOTLIGHT GUEST';
+
+          const status = participant.status.toUpperCase();
+
+          let controls = '';
+
+          if (participant.is_current_user &&
+              participant.status === 'invited') {
+            controls = `
+              <div class="arena-live-participant-actions">
+                <button class="btn btn-primary btn-sm"
+                  data-live-participant-action="accept">
+                  Accept
+                </button>
+                <button class="btn btn-ghost btn-sm"
+                  data-live-participant-action="decline">
+                  Decline
+                </button>
+              </div>
+            `;
+          } else if (
+            participant.is_current_user &&
+            participant.status === 'accepted'
+          ) {
+            controls = `
+              <button class="btn btn-primary btn-sm"
+                data-live-participant-action="join-stage">
+                Join Stage
+              </button>
+            `;
+          } else if (
+            participant.is_current_user &&
+            participant.status === 'active'
+          ) {
+            controls = `
+              <span class="arena-live-stage-connected">
+                <i></i> ON STAGE
+              </span>
+            `;
+          } else if (
+            session.is_host &&
+            participant.role !== 'host'
+          ) {
+            controls = `
+              <button class="btn btn-ghost btn-sm"
+                data-live-participant-action="remove"
+                data-participant-id="${this.escapeHTML(participant.id)}">
+                Remove
+              </button>
+            `;
+          }
+
+          return `
+            <article class="arena-live-participant-card">
+              <div class="arena-live-participant-avatar">
+                ${avatar}
+              </div>
+
+              <div class="arena-live-participant-info">
+                <strong>${name}</strong>
+                <span>@${username}</span>
+                <div class="arena-live-participant-meta">
+                  <span>${role}</span>
+                  <span class="arena-live-participant-status
+                    is-${this.escapeHTML(participant.status)}">
+                    ${status}
+                  </span>
+                </div>
+              </div>
+
+              <div class="arena-live-participant-control">
+                ${controls}
+              </div>
+            </article>
+          `;
+        }).join('');
+      }
+
+    } catch (error) {
+      console.error(
+        '[AURUM Live] Participant roster failed:',
+        error
+      );
+
+      list.innerHTML = `
+        <div class="arena-live-participants-empty">
+          <strong>Participants unavailable</strong>
+          <p>Refresh the participant list to try again.</p>
+        </div>
+      `;
+    }
+  },
+
+
+  bindLiveParticipantControls(panel) {
+    if (!panel || panel._liveParticipantControlsBound) return;
+
+    panel._liveParticipantControlsBound = true;
+
+    panel.addEventListener('submit', async event => {
+      const form = event.target.closest(
+        '[data-live-invite-form]'
+      );
+
+      if (!form) return;
+
+      event.preventDefault();
+
+      const input = form.querySelector('[name="username"]');
+      const username = input?.value.trim();
+
+      if (!username) return;
+
+      const button = form.querySelector('button');
+      const feedback = panel.querySelector('.arena-live-feedback');
+
+      try {
+        button.disabled = true;
+
+        if (feedback) {
+          feedback.textContent = 'Sending Spotlight invitation…';
+        }
+
+        await AURUM.LiveAPI.inviteParticipant(
+          panel._liveSession.id,
+          username
+        );
+
+        form.reset();
+
+        if (feedback) {
+          feedback.textContent =
+            `Invitation sent to @${username.replace(/^@/, '')}.`;
+        }
+
+        await this.loadLiveParticipantControls(panel);
+
+      } catch (error) {
+        if (feedback) {
+          feedback.textContent =
+            error.message || 'Unable to send invitation.';
+        }
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    panel.addEventListener('click', async event => {
+      const button = event.target.closest(
+        '[data-live-participant-action]'
+      );
+
+      if (!button || !panel.contains(button)) return;
+
+      const action = button.dataset.liveParticipantAction;
+      const session = panel._liveSession;
+
+      if (!session?.id) return;
+
+      const feedback = panel.querySelector('.arena-live-feedback');
+
+      const setFeedback = message => {
+        if (feedback) feedback.textContent = message;
+      };
+
+      button.disabled = true;
+
+      try {
+        if (action === 'accept' || action === 'decline') {
+          setFeedback(
+            action === 'accept'
+              ? 'Accepting your invitation…'
+              : 'Declining invitation…'
+          );
+
+          await AURUM.LiveAPI.respondToInvitation(
+            session.id,
+            action
+          );
+
+          setFeedback(
+            action === 'accept'
+              ? 'Invitation accepted. You can now join the stage.'
+              : 'Invitation declined.'
+          );
+
+        } else if (action === 'remove') {
+          const participantId = button.dataset.participantId;
+
+          if (!participantId) return;
+
+          if (!window.confirm(
+            'Remove this participant from the Live stage?'
+          )) return;
+
+          await AURUM.LiveAPI.removeParticipant(
+            session.id,
+            participantId
+          );
+
+          setFeedback(
+            'Participant removed. You can now invite the next Spotlight guest.'
+          );
+
+        } else if (action === 'join-stage') {
+          if (!navigator.mediaDevices?.getUserMedia) {
+            throw new Error(
+              'Camera access requires a supported browser and secure connection.'
+            );
+          }
+
+          setFeedback('Requesting camera and microphone access…');
+
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+            video: {
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+              facingMode: 'user',
+            },
+          });
+
+          panel._livePreviewStream = stream;
+
+          setFeedback('Connecting you to the interactive stage…');
+
+          await this.connectLiveSfuPublisher(
+            session.id,
+            stream,
+            panel
+          );
+
+          const video = panel.querySelector('.arena-live-video');
+          const placeholder = panel.querySelector(
+            '.arena-live-video-placeholder'
+          );
+
+          if (video) {
+            video.srcObject = stream;
+            video.muted = true;
+            await video.play().catch(() => {});
+          }
+
+          placeholder?.classList.add('is-hidden');
+
+          setFeedback('You are connected to the interactive stage.');
+        }
+
+        await this.loadLiveParticipantControls(panel);
+
+      } catch (error) {
+        console.error(
+          '[AURUM Live] Participant action failed:',
+          error
+        );
+
+        setFeedback(
+          error.message || 'Unable to complete participant action.'
+        );
+      } finally {
+        button.disabled = false;
+      }
+    });
   },
 
   bindLivePanelButtons(panel) {
