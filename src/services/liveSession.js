@@ -1443,27 +1443,29 @@ let allocatedMids = [];
     };
 
   } catch (error) {
+    } catch (error) {
     console.error(
       '[AURUM Live SFU] Participant publishing failed',
-		if (sfu && sfuSession?.sessionId) {
-  try {
-    await closeSfuSessionTracks(
-      sfu,
-      sfuSession.sessionId,
-      allocatedMids
-    );
-  } catch (cleanupError) {
-    console.error(
-      '[AURUM Live SFU] Failed publisher cleanup failed',
-      {
-        sessionId: sfuSession.sessionId,
-        error: cleanupError.message,
-      }
-    );
-  }
-	}
       error.message
     );
+
+    if (sfu && sfuSession?.sessionId) {
+      try {
+        await closeSfuSessionTracks(
+          sfu,
+          sfuSession.sessionId,
+          allocatedMids
+        );
+      } catch (cleanupError) {
+        console.error(
+          '[AURUM Live SFU] Failed publisher cleanup failed',
+          {
+            sessionId: sfuSession.sessionId,
+            error: cleanupError.message,
+          }
+        );
+      }
+    }
 
     return {
       error: 'Unable to establish the Live stage connection. Please reconnect and try again.',
