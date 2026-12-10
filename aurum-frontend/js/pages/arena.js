@@ -7331,7 +7331,6 @@ document.getElementById('btn-submit-arena-evidence')
     });
   },
 
-
   async connectLiveSfuPublisher(sessionId, stream, panel) {
     if (panel._liveSfuPublisherPeer) {
       throw new Error(
@@ -7341,7 +7340,7 @@ document.getElementById('btn-submit-arena-evidence')
 
     const peer = new RTCPeerConnection();
 
-panel._liveSfuPublisherPeer = peer;
+    panel._liveSfuPublisherPeer = peer;
 
     try {
       const transceivers = [];
@@ -7418,24 +7417,12 @@ panel._liveSfuPublisherPeer = peer;
 
     } catch (error) {
       peer.close();
- if (subscription?.connection_id) {
-        AURUM.LiveAPI.closeSubscription(
-          sessionId,
-          subscription.connection_id
-        ).catch(cleanupError => {
-          console.warn(
-            '[AURUM Live] Failed to close incomplete subscription:',
-            cleanupError.message
-          );
-        });
-      }
-
-      panel._liveSfuViewerConnectionId = null;
-      panel._liveSfuViewerSessionId = null;
 
       if (panel._liveSfuPublisherPeer === peer) {
         panel._liveSfuPublisherPeer = null;
       }
+
+      panel._liveSfuPublisherSessionId = null;
 
       throw error;
     }
@@ -7450,13 +7437,12 @@ panel._liveSfuPublisherPeer = peer;
         return panel._liveSfuViewerPeer;
       }
 
-      panel._liveSfuViewerPeer.close();
-      panel._liveSfuViewerPeer = null;
+      await this.closeLiveSfuViewer(panel);
     }
 
     let subscription = null;
 
-    // Allow the host a short window to finish publishing.
+    // Give the host time to finish publishing.
     for (let attempt = 0; attempt < 6; attempt++) {
       subscription = await AURUM.LiveAPI.subscribe(sessionId);
 
@@ -7476,8 +7462,30 @@ panel._liveSfuPublisherPeer = peer;
       subscription.waiting_for_publishers ||
       !subscription.session_description
     ) {
+      if (subscription?.connection_id) {
+        AURUM.LiveAPI.closeSubscription(
+          sessionId,
+          subscription.connection_id
+        ).catch(() => {});
+      }
+
       throw new Error(
         'The host has not published interactive stage media yet.'
+      );
+    }
+
+    const stage = panel.querySelector(
+      '.arena-live-sfu-stage'
+    );
+
+    if (!stage) {
+      AURUM.LiveAPI.closeSubscription(
+        sessionId,
+        subscription.connection_id
+      ).catch(() => {});
+
+      throw new Error(
+        'The interactive stage display is unavailable.'
       );
     }
 
@@ -7494,102 +7502,98 @@ panel._liveSfuPublisherPeer = peer;
 
     const participantStreams = new Map();
 
-    const stage = panel.querySelector(
-      '.arena-live-sfu-stage'
-    );
-
-    if (!stage) {
-      peer.close();
-      panel._liveSfuViewerPeer = null;
-
-      throw new Error(
-        'The interactive stage display is unavailable.'
-      );
-    }
-
     stage.innerHTML = '';
 
-        peer.ontrack = event => {
-      const mid = String(
-        event.transceiver?.mid ?? ''
+    try {
+      // Apply the SFU offer before generating our answer.
+      await peer.setRemoteDescription(
+        subscription.session_description
       );
 
-      const publication = publications.get(mid);
-
-      const participantKey =
-        publication?.participant_id ||
-        publication?.user_id ||
-        `track-${mid}`;
-
-      let participant = participantStreams.get(
-        participantKey
-      );
-
-      if (!participant) {
-        const tile = document.createElement('article');
-        tile.className = 'arena-live-sfu-tile';
-
-        const video = document.createElement('video');
-        video.autoplay = true;
-        video.playsInline = true;
-        video.controls = true;
-        video.muted = false;
-        video.className = 'arena-live-sfu-video';
-
-        const identity = document.createElement('div');
-        identity.className = 'arena-live-sfu-identity';
-
-        const label = document.createElement('strong');
-        label.className = 'arena-live-sfu-name';
-        label.textContent =
-          publication?.display_name ||
-          publication?.username ||
-          'Live participant';
-
-        const liveBadge = document.createElement('span');
-        liveBadge.className = 'arena-live-sfu-live-badge';
-        liveBadge.textContent = 'LIVE';
-
-        identity.append(label, liveBadge);
-        tile.append(video, identity);
-        stage.appendChild(tile);
-
-        participant = {
-          stream: new MediaStream(),
-          video,
-        };
-
-        participantStreams.set(
-          participantKey,
-          participant
+      peer.ontrack = event => {
+        const mid = String(
+          event.transceiver?.mid ?? ''
         );
 
-        video.addEventListener('click', () => {
-          video.play().catch(() => {});
-        });
-      }
+        const publication = publications.get(mid);
 
-      if (
-        !participant.stream.getTracks().some(
-          track => track.id === event.track.id
-        )
-      ) {
-        participant.stream.addTrack(event.track);
-      }
+        const participantKey =
+          publication?.participant_id ||
+          publication?.user_id ||
+          `track-${mid}`;
 
-      participant.video.srcObject = participant.stream;
+        let participant = participantStreams.get(
+          participantKey
+        );
 
-      participant.video.play().catch(() => {
-        const identity = participant.video.nextElementSibling;
+        if (!participant) {
+          const tile = document.createElement('article');
+          tile.className = 'arena-live-sfu-tile';
 
-        if (identity) {
-          identity.setAttribute(
-            'aria-label',
-            'Live video. Tap to enable playback.'
+          const video = document.createElement('video');
+
+          video.autoplay = true;
+          video.playsInline = true;
+          video.controls = true;
+          video.muted = false;
+          video.className = 'arena-live-sfu-video';
+
+          const identity = document.createElement('div');
+          identity.className = 'arena-live-sfu-identity';
+
+          const label = document.createElement('strong');
+          label.className = 'arena-live-sfu-name';
+
+          label.textContent =
+            publication?.display_name ||
+            publication?.username ||
+            'Live participant';
+
+          const liveBadge = document.createElement('span');
+          liveBadge.className = 'arena-live-sfu-live-badge';
+          liveBadge.textContent = 'LIVE';
+
+          identity.append(label, liveBadge);
+          tile.append(video, identity);
+          stage.appendChild(tile);
+
+          participant = {
+            stream: new MediaStream(),
+            video,
+          };
+
+          participantStreams.set(
+            participantKey,
+            participant
           );
+
+          video.addEventListener('click', () => {
+            video.play().catch(() => {});
+          });
         }
-      });
-    };
+
+        if (
+          !participant.stream.getTracks().some(
+            track => track.id === event.track.id
+          )
+        ) {
+          participant.stream.addTrack(event.track);
+        }
+
+        participant.video.srcObject = participant.stream;
+
+        participant.video.play().catch(() => {
+          const identity =
+            participant.video.nextElementSibling;
+
+          if (identity) {
+            identity.setAttribute(
+              'aria-label',
+              'Live video. Tap to enable playback.'
+            );
+          }
+        });
+      };
 
       const answer = await peer.createAnswer();
 
@@ -7603,7 +7607,7 @@ panel._liveSfuPublisherPeer = peer;
         peer.localDescription
       );
 
-     await this.waitForLiveConnection(peer);
+      await this.waitForLiveConnection(peer);
 
       panel._liveSfuViewerConnectionId =
         subscription.connection_id;
@@ -7611,32 +7615,33 @@ panel._liveSfuPublisherPeer = peer;
       panel._liveSfuViewerSessionId = sessionId;
 
       return peer;
+
     } catch (error) {
       peer.close();
-  if (subscription?.connection_id) {
-        AURUM.LiveAPI.closeSubscription(
-          sessionId,
-          subscription.connection_id
-        ).catch(cleanupError => {
-          console.warn(
-            '[AURUM Live] Failed to close incomplete subscription:',
-            cleanupError.message
-          );
-        });
-      }
-
-      panel._liveSfuViewerConnectionId = null;
-      panel._liveSfuViewerSessionId = null;
 
       if (panel._liveSfuViewerPeer === peer) {
         panel._liveSfuViewerPeer = null;
       }
 
+      panel._liveSfuViewerConnectionId = null;
+      panel._liveSfuViewerSessionId = null;
+
+      if (subscription?.connection_id) {
+        try {
+          await AURUM.LiveAPI.closeSubscription(
+            sessionId,
+            subscription.connection_id
+          );
+        } catch (cleanupError) {
+          console.warn(
+            '[AURUM Live] Failed to close incomplete subscription:',
+            cleanupError.message
+          );
+        }
+      }
+
       stage.innerHTML = `
-        <div class="arena-live-sfu-empty"
-          style="padding:14px;border:1px solid var(--color-border);
-          border-radius:var(--radius-md);text-align:center;
-          color:var(--color-text-muted);font-size:var(--text-xs);">
+        <div class="arena-live-sfu-empty">
           Interactive stage connection unavailable.
         </div>
       `;
