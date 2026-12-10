@@ -1975,6 +1975,21 @@ export async function renegotiateLiveViewerSubscription(
         sfu,
         connection.sfu_session_id
       );
+		      await db.prepare(`
+        UPDATE arena_live_sfu_subscriptions
+        SET status = 'closed',
+            updated_at = ?
+        WHERE id = ?
+          AND live_session_id = ?
+          AND user_id = ?
+          AND status = 'pending'
+      `).bind(
+        nowISO(),
+        connectionId,
+        sessionId,
+        userId
+      ).run();
+		
     } catch (cleanupError) {
       console.error(
         '[AURUM Live SFU] Failed renegotiation cleanup',
