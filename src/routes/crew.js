@@ -80,6 +80,14 @@ import {
   updateCrewAsset,
 } from '../services/crewTreasury.js';
 
+import {
+  getPublicCrewProfile,
+  updateCrewProfessionalProfile,
+  createCrewPortfolioProject,
+  updateCrewPortfolioProject,
+  deleteCrewPortfolioProject,
+} from '../services/crewProfile.js';
+
 
 export async function handleCrewRoutes(path, method, request, env) {
   const db = env.DB;
