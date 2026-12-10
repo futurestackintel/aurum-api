@@ -7438,6 +7438,7 @@ document.getElementById('btn-submit-arena-evidence')
     panel._liveSfuReconnectInProgress = true;
 
     try {
+		let retry = false;
       const sessionId = panel._liveSession?.id;
 
       if (!sessionId) {
@@ -7486,7 +7487,7 @@ document.getElementById('btn-submit-arena-evidence')
           'The interactive stage has reconnected successfully.';
       }
 
-    } catch (error) {
+        } catch (error) {
       console.warn(
         '[AURUM Live SFU] Interactive stage reconnection failed:',
         error.message
@@ -7497,11 +7498,15 @@ document.getElementById('btn-submit-arena-evidence')
           `Interactive stage recovery failed: ${error.message}`;
       }
 
-      this.scheduleLiveSfuReconnect(panel, role);
+      retry = true;
 
     } finally {
       panel._liveSfuReconnectInProgress = false;
-    }
+
+      if (retry) {
+        this.scheduleLiveSfuReconnect(panel, role);
+      }
+	}
 
   }, delays[attempt]);
 },
@@ -8107,17 +8112,17 @@ async closeLiveSfuViewer(panel) {
     if (!panel) return;
 
     this.stopLiveRosterSync(panel);
+	  clearTimeout(panel._liveSfuReconnectTimer);
+
+panel._liveSfuReconnectTimer = null;
+panel._liveSfuReconnectAttempts = 0;
+panel._liveSfuReconnectInProgress = false;
 
     if (panel._liveSfuPublisherPeer) {
       panel._liveSfuPublisherPeer.ontrack = null;
       panel._liveSfuPublisherPeer.onconnectionstatechange = null;
       panel._liveSfuPublisherPeer.close();
       panel._liveSfuPublisherPeer = null;
-	clearTimeout(panel._liveSfuReconnectTimer);
-
-panel._liveSfuReconnectTimer = null;
-panel._liveSfuReconnectAttempts = 0;
-panel._liveSfuReconnectInProgress = false;
     }
 
     // Start cleanup immediately; new subscriptions wait for it.
