@@ -231,29 +231,74 @@ export async function handleLiveRoutes(path, method, request, env) {
     }
   }
 
-    const liveParticipantMatch = path.match(
-    /^\/api\/arena\/live-sessions\/([^/]+)\/participants(?:\/([^/]+))?(?:\/(invite|respond|remove))?$/
+    
+      } else {
+        return jsonResponse(
+          { error: 'Method not allowed' },
+          405
+        );
+      }
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error },
+          400
+        );
+      }
+
+      return jsonResponse(result);
+    } catch (error) {
+      console.error(
+        '[AURUM Live SFU] Participant route failed',
+        error.message
+      );
+
+      return jsonResponse(
+        { error: 'Unable to process Live participant request' },
+        500
+      );
+    }
+  }
+	
+      const participantRosterMatch = path.match(
+    /^\/api\/arena\/live-sessions\/([^/]+)\/participants$/
   );
 
-  if (liveParticipantMatch) {
-    const sessionId = liveParticipantMatch[1];
-    const participantId = liveParticipantMatch[2] || null;
-    const action = liveParticipantMatch[3] || null;
+  const participantInviteMatch = path.match(
+    /^\/api\/arena\/live-sessions\/([^/]+)\/participants\/invite$/
+  );
+
+  const participantRespondMatch = path.match(
+    /^\/api\/arena\/live-sessions\/([^/]+)\/participants\/respond$/
+  );
+
+  const participantRemoveMatch = path.match(
+    /^\/api\/arena\/live-sessions\/([^/]+)\/participants\/([^/]+)\/remove$/
+  );
+
+  if (
+    participantRosterMatch ||
+    participantInviteMatch ||
+    participantRespondMatch ||
+    participantRemoveMatch
+  ) {
+    const sessionId = (
+      participantRosterMatch ||
+      participantInviteMatch ||
+      participantRespondMatch ||
+      participantRemoveMatch
+    )[1];
 
     try {
       let result;
 
-      if (!action && method === 'GET') {
+      if (participantRosterMatch && method === 'GET') {
         result = await getLiveParticipantRoster(
           sessionId,
           user.id,
           env
         );
-      } else if (
-        action === 'invite' &&
-        method === 'POST' &&
-        !participantId
-      ) {
+      } else if (participantInviteMatch && method === 'POST') {
         const body = await request.json();
 
         result = await inviteLiveParticipant(
@@ -262,11 +307,7 @@ export async function handleLiveRoutes(path, method, request, env) {
           body,
           env
         );
-      } else if (
-        action === 'respond' &&
-        method === 'POST' &&
-        !participantId
-      ) {
+      } else if (participantRespondMatch && method === 'POST') {
         const body = await request.json();
 
         result = await respondToLiveInvitation(
@@ -275,14 +316,10 @@ export async function handleLiveRoutes(path, method, request, env) {
           body,
           env
         );
-      } else if (
-        action === 'remove' &&
-        method === 'POST' &&
-        participantId
-      ) {
+      } else if (participantRemoveMatch && method === 'POST') {
         result = await removeLiveParticipant(
           sessionId,
-          participantId,
+          participantRemoveMatch[2],
           user.id,
           env
         );
@@ -313,42 +350,3 @@ export async function handleLiveRoutes(path, method, request, env) {
       );
     }
   }
-	
-    if (action === 'end' && method === 'POST') {
-      const result = await endLiveSession(
-        sessionId,
-        user.id,
-        env
-      );
-
-      if (result.error) {
-        return jsonResponse({ error: result.error }, 400);
-      }
-
-      return jsonResponse(result);
-    }
-
-    if (action === 'cancel' && method === 'POST') {
-      const result = await cancelLiveSession(
-        sessionId,
-        user.id,
-        env
-      );
-
-      if (result.error) {
-        return jsonResponse({ error: result.error }, 400);
-      }
-
-      return jsonResponse(result);
-    }
-
-    return jsonResponse({ error: 'Method not allowed' }, 405);
-  } catch (error) {
-    console.error('[AURUM Live] Route failed', error.message);
-
-    return jsonResponse(
-      { error: 'Unable to process Live Session request' },
-      500
-    );
-  }
-}
