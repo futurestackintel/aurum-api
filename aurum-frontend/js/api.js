@@ -212,8 +212,16 @@ openChallengeForParticipation: (id, data) =>
     data
   ),
 
-  joinChallenge:   (id) =>
-    apiRequest('POST', `/api/challenges/${id}/join`),
+    joinChallenge: (id) =>
+    apiRequest(
+      'POST',
+      `/api/challenges/${encodeURIComponent(id)}/join`,
+      null,
+      true,
+      {
+        'Idempotency-Key': crypto.randomUUID(),
+      }
+    ),
 
   submitProof:     (id, data) =>
     apiRequest('POST', `/api/challenges/${id}/proof`, data),
