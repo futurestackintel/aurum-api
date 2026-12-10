@@ -162,7 +162,67 @@ export async function createLiveSession(clerkId, body, env) {
       remote.playbackUrl,
       now,
       now
+        ).run();
+
+    // Register the host in the participant roster.
+    await db.prepare(`
+      INSERT INTO arena_live_sfu_participants (
+        id,
+        live_session_id,
+        user_id,
+        role,
+        status,
+        stage_slot,
+        invited_at,
+        responded_at,
+        joined_at,
+        created_at,
+        updated_at
+      )
+      VALUES (?, ?, ?, 'host', 'active', ?, ?, ?, ?, ?, ?)
+    `).bind(
+      crypto.randomUUID(),
+      sessionId,
+      userId,
+      contextType === 'duel' ? 1 : null,
+      now,
+      now,
+      now,
+      now,
+      now
     ).run();
+
+    // A Duel's other competitor is automatically invited.
+    if (contextType === 'duel') {
+      const opponentId = context.duel.challenger_id === userId
+        ? context.duel.target_id
+        : context.duel.challenger_id;
+
+      await db.prepare(`
+        INSERT INTO arena_live_sfu_participants (
+          id,
+          live_session_id,
+          user_id,
+          role,
+          status,
+          stage_slot,
+          invited_by_user_id,
+          invited_at,
+          created_at,
+          updated_at
+        )
+        VALUES (?, ?, ?, 'duel_competitor', 'invited',
+                2, ?, ?, ?, ?)
+      `).bind(
+        crypto.randomUUID(),
+        sessionId,
+        opponentId,
+        userId,
+        now,
+        now,
+        now
+      ).run();
+    }
 
     return {
       created: true,
@@ -379,6 +439,12 @@ export async function getLiveSession(sessionId, clerkId, env) {
       return { error: 'Unable to retrieve broadcast credentials' };
     }
   }
+
+      result.participants = await loadLiveParticipantRoster(
+    sessionId,
+    clerkId,
+    env
+  ).then(data => data.participants || []);
 
   return { session: result };
 }
@@ -951,4 +1017,391 @@ export async function getLiveSponsorBreak(
     status: session.status,
     sponsor_break: await getActiveSponsorBreak(sessionId, db)
   };
+}
+
+async function loadLiveParticipantRoster(
+  sessionId,
+  clerkId,
+  env
+) {
+  const userId = await resolveUserId(clerkId, env.DB);
+
+  if (!userId) return { error: 'User not found' };
+
+  const session = await env.DB.prepare(`
+    SELECT id
+    FROM arena_live_sessions
+    WHERE id = ?
+  `).bind(sessionId).first();
+
+  if (!session) return { error: 'Live Session not found' };
+
+  const rows = await env.DB.prepare(`
+    SELECT
+      p.id,
+      p.user_id,
+      p.role,
+      p.status,
+      p.stage_slot,
+      p.invited_at,
+      p.responded_at,
+      p.joined_at,
+      p.left_at,
+      u.username,
+      u.display_name,
+      u.avatar_url
+    FROM arena_live_sfu_participants p
+    JOIN users u ON u.id = p.user_id
+    WHERE p.live_session_id = ?
+      AND p.status NOT IN ('removed', 'left')
+    ORDER BY
+      CASE p.role
+        WHEN 'host' THEN 0
+        WHEN 'duel_competitor' THEN 1
+        ELSE 2
+      END,
+      p.created_at ASC
+  `).bind(sessionId).all();
+
+  return {
+    participants: (rows.results || []).map(row => ({
+      id: row.id,
+      user_id: row.user_id,
+      username: row.username,
+      display_name: row.display_name,
+      avatar_url: row.avatar_url,
+      role: row.role,
+      status: row.status,
+      stage_slot: row.stage_slot,
+      invited_at: row.invited_at,
+      responded_at: row.responded_at,
+      joined_at: row.joined_at,
+      left_at: row.left_at,
+    })),
+  };
+}
+
+export async function inviteLiveParticipant(
+  sessionId,
+  clerkId,
+  body,
+  env
+) {
+  const db = env.DB;
+  const userId = await resolveUserId(clerkId, db);
+
+  if (!userId) return { error: 'User not found' };
+
+  const session = await db.prepare(`
+    SELECT id, creator_id, context_type, challenge_id,
+           duel_id, status
+    FROM arena_live_sessions
+    WHERE id = ?
+  `).bind(sessionId).first();
+
+  if (!session) return { error: 'Live Session not found' };
+
+  if (session.creator_id !== userId) {
+    return { error: 'Only the Live host can invite participants' };
+  }
+
+  if (!['ready', 'live'].includes(session.status)) {
+    return { error: 'This Live Session is no longer active' };
+  }
+
+  if (session.context_type !== 'challenge') {
+    return {
+      error: 'Duel competitors are invited automatically',
+    };
+  }
+
+  const username = String(body?.username || '')
+    .trim()
+    .replace(/^@/, '')
+    .toLowerCase();
+
+  if (!/^[a-z0-9_.]{2,30}$/.test(username)) {
+    return { error: 'Enter a valid AURUM username' };
+  }
+
+  const invitee = await db.prepare(`
+    SELECT id, username, display_name, avatar_url
+    FROM users
+    WHERE username = ?
+      AND COALESCE(is_suspended, 0) = 0
+      AND deleted_at IS NULL
+  `).bind(username).first();
+
+  if (!invitee) {
+    return { error: 'AURUM user not found' };
+  }
+
+  if (invitee.id === userId) {
+    return { error: 'You cannot invite yourself' };
+  }
+
+  const entry = await db.prepare(`
+    SELECT id
+    FROM challenge_entries
+    WHERE challenge_id = ?
+      AND user_id = ?
+      AND status NOT IN ('disqualified')
+  `).bind(session.challenge_id, invitee.id).first();
+
+  if (!entry) {
+    return {
+      error: 'Only participants who entered this Challenge can be invited',
+    };
+  }
+
+  const existing = await db.prepare(`
+    SELECT id, status
+    FROM arena_live_sfu_participants
+    WHERE live_session_id = ?
+      AND user_id = ?
+  `).bind(sessionId, invitee.id).first();
+
+  const now = nowISO();
+
+  if (existing) {
+    if (!['declined', 'removed', 'left'].includes(existing.status)) {
+      return {
+        error: 'This user already has a Live invitation or participant record',
+      };
+    }
+
+    await db.prepare(`
+      UPDATE arena_live_sfu_participants
+      SET role = 'spotlight',
+          status = 'invited',
+          stage_slot = NULL,
+          invited_by_user_id = ?,
+          producer_session_id = NULL,
+          consumer_session_id = NULL,
+          camera_track_name = NULL,
+          audio_track_name = NULL,
+          invited_at = ?,
+          responded_at = NULL,
+          joined_at = NULL,
+          left_at = NULL,
+          updated_at = ?
+      WHERE id = ?
+    `).bind(
+      userId,
+      now,
+      now,
+      existing.id
+    ).run();
+  } else {
+    await db.prepare(`
+      INSERT INTO arena_live_sfu_participants (
+        id,
+        live_session_id,
+        user_id,
+        role,
+        status,
+        invited_by_user_id,
+        invited_at,
+        created_at,
+        updated_at
+      )
+      VALUES (?, ?, ?, 'spotlight', 'invited', ?, ?, ?, ?)
+    `).bind(
+      crypto.randomUUID(),
+      sessionId,
+      invitee.id,
+      userId,
+      now,
+      now,
+      now
+    ).run();
+  }
+
+  return {
+    invited: true,
+    participant: {
+      user_id: invitee.id,
+      username: invitee.username,
+      display_name: invitee.display_name,
+      avatar_url: invitee.avatar_url,
+      role: 'spotlight',
+      status: 'invited',
+    },
+  };
+}
+
+export async function respondToLiveInvitation(
+  sessionId,
+  clerkId,
+  body,
+  env
+) {
+  const db = env.DB;
+  const userId = await resolveUserId(clerkId, db);
+
+  if (!userId) return { error: 'User not found' };
+
+  const action = body?.action;
+
+  if (!['accept', 'decline'].includes(action)) {
+    return { error: 'Action must be accept or decline' };
+  }
+
+  const session = await db.prepare(`
+    SELECT id, status, context_type
+    FROM arena_live_sessions
+    WHERE id = ?
+  `).bind(sessionId).first();
+
+  if (!session) return { error: 'Live Session not found' };
+
+  if (!['ready', 'live'].includes(session.status)) {
+    return { error: 'This Live Session is no longer active' };
+  }
+
+  const participant = await db.prepare(`
+    SELECT id, role, status
+    FROM arena_live_sfu_participants
+    WHERE live_session_id = ?
+      AND user_id = ?
+  `).bind(sessionId, userId).first();
+
+  if (!participant || participant.status !== 'invited') {
+    return { error: 'No pending invitation was found' };
+  }
+
+  const now = nowISO();
+  const nextStatus = action === 'accept'
+    ? 'accepted'
+    : 'declined';
+
+  const stageSlot = action === 'accept'
+    ? participant.role === 'duel_competitor' ? 2 : 1
+    : null;
+
+  try {
+    const update = await db.prepare(`
+      UPDATE arena_live_sfu_participants
+      SET status = ?,
+          stage_slot = ?,
+          responded_at = ?,
+          updated_at = ?
+      WHERE id = ?
+        AND user_id = ?
+        AND status = 'invited'
+    `).bind(
+      nextStatus,
+      stageSlot,
+      now,
+      now,
+      participant.id,
+      userId
+    ).run();
+
+    if (!update.meta?.changes) {
+      return {
+        error: 'Invitation state changed. Refresh and try again.',
+      };
+    }
+  } catch (error) {
+    console.error(
+      '[AURUM Live SFU] Invitation response failed',
+      error.message
+    );
+
+    return {
+      error: 'The stage position is unavailable. Please try again.',
+    };
+  }
+
+  return {
+    responded: true,
+    status: nextStatus,
+    stage_slot: stageSlot,
+  };
+}
+
+export async function removeLiveParticipant(
+  sessionId,
+  participantId,
+  clerkId,
+  env
+) {
+  const db = env.DB;
+  const userId = await resolveUserId(clerkId, db);
+
+  if (!userId) return { error: 'User not found' };
+
+  const session = await db.prepare(`
+    SELECT id, creator_id, status
+    FROM arena_live_sessions
+    WHERE id = ?
+  `).bind(sessionId).first();
+
+  if (!session) return { error: 'Live Session not found' };
+
+  if (session.creator_id !== userId) {
+    return { error: 'Only the Live host can remove participants' };
+  }
+
+  if (!['ready', 'live'].includes(session.status)) {
+    return { error: 'This Live Session is no longer active' };
+  }
+
+  const participant = await db.prepare(`
+    SELECT id, role, user_id
+    FROM arena_live_sfu_participants
+    WHERE id = ?
+      AND live_session_id = ?
+  `).bind(participantId, sessionId).first();
+
+  if (!participant) {
+    return { error: 'Live participant not found' };
+  }
+
+  if (participant.role === 'host') {
+    return { error: 'The host cannot be removed from their own Live Session' };
+  }
+
+  const now = nowISO();
+
+  await db.prepare(`
+    UPDATE arena_live_sfu_participants
+    SET status = 'removed',
+        stage_slot = NULL,
+        left_at = ?,
+        updated_at = ?
+    WHERE id = ?
+      AND live_session_id = ?
+  `).bind(
+    now,
+    now,
+    participantId,
+    sessionId
+  ).run();
+
+  return {
+    removed: true,
+    participant_id: participantId,
+  };
+}
+
+export async function getLiveParticipantRoster(
+  sessionId,
+  clerkId,
+  env
+) {
+  return getLiveParticipantRosterInternal(
+    sessionId,
+    clerkId,
+    env
+  );
+}
+
+async function getLiveParticipantRosterInternal(
+  sessionId,
+  clerkId,
+  env
+) {
+  return getLiveParticipantRoster(sessionId, clerkId, env);
 }
