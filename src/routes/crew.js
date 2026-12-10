@@ -71,6 +71,9 @@ import {
   approveCrewSpendRequest,
   cosignCrewTreasurySpend,
   vetoCrewTreasurySpend,
+  disburseCrewTreasuryAdvance,
+  submitCrewTreasuryAdvanceEvidence,
+  reconcileCrewTreasuryAdvance,
 } from '../services/crewTreasury.js';
 
 
@@ -1452,6 +1455,285 @@ if (roleMatch && method === 'DELETE') {
     }
   }
 
+	  // ==========================================================
+  // CREW TREASURY — BATCH 4.1
+  // ==========================================================
+
+  const treasuryMatch = path.match(
+    /^\/api\/crews\/([^/]+)\/treasury$/
+  );
+
+  if (treasuryMatch && method === 'GET') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      const result = await getCrewTreasury(
+        treasuryMatch[1],
+        user.id,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 403);
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Get Crew Treasury error:', err);
+      return jsonResponse({
+        error: 'Unable to load Crew Treasury.',
+      }, 500);
+    }
+  }
+
+
+  const treasuryAuditMatch = path.match(
+    /^\/api\/crews\/([^/]+)\/treasury\/audit$/
+  );
+
+  if (treasuryAuditMatch && method === 'GET') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      const url = new URL(request.url);
+      const limit = Number(url.searchParams.get('limit') || 50);
+
+      const result = await getCrewTreasuryAuditHistory(
+        treasuryAuditMatch[1],
+        user.id,
+        limit,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 403);
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Crew Treasury audit error:', err);
+      return jsonResponse({
+        error: 'Unable to load Treasury audit history.',
+      }, 500);
+    }
+  }
+
+
+  const spendCreateMatch = path.match(
+    /^\/api\/crews\/([^/]+)\/spend$/
+  );
+
+  if (spendCreateMatch && method === 'POST') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      const body = await request.json();
+
+      const result = await createCrewSpendRequest(
+        spendCreateMatch[1],
+        user.id,
+        body,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
+      return jsonResponse(result, 201);
+    } catch (err) {
+      console.error('Create Crew spending request error:', err);
+      return jsonResponse({
+        error: 'Unable to create the spending request.',
+      }, 500);
+    }
+  }
+
+
+  const spendApproveMatch = path.match(
+    /^\/api\/crew-treasury-spends\/([^/]+)\/approve$/
+  );
+
+  if (spendApproveMatch && method === 'POST') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      const result = await approveCrewSpendRequest(
+        spendApproveMatch[1],
+        user.id,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Approve Crew spending request error:', err);
+      return jsonResponse({
+        error: 'Unable to approve this spending request.',
+      }, 500);
+    }
+  }
+
+
+  const spendCosignMatch = path.match(
+    /^\/api\/crew-treasury-spends\/([^/]+)\/cosign$/
+  );
+
+  if (spendCosignMatch && method === 'POST') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      const result = await cosignCrewTreasurySpend(
+        spendCosignMatch[1],
+        user.id,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Crew spending co-sign error:', err);
+      return jsonResponse({
+        error: 'Unable to record the co-signature.',
+      }, 500);
+    }
+  }
+
+
+  const spendVetoMatch = path.match(
+    /^\/api\/crew-treasury-spends\/([^/]+)\/veto$/
+  );
+
+  if (spendVetoMatch && method === 'POST') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      const body = await request.json();
+
+      const result = await vetoCrewTreasurySpend(
+        spendVetoMatch[1],
+        user.id,
+        body.reason,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Crew spending veto error:', err);
+      return jsonResponse({
+        error: 'Unable to veto this spending request.',
+      }, 500);
+    }
+  }
+
+
+  const advanceDisburseMatch = path.match(
+    /^\/api\/crew-treasury-spends\/([^/]+)\/disburse$/
+  );
+
+  if (advanceDisburseMatch && method === 'POST') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      const result = await disburseCrewTreasuryAdvance(
+        advanceDisburseMatch[1],
+        user.id,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Crew Treasury advance disbursement error:', err);
+      return jsonResponse({
+        error: 'Unable to disburse this purchaser advance.',
+      }, 500);
+    }
+  }
+
+
+  const advanceEvidenceMatch = path.match(
+    /^\/api\/crew-treasury-advances\/([^/]+)\/evidence$/
+  );
+
+  if (advanceEvidenceMatch && method === 'POST') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      const body = await request.json();
+
+      const result = await submitCrewTreasuryAdvanceEvidence(
+        advanceEvidenceMatch[1],
+        user.id,
+        body,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
+      return jsonResponse(result, 201);
+    } catch (err) {
+      console.error('Crew Treasury evidence submission error:', err);
+      return jsonResponse({
+        error: 'Unable to submit payment evidence.',
+      }, 500);
+    }
+  }
+
+
+  const advanceReconcileMatch = path.match(
+    /^\/api\/crew-treasury-advances\/([^/]+)\/reconcile$/
+  );
+
+  if (advanceReconcileMatch && method === 'POST') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      const body = await request.json();
+
+      const result = await reconcileCrewTreasuryAdvance(
+        advanceReconcileMatch[1],
+        user.id,
+        body,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Crew Treasury reconciliation error:', err);
+      return jsonResponse({
+        error: 'Unable to reconcile this purchaser advance.',
+      }, 500);
+    }
+	}
 
   return null;
 }
