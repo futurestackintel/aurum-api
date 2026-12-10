@@ -6358,8 +6358,8 @@ document.getElementById('btn-submit-arena-evidence')
         }
 	  }
 
-            this.bindLivePanelButtons(panel);
-
+    this.bindLivePanelButtons(panel);
+		
       const sponsorPanel = document.getElementById(
         'arena-sponsor-media-management'
       );
