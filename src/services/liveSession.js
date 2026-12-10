@@ -1128,13 +1128,15 @@ export async function publishLiveParticipant(
     return { error: 'This Live Session is no longer active' };
   }
 
-  const participant = await db.prepare(`
+    const participant = await db.prepare(`
     SELECT
       id,
       role,
       status,
       stage_slot,
-      producer_session_id
+      producer_session_id,
+      camera_track_mid,
+      audio_track_mid
     FROM arena_live_sfu_participants
     WHERE live_session_id = ?
       AND user_id = ?
@@ -1183,10 +1185,88 @@ export async function publishLiveParticipant(
     };
   }
 
+    // Recover a previous publisher only when Cloudflare confirms
+  // that every previously published track is inactive.
   if (participant.producer_session_id) {
-    return {
-      error: 'A publishing connection already exists. Reconnect after leaving the previous connection.',
-    };
+    try {
+      const sfu = new CloudflareRealtimeSfu(env);
+      const previousSessionId = participant.producer_session_id;
+
+      const previousState = await sfu.getSession(
+        previousSessionId
+      );
+
+      const previousMids = [
+        participant.camera_track_mid,
+        participant.audio_track_mid,
+      ]
+        .filter(mid => mid !== null && mid !== undefined)
+        .map(String);
+
+      const previousTracks = (previousState.tracks || [])
+        .filter(track =>
+          track.location === 'local' &&
+          previousMids.includes(String(track.mid))
+        );
+
+      const allPreviousTracksInactive =
+        previousMids.length > 0 &&
+        previousTracks.length === previousMids.length &&
+        previousTracks.every(track => track.status === 'inactive');
+
+      if (!allPreviousTracksInactive) {
+        return {
+          error: 'Your previous publishing connection is still active. Close it before reconnecting.',
+        };
+      }
+
+      // Close any remaining provider-side track resources.
+      await closeSfuSessionTracks(
+        sfu,
+        previousSessionId,
+        previousMids
+      );
+
+      // Clear only the exact publisher connection we inspected.
+      // This prevents concurrent requests from replacing a newer
+      // publishing connection.
+      const recovery = await db.prepare(`
+        UPDATE arena_live_sfu_participants
+        SET producer_session_id = NULL,
+            camera_track_name = NULL,
+            audio_track_name = NULL,
+            camera_track_mid = NULL,
+            audio_track_mid = NULL,
+            updated_at = ?
+        WHERE id = ?
+          AND live_session_id = ?
+          AND user_id = ?
+          AND producer_session_id = ?
+          AND status IN ('accepted', 'active')
+      `).bind(
+        nowISO(),
+        participant.id,
+        sessionId,
+        userId,
+        previousSessionId
+      ).run();
+
+      if (!recovery.meta?.changes) {
+        return {
+          error: 'Your publishing state changed during recovery. Please retry.',
+        };
+      }
+
+    } catch (error) {
+      console.error(
+        '[AURUM Live SFU] Previous publisher recovery failed',
+        error.message
+      );
+
+      return {
+        error: 'The previous publishing connection could not be safely recovered. Please retry.',
+      };
+    }
   }
 
   const offer = body?.session_description;
