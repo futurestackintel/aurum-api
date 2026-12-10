@@ -1,4 +1,5 @@
 import { CloudflareStreamProvider } from '../live/cloudflareStream.js';
+import { CloudflareRealtimeSfu } from '../live/cloudflareRealtimeSfu.js';
 
 function nowISO() {
   return new Date().toISOString();
@@ -1017,6 +1018,227 @@ export async function getLiveSponsorBreak(
     status: session.status,
     sponsor_break: await getActiveSponsorBreak(sessionId, db)
   };
+}
+
+export async function publishLiveParticipant(
+  sessionId,
+  clerkId,
+  body,
+  env
+) {
+  const db = env.DB;
+  const userId = await resolveUserId(clerkId, db);
+
+  if (!userId) {
+    return { error: 'User not found' };
+  }
+
+  const session = await db.prepare(`
+    SELECT id, context_type, status
+    FROM arena_live_sessions
+    WHERE id = ?
+  `).bind(sessionId).first();
+
+  if (!session) {
+    return { error: 'Live Session not found' };
+  }
+
+  if (!['ready', 'live'].includes(session.status)) {
+    return { error: 'This Live Session is no longer active' };
+  }
+
+  const participant = await db.prepare(`
+    SELECT
+      id,
+      role,
+      status,
+      stage_slot,
+      producer_session_id
+    FROM arena_live_sfu_participants
+    WHERE live_session_id = ?
+      AND user_id = ?
+  `).bind(sessionId, userId).first();
+
+  if (!participant) {
+    return {
+      error: 'You are not registered as a Live participant',
+    };
+  }
+
+  const canPublish =
+    (
+      participant.role === 'host' &&
+      participant.status === 'active'
+    ) ||
+    (
+      ['spotlight', 'duel_competitor'].includes(participant.role) &&
+      ['accepted', 'active'].includes(participant.status) &&
+      participant.stage_slot !== null
+    );
+
+  if (!canPublish) {
+    return {
+      error: 'You are not authorized to publish on this Live stage',
+    };
+  }
+
+  if (
+    session.context_type === 'challenge' &&
+    participant.role === 'spotlight' &&
+    participant.stage_slot !== 1
+  ) {
+    return {
+      error: 'Only the assigned Spotlight participant can publish',
+    };
+  }
+
+  if (
+    session.context_type === 'duel' &&
+    participant.role === 'duel_competitor' &&
+    ![1, 2].includes(Number(participant.stage_slot))
+  ) {
+    return {
+      error: 'A valid Duel stage position is required',
+    };
+  }
+
+  if (participant.producer_session_id) {
+    return {
+      error: 'A publishing connection already exists. Reconnect after leaving the previous connection.',
+    };
+  }
+
+  const offer = body?.session_description;
+  const requestedTracks = body?.tracks;
+
+  if (
+    !offer ||
+    offer.type !== 'offer' ||
+    typeof offer.sdp !== 'string' ||
+    offer.sdp.length < 20 ||
+    offer.sdp.length > 200000
+  ) {
+    return {
+      error: 'A valid WebRTC publishing offer is required',
+    };
+  }
+
+  if (
+    !Array.isArray(requestedTracks) ||
+    requestedTracks.length < 1 ||
+    requestedTracks.length > 2
+  ) {
+    return {
+      error: 'One or two publishing tracks are required',
+    };
+  }
+
+  const allowedTrackNames = ['camera', 'audio'];
+  const seenNames = new Set();
+  const seenMids = new Set();
+
+  const tracks = [];
+
+  for (const track of requestedTracks) {
+    const mid = String(track?.mid ?? '');
+    const trackName = String(track?.trackName ?? '');
+
+    if (
+      !mid ||
+      mid.length > 10 ||
+      !allowedTrackNames.includes(trackName) ||
+      seenNames.has(trackName) ||
+      seenMids.has(mid)
+    ) {
+      return {
+        error: 'The publishing track configuration is invalid',
+      };
+    }
+
+    seenNames.add(trackName);
+    seenMids.add(mid);
+
+    tracks.push({
+      location: 'local',
+      mid,
+      trackName,
+    });
+  }
+
+  let sfuSession;
+
+  try {
+    const sfu = new CloudflareRealtimeSfu(env);
+
+    sfuSession = await sfu.createSession();
+
+    const result = await sfu.addTracks(
+      sfuSession.sessionId,
+      {
+        sessionDescription: offer,
+        tracks,
+      }
+    );
+
+    if (
+      !result?.sessionDescription ||
+      result.sessionDescription.type !== 'answer' ||
+      typeof result.sessionDescription.sdp !== 'string'
+    ) {
+      throw new Error(
+        'The SFU did not return a valid publishing answer'
+      );
+    }
+
+    const now = nowISO();
+
+    const update = await db.prepare(`
+      UPDATE arena_live_sfu_participants
+      SET producer_session_id = ?,
+          camera_track_name = ?,
+          audio_track_name = ?,
+          status = 'active',
+          joined_at = COALESCE(joined_at, ?),
+          updated_at = ?
+      WHERE id = ?
+        AND live_session_id = ?
+        AND user_id = ?
+        AND producer_session_id IS NULL
+        AND status IN ('accepted', 'active')
+    `).bind(
+      sfuSession.sessionId,
+      seenNames.has('camera') ? 'camera' : null,
+      seenNames.has('audio') ? 'audio' : null,
+      now,
+      now,
+      participant.id,
+      sessionId,
+      userId
+    ).run();
+
+    if (!update.meta?.changes) {
+      throw new Error(
+        'Participant publishing state changed before it could be saved'
+      );
+    }
+
+    return {
+      published: true,
+      participant_id: participant.id,
+      producer_session_id: sfuSession.sessionId,
+      session_description: result.sessionDescription,
+    };
+
+  } catch (error) {
+    console.error(
+      '[AURUM Live SFU] Participant publishing failed',
+      error.message
+    );
+
+    return {
+      error: 'Unable to establish the Live stage connection. Please reconnect and try again.',
+    };
+  }
 }
 
 async function loadLiveParticipantRoster(
