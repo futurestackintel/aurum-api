@@ -232,35 +232,8 @@ export async function handleLiveRoutes(path, method, request, env) {
   }
 
     
-      } else {
-        return jsonResponse(
-          { error: 'Method not allowed' },
-          405
-        );
-      }
-
-      if (result.error) {
-        return jsonResponse(
-          { error: result.error },
-          400
-        );
-      }
-
-      return jsonResponse(result);
-    } catch (error) {
-      console.error(
-        '[AURUM Live SFU] Participant route failed',
-        error.message
-      );
-
-      return jsonResponse(
-        { error: 'Unable to process Live participant request' },
-        500
-      );
-    }
-  }
-	
-      const participantRosterMatch = path.match(
+      await respondToLiveInvitation(
+        const participantRosterMatch = path.match(
     /^\/api\/arena\/live-sessions\/([^/]+)\/participants$/
   );
 
@@ -350,3 +323,71 @@ export async function handleLiveRoutes(path, method, request, env) {
       );
     }
   }
+
+  const liveSessionMatch = path.match(
+    /^\/api\/arena\/live-sessions\/([^/]+)\/(start|end|cancel)$/
+  );
+
+  if (liveSessionMatch) {
+    const sessionId = liveSessionMatch[1];
+    const action = liveSessionMatch[2];
+
+    try {
+      if (action === 'start' && method === 'POST') {
+        const result = await startLiveSession(
+          sessionId,
+          user.id,
+          env
+        );
+
+        if (result.error) {
+          return jsonResponse({ error: result.error }, 400);
+        }
+
+        return jsonResponse(result);
+      }
+
+      if (action === 'end' && method === 'POST') {
+        const result = await endLiveSession(
+          sessionId,
+          user.id,
+          env
+        );
+
+        if (result.error) {
+          return jsonResponse({ error: result.error }, 400);
+        }
+
+        return jsonResponse(result);
+      }
+
+      if (action === 'cancel' && method === 'POST') {
+        const result = await cancelLiveSession(
+          sessionId,
+          user.id,
+          env
+        );
+
+        if (result.error) {
+          return jsonResponse({ error: result.error }, 400);
+        }
+
+        return jsonResponse(result);
+      }
+
+      return jsonResponse(
+        { error: 'Method not allowed' },
+        405
+      );
+    } catch (error) {
+      console.error('[AURUM Live] Route failed', error.message);
+
+      return jsonResponse(
+        { error: 'Unable to process Live Session request' },
+        500
+      );
+    }
+  }
+
+  return jsonResponse({ error: 'Route not found' }, 404);
+}
