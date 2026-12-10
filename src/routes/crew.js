@@ -101,13 +101,16 @@ export async function handleCrewRoutes(path, method, request, env) {
     /^\/api\/crews\/([^/]+)\/public-profile$/
   );
 
-  if (publicProfileMatch && method === 'GET') {
+    if (publicProfileMatch && method === 'GET') {
     try {
+      const user = await optionalAuth(request, env);
+
       const result = await getPublicCrewProfile(
         publicProfileMatch[1],
-        db
+        db,
+        user?.id || null
       );
-
+		
       if (result.error) {
         return jsonResponse({ error: result.error }, 404);
       }
