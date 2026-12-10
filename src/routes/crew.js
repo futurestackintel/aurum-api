@@ -74,6 +74,10 @@ import {
   disburseCrewTreasuryAdvance,
   submitCrewTreasuryAdvanceEvidence,
   reconcileCrewTreasuryAdvance,
+  createCrewSubscription,
+  updateCrewSubscription,
+  createCrewAsset,
+  updateCrewAsset,
 } from '../services/crewTreasury.js';
 
 
@@ -1734,6 +1738,138 @@ if (roleMatch && method === 'DELETE') {
       }, 500);
     }
 	}
+
+	  // ==========================================================
+  // CREW TREASURY — BATCH 4.3
+  // SUBSCRIPTIONS AND CREW ASSETS
+  // ==========================================================
+
+  const subscriptionCreateMatch = path.match(
+    /^\/api\/crews\/([^/]+)\/treasury\/subscriptions$/
+  );
+
+  if (subscriptionCreateMatch && method === 'POST') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      const body = await request.json();
+
+      const result = await createCrewSubscription(
+        subscriptionCreateMatch[1],
+        user.id,
+        body,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
+      return jsonResponse(result, 201);
+    } catch (err) {
+      console.error('Create Crew subscription error:', err);
+      return jsonResponse({
+        error: 'Unable to create the Crew subscription.',
+      }, 500);
+    }
+  }
+
+
+  const subscriptionUpdateMatch = path.match(
+    /^\/api\/crew-treasury-subscriptions\/([^/]+)$/
+  );
+
+  if (subscriptionUpdateMatch && method === 'PATCH') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      const body = await request.json();
+
+      const result = await updateCrewSubscription(
+        subscriptionUpdateMatch[1],
+        user.id,
+        body,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Update Crew subscription error:', err);
+      return jsonResponse({
+        error: 'Unable to update the Crew subscription.',
+      }, 500);
+    }
+  }
+
+
+  const assetCreateMatch = path.match(
+    /^\/api\/crews\/([^/]+)\/treasury\/assets$/
+  );
+
+  if (assetCreateMatch && method === 'POST') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      const body = await request.json();
+
+      const result = await createCrewAsset(
+        assetCreateMatch[1],
+        user.id,
+        body,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
+      return jsonResponse(result, 201);
+    } catch (err) {
+      console.error('Create Crew asset error:', err);
+      return jsonResponse({
+        error: 'Unable to register the Crew asset.',
+      }, 500);
+    }
+  }
+
+
+  const assetUpdateMatch = path.match(
+    /^\/api\/crew-treasury-assets\/([^/]+)$/
+  );
+
+  if (assetUpdateMatch && method === 'PATCH') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      const body = await request.json();
+
+      const result = await updateCrewAsset(
+        assetUpdateMatch[1],
+        user.id,
+        body,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Update Crew asset error:', err);
+      return jsonResponse({
+        error: 'Unable to update the Crew asset.',
+      }, 500);
+    }
+  }
 
   return null;
 }
