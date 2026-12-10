@@ -101,6 +101,126 @@ async function closeSfuSessionTracks(
   };
 }
 
+async function cleanupLiveSfuResources(sessionId, db, env) {
+  const participants = await db.prepare(`
+    SELECT
+      id,
+      producer_session_id,
+      camera_track_mid,
+      audio_track_mid
+    FROM arena_live_sfu_participants
+    WHERE live_session_id = ?
+      AND status IN ('invited', 'accepted', 'active')
+  `).bind(sessionId).all();
+
+  const subscriptions = await db.prepare(`
+    SELECT
+      id,
+      sfu_session_id
+    FROM arena_live_sfu_subscriptions
+    WHERE live_session_id = ?
+      AND status IN ('pending', 'active')
+  `).bind(sessionId).all();
+
+  const sfu = new CloudflareRealtimeSfu(env);
+  const now = nowISO();
+  const failures = [];
+
+  for (const participant of participants.results || []) {
+    try {
+      if (participant.producer_session_id) {
+        await closeSfuSessionTracks(
+          sfu,
+          participant.producer_session_id,
+          [
+            participant.camera_track_mid,
+            participant.audio_track_mid,
+          ]
+        );
+      }
+
+      await db.prepare(`
+        UPDATE arena_live_sfu_participants
+        SET status = 'left',
+            stage_slot = NULL,
+            producer_session_id = NULL,
+            consumer_session_id = NULL,
+            camera_track_name = NULL,
+            audio_track_name = NULL,
+            camera_track_mid = NULL,
+            audio_track_mid = NULL,
+            left_at = ?,
+            updated_at = ?
+        WHERE id = ?
+          AND live_session_id = ?
+          AND status IN ('invited', 'accepted', 'active')
+      `).bind(
+        now,
+        now,
+        participant.id,
+        sessionId
+      ).run();
+
+    } catch (error) {
+      failures.push({
+        type: 'participant',
+        id: participant.id,
+        error: error.message,
+      });
+
+      console.error(
+        '[AURUM Live SFU] Participant shutdown cleanup failed',
+        {
+          participantId: participant.id,
+          error: error.message,
+        }
+      );
+    }
+  }
+
+  for (const subscription of subscriptions.results || []) {
+    try {
+      await closeSfuSessionTracks(
+        sfu,
+        subscription.sfu_session_id
+      );
+
+      await db.prepare(`
+        UPDATE arena_live_sfu_subscriptions
+        SET status = 'closed',
+            updated_at = ?
+        WHERE id = ?
+          AND live_session_id = ?
+          AND status IN ('pending', 'active')
+      `).bind(
+        now,
+        subscription.id,
+        sessionId
+      ).run();
+
+    } catch (error) {
+      failures.push({
+        type: 'subscription',
+        id: subscription.id,
+        error: error.message,
+      });
+
+      console.error(
+        '[AURUM Live SFU] Subscription shutdown cleanup failed',
+        {
+          subscriptionId: subscription.id,
+          error: error.message,
+        }
+      );
+    }
+  }
+
+  return {
+    cleaned: true,
+    pending_cleanup_count: failures.length,
+  };
+}
+
 async function getContext(contextType, contextId, userId, db) {
   if (contextType === 'challenge') {
     const challenge = await db.prepare(`
@@ -670,10 +790,19 @@ export async function endLiveSession(sessionId, clerkId, env) {
     WHERE live_session_id = ?
       AND status = 'playing'
   `).bind(now, now, sessionId).run();
-  return {
+
+const sfuCleanup = await cleanupLiveSfuResources(
+    sessionId,
+    db,
+    env
+  );
+	
+    return {
     ended: true,
     status: 'ended',
     ended_at: now,
+    sfu_cleanup_pending: sfuCleanup.pending_cleanup_count > 0,
+    sfu_cleanup_pending_count: sfuCleanup.pending_cleanup_count,
   };
 }
 
@@ -744,6 +873,12 @@ export async function forceEndLiveSession(sessionId, env) {
       AND status = 'playing'
   `).bind(now, now, sessionId).run();
 
+	  const sfuCleanup = await cleanupLiveSfuResources(
+    sessionId,
+    db,
+    env
+  );
+
   let providerStopRequested = true;
 
   try {
@@ -758,11 +893,13 @@ export async function forceEndLiveSession(sessionId, env) {
     );
   }
 
-  return {
+    return {
     ended: true,
     status: 'ended',
     ended_at: now,
     provider_stop_requested: providerStopRequested,
+    sfu_cleanup_pending: sfuCleanup.pending_cleanup_count > 0,
+    sfu_cleanup_pending_count: sfuCleanup.pending_cleanup_count,
   };
 }
 
