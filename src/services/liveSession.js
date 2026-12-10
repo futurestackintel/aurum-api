@@ -1326,10 +1326,12 @@ export async function publishLiveParticipant(
     });
   }
 
-  let sfuSession;
+let sfu = null;
+let sfuSession = null;
+let allocatedMids = [];
 
   try {
-    const sfu = new CloudflareRealtimeSfu(env);
+    sfu = new CloudflareRealtimeSfu(env);
 
     sfuSession = await sfu.createSession();
 
@@ -1340,6 +1342,15 @@ export async function publishLiveParticipant(
         tracks,
       }
     );
+
+	  allocatedMids = Array.isArray(result?.tracks)
+  ? result.tracks
+      .filter(track =>
+        track?.mid !== undefined &&
+        track?.mid !== null
+      )
+      .map(track => String(track.mid))
+  : [];
 
         if (
       !result?.sessionDescription ||
@@ -1353,11 +1364,14 @@ export async function publishLiveParticipant(
     }
 
     const successfulTracks = result.tracks.filter(track =>
-      track &&
-      !track.errorCode &&
-      !track.errorDescription &&
-      track.mid !== undefined
-    );
+  track &&
+  !track.errorCode &&
+  !track.errorDescription &&
+  track.mid !== undefined &&
+  tracks.some(requested =>
+    requested.mid === String(track.mid)
+  )
+);
 
     if (successfulTracks.length === 0) {
       throw new Error(
@@ -1431,6 +1445,23 @@ export async function publishLiveParticipant(
   } catch (error) {
     console.error(
       '[AURUM Live SFU] Participant publishing failed',
+		if (sfu && sfuSession?.sessionId) {
+  try {
+    await closeSfuSessionTracks(
+      sfu,
+      sfuSession.sessionId,
+      allocatedMids
+    );
+  } catch (cleanupError) {
+    console.error(
+      '[AURUM Live SFU] Failed publisher cleanup failed',
+      {
+        sessionId: sfuSession.sessionId,
+        error: cleanupError.message,
+      }
+    );
+  }
+	}
       error.message
     );
 
@@ -1563,11 +1594,20 @@ export async function createLiveViewerSubscription(
     let audioInactive = false;
 
     for (const expected of expectedTracks) {
-      const providerTrack = providerState.tracks.find(track =>
-        track.location === 'local' &&
-        track.trackName === expected.name
-      );
+      if (
+  expected.mid === null ||
+  expected.mid === undefined
+) {
+  return {
+    error: 'A Live participant publication is missing its track identity. Please retry.',
+  };
+}
 
+const providerTrack = providerState.tracks.find(track =>
+  track.location === 'local' &&
+  track.trackName === expected.name &&
+  String(track.mid) === String(expected.mid)
+);
       if (!providerTrack) {
         // Missing provider state is not proof that the
         // publication is safely inactive.
