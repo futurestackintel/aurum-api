@@ -184,6 +184,9 @@ export async function getCrewTreasury(crewId, clerkId, db) {
       request.currency_code,
       request.amount_minor,
       request.reason,
+	  request.category,
+request.purchaser_user_id,
+purchaser.username AS purchaser_username,
       request.status,
       request.requested_by_role,
 	  request.requested_by_user_id,
@@ -203,12 +206,36 @@ export async function getCrewTreasury(crewId, clerkId, db) {
     FROM crew_treasury_spend_requests request
     LEFT JOIN users requester
       ON requester.id = request.requested_by_user_id
+	  LEFT JOIN users purchaser
+  ON purchaser.id = request.purchaser_user_id
     LEFT JOIN users approver
       ON approver.id = request.independent_approver_user_id
     WHERE request.crew_id = ?
     ORDER BY request.created_at DESC
     LIMIT 50
   `).bind(crewId).all();
+
+	const { results: advances } = await db.prepare(`
+  SELECT
+    advance.id,
+    advance.request_id,
+    advance.purchaser_user_id,
+    purchaser.username AS purchaser_username,
+    advance.currency_code,
+    advance.amount_minor,
+    advance.spent_amount_minor,
+    advance.returned_amount_minor,
+    advance.status,
+    advance.disbursed_at,
+    advance.evidence_submitted_at,
+    advance.reconciled_at
+  FROM crew_treasury_advances advance
+  LEFT JOIN users purchaser
+    ON purchaser.id = advance.purchaser_user_id
+  WHERE advance.crew_id = ?
+  ORDER BY advance.created_at DESC
+  LIMIT 50
+`).bind(crewId).all();
 
   return {
     treasury: {
@@ -217,6 +244,7 @@ export async function getCrewTreasury(crewId, clerkId, db) {
       balances,
       legacy_reconciliation: legacy || null,
       spend_requests: requests || [],
+	  advances: advances || [],
     },
   };
 }
@@ -270,6 +298,37 @@ export async function createCrewSpendRequest(
   if (!reason || reason.length > 1000) {
     return { error: 'A reason of 1–1000 characters is required' };
   }
+
+	const allowedCategories = [
+  'software_subscriptions',
+  'equipment_assets',
+  'project_expenses',
+  'operations',
+  'training_development',
+  'emergency',
+];
+
+const category = String(body.category || 'operations').trim();
+
+if (!allowedCategories.includes(category)) {
+  return { error: 'Choose a valid spending category' };
+}
+
+const purchaserUserId = String(body.purchaser_user_id || '').trim();
+
+if (!purchaserUserId) {
+  return { error: 'A designated purchaser is required' };
+}
+
+const purchaserMembership = await getMember(
+  crewId,
+  purchaserUserId,
+  db
+);
+
+if (!purchaserMembership) {
+  return { error: 'The designated purchaser must be a Crew member' };
+}
 
   let amountMinor;
 
@@ -366,36 +425,40 @@ export async function createCrewSpendRequest(
     atomicStatements: [
       db.prepare(`
         INSERT INTO crew_treasury_spend_requests (
-          id,
-          crew_id,
-          requested_by_user_id,
-          requested_by_role,
-          independent_approver_user_id,
-          independent_approver_role,
-          currency_code,
-          amount_minor,
-          reason,
-          status,
-          required_cosigns,
-          reservation_transaction_id,
-          created_at,
-          updated_at
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_approval', ?, ?, ?, ?)
+  id,
+  crew_id,
+  requested_by_user_id,
+  requested_by_role,
+  independent_approver_user_id,
+  independent_approver_role,
+  currency_code,
+  amount_minor,
+  reason,
+  category,
+  purchaser_user_id,
+  status,
+  required_cosigns,
+  reservation_transaction_id,
+  created_at,
+  updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_approval', ?, ?, ?, ?)
       `).bind(
         requestId,
-        crewId,
-        userId,
-        membership.role,
-        independentApprover.user_id,
-        approverRole,
-        currencyCode,
-        amountMinor,
-        reason,
-        moderators.length,
-        reservationTransactionId,
-        now,
-        now
+crewId,
+userId,
+membership.role,
+independentApprover.user_id,
+approverRole,
+currencyCode,
+amountMinor,
+reason,
+category,
+purchaserUserId,
+moderators.length,
+reservationTransactionId,
+now,
+now
       ),
 
       db.prepare(`
@@ -433,6 +496,8 @@ export async function createCrewSpendRequest(
       amount_minor: amountMinor,
       required_cosigns: moderators.length,
       independent_approver_role: approverRole,
+	  category,
+purchaser_user_id: purchaserUserId,
     },
   };
 }
