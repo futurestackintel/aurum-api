@@ -112,10 +112,13 @@ export async function handlePostRoutes(path, method, request, env) {
           )
 
           AND (
-            COALESCE(u.profile_visibility, 'members') = 'public'
-            OR ? IS NOT NULL
-            OR u.id = ?
-          )
+  COALESCE(u.profile_visibility, 'members') = 'public'
+  OR (
+    COALESCE(u.profile_visibility, 'members') = 'members'
+    AND ? IS NOT NULL
+  )
+  OR u.id = ?
+)
 
           AND (
             u.stealth_mode = 0
