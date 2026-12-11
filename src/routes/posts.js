@@ -59,15 +59,15 @@ export async function handlePostRoutes(path, method, request, env) {
         ? Math.min(Math.max(requestedLimit, 1), 50)
         : 20;
 
-      const cursor = url.searchParams.get('before');
+      const cursorTime = url.searchParams.get('before');
+      const cursorId = url.searchParams.get('before_id');
 
       if (
-        cursor &&
-        (
-          typeof cursor !== 'string' ||
-          cursor.length > 100 ||
-          Number.isNaN(Date.parse(cursor))
-        )
+        (cursorTime && Number.isNaN(Date.parse(cursorTime))) ||
+        (cursorTime && !cursorId) ||
+        (!cursorTime && cursorId) ||
+        (cursorTime && cursorTime.length > 100) ||
+        (cursorId && cursorId.length > 100)
       ) {
         return jsonResponse({
           error: 'Invalid activity cursor.'
@@ -86,70 +86,11 @@ export async function handlePostRoutes(path, method, request, env) {
           a.metadata_json,
           a.occurred_at,
 
-          CASE
-            WHEN (
-              u.stealth_mode = 1
-              AND u.id != ?
-            )
-            OR (
-              COALESCE(u.profile_visibility, 'members') = 'private'
-              AND u.id != ?
-            )
-            THEN NULL
-            ELSE u.id
-          END AS actor_id,
-
-          CASE
-            WHEN (
-              u.stealth_mode = 1
-              AND u.id != ?
-            )
-            OR (
-              COALESCE(u.profile_visibility, 'members') = 'private'
-              AND u.id != ?
-            )
-            THEN 'Anonymous'
-            ELSE u.username
-          END AS actor_username,
-
-          CASE
-            WHEN (
-              u.stealth_mode = 1
-              AND u.id != ?
-            )
-            OR (
-              COALESCE(u.profile_visibility, 'members') = 'private'
-              AND u.id != ?
-            )
-            THEN NULL
-            ELSE u.display_name
-          END AS actor_display_name,
-
-          CASE
-            WHEN (
-              u.stealth_mode = 1
-              AND u.id != ?
-            )
-            OR (
-              COALESCE(u.profile_visibility, 'members') = 'private'
-              AND u.id != ?
-            )
-            THEN NULL
-            ELSE u.avatar_url
-          END AS actor_avatar_url,
-
-          CASE
-            WHEN (
-              u.stealth_mode = 1
-              AND u.id != ?
-            )
-            OR (
-              COALESCE(u.profile_visibility, 'members') = 'private'
-              AND u.id != ?
-            )
-            THEN 0
-            ELSE u.is_verified
-          END AS actor_verified
+          u.id AS actor_id,
+          u.username AS actor_username,
+          u.display_name AS actor_display_name,
+          u.avatar_url AS actor_avatar_url,
+          u.is_verified AS actor_verified
 
         FROM general_ledger_activities a
 
@@ -171,7 +112,8 @@ export async function handlePostRoutes(path, method, request, env) {
           )
 
           AND (
-            COALESCE(u.profile_visibility, 'members') != 'private'
+            COALESCE(u.profile_visibility, 'members') = 'public'
+            OR ? IS NOT NULL
             OR u.id = ?
           )
 
@@ -183,6 +125,10 @@ export async function handlePostRoutes(path, method, request, env) {
           AND (
             ? IS NULL
             OR a.occurred_at < ?
+            OR (
+              a.occurred_at = ?
+              AND a.id < ?
+            )
           )
 
         ORDER BY
@@ -195,48 +141,63 @@ export async function handlePostRoutes(path, method, request, env) {
         viewerId,
         viewerId,
         viewerId,
-        viewerId,
-        viewerId,
-        viewerId,
-        viewerId,
-        viewerId,
-        viewerId,
-        viewerId,
-        viewerId,
-        cursor,
-        cursor,
-        limit
+        cursorTime,
+        cursorTime,
+        cursorTime,
+        cursorId,
+        limit + 1
       ).all();
 
-      const activities = results.map(activity => {
+      const hasMore = results.length > limit;
+      const pageResults = hasMore
+        ? results.slice(0, limit)
+        : results;
+
+      const activities = pageResults.map(activity => {
         let metadata = {};
 
         try {
-          metadata = JSON.parse(activity.metadata_json || '{}');
+          metadata = JSON.parse(
+            activity.metadata_json || '{}'
+          );
         } catch {
           metadata = {};
         }
 
+        const {
+          metadata_json,
+          ...safeActivity
+        } = activity;
+
         return {
-          ...activity,
+          ...safeActivity,
           metadata,
-          metadata_json: undefined,
         };
       });
+
+      const lastActivity = activities.length
+        ? activities[activities.length - 1]
+        : null;
 
       return jsonResponse({
         activities,
         pagination: {
           limit,
-          next_cursor: activities.length
-            ? activities[activities.length - 1].occurred_at
+          has_more: hasMore,
+          next_cursor: hasMore && lastActivity
+            ? {
+                occurred_at: lastActivity.occurred_at,
+                id: lastActivity.id,
+              }
             : null,
-          has_more: activities.length === limit,
         },
       });
 
     } catch (err) {
-      console.error('General Ledger activity feed error:', err);
+      console.error(
+        'General Ledger activity feed error:',
+        err
+      );
 
       return jsonResponse({
         error: 'Unable to load General Ledger activities.'
@@ -244,8 +205,159 @@ export async function handlePostRoutes(path, method, request, env) {
     }
   }
 
-  const profilePostsMatch = path.match(/^\\/api\\/profiles\\/([^/]+)\\/posts$/);
+  // ==========================================================
+  // PROFILE POSTS
+  // GET /api/profiles/:username/posts
+  // ==========================================================
 
+  const profilePostsMatch = path.match(
+    /^\/api\/profiles\/([^/]+)\/posts$/
+  );
+
+  if (profilePostsMatch && method === 'GET') {
+    try {
+      const username = decodeURIComponent(
+        profilePostsMatch[1]
+      );
+
+      const profile = await db.prepare(`
+        SELECT
+          id,
+          profile_visibility,
+          stealth_mode,
+          account_deleted,
+          deleted_at,
+          is_suspended
+        FROM users
+        WHERE username = ?
+      `).bind(username).first();
+
+      if (
+        !profile ||
+        profile.account_deleted ||
+        profile.deleted_at
+      ) {
+        return jsonResponse({
+          error: 'Profile not found'
+        }, 404);
+      }
+
+      const visibility =
+        profile.profile_visibility || 'members';
+
+      const session = await optionalAuth(request, env);
+
+      const viewerRecord = session.id
+        ? await db.prepare(`
+            SELECT id, is_suspended
+            FROM users
+            WHERE clerk_id = ?
+              AND account_deleted = 0
+              AND deleted_at IS NULL
+          `).bind(session.id).first()
+        : null;
+
+      const isOwner =
+        viewerRecord?.id === profile.id;
+
+      const viewer =
+        viewerRecord && !viewerRecord.is_suspended
+          ? viewerRecord
+          : null;
+
+      if (profile.is_suspended && !isOwner) {
+        return jsonResponse({
+          error: 'Profile not found'
+        }, 404);
+      }
+
+      if (visibility === 'private' && !isOwner) {
+        return jsonResponse({
+          error: 'This profile is private'
+        }, 403);
+      }
+
+      if (
+        visibility === 'members' &&
+        !viewer &&
+        !isOwner
+      ) {
+        return jsonResponse({
+          error: 'Sign in to view this profile'
+        }, 401);
+      }
+
+      if (profile.stealth_mode && !isOwner) {
+        return jsonResponse({
+          error: 'This profile is unavailable'
+        }, 404);
+      }
+
+      const posts = await getPublicProfilePosts(
+        profile.id,
+        db
+      );
+
+      return jsonResponse({ posts });
+
+    } catch (err) {
+      console.error(
+        'Get public profile posts error:',
+        err
+      );
+
+      return jsonResponse({
+        error: 'Unable to load profile activity.'
+      }, 500);
+    }
+  }
+
+  // ==========================================================
+  // INDIVIDUAL POST
+  // GET /api/posts/:id
+  // ==========================================================
+
+  const publicPostMatch = path.match(
+    /^\/api\/posts\/([^/]+)$/
+  );
+
+  if (publicPostMatch && method === 'GET') {
+    try {
+      const session = await optionalAuth(request, env);
+
+      const viewer = session.id
+        ? await db.prepare(`
+            SELECT id, league
+            FROM users
+            WHERE clerk_id = ?
+              AND account_deleted = 0
+              AND deleted_at IS NULL
+              AND is_suspended = 0
+          `).bind(session.id).first()
+        : null;
+
+      const post = await getPublicLedgerPost(
+        publicPostMatch[1],
+        db,
+        viewer?.id ?? null,
+        viewer?.league ?? null
+      );
+
+      return post
+        ? jsonResponse({ post })
+        : jsonResponse({
+            error: 'Post not found'
+          }, 404);
+
+    } catch (err) {
+      console.error('Get post error:', err);
+
+      return jsonResponse({
+        error: 'Unable to load post. Please try again.'
+      }, 500);
+    }
+  }
+        
   // ── POST /api/posts — create post with stake ────────────
   if (path === '/api/posts/social' && method === 'POST') {
     const user = await requireAuth(request, env);
