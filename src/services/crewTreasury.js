@@ -237,6 +237,62 @@ purchaser.username AS purchaser_username,
     LIMIT 50
   `).bind(crewId).all();
 
+	  const { results: distributions } = await db.prepare(`
+    SELECT
+      distribution.id,
+      distribution.currency_code,
+      distribution.total_amount_minor,
+      distribution.reason,
+      distribution.status,
+      distribution.requested_by_user_id,
+      requester.username AS requester_username,
+      distribution.independent_approver_user_id,
+      approver.username AS approver_username,
+      distribution.reservation_transaction_id,
+      distribution.distribution_transaction_id,
+      distribution.approved_at,
+      distribution.completed_at,
+      distribution.created_at
+    FROM crew_treasury_distributions distribution
+    LEFT JOIN users requester
+      ON requester.id = distribution.requested_by_user_id
+    LEFT JOIN users approver
+      ON approver.id = distribution.independent_approver_user_id
+    WHERE distribution.crew_id = ?
+    ORDER BY distribution.created_at DESC
+    LIMIT 50
+  `).bind(crewId).all();
+
+  const { results: distributionAllocations } = await db.prepare(`
+    SELECT
+      allocation.distribution_id,
+      allocation.recipient_user_id,
+      allocation.amount_minor,
+      allocation.currency_code,
+      recipient.username AS recipient_username
+    FROM crew_treasury_distribution_allocations allocation
+    LEFT JOIN users recipient
+      ON recipient.id = allocation.recipient_user_id
+    WHERE allocation.crew_id = ?
+    ORDER BY allocation.created_at ASC
+  `).bind(crewId).all();
+
+  const allocationsByDistribution = {};
+
+  for (const allocation of distributionAllocations || []) {
+    if (!allocationsByDistribution[allocation.distribution_id]) {
+      allocationsByDistribution[allocation.distribution_id] = [];
+    }
+
+    allocationsByDistribution[allocation.distribution_id].push(allocation);
+  }
+
+  const distributionHistory = (distributions || []).map(distribution => ({
+    ...distribution,
+    allocations:
+      allocationsByDistribution[distribution.id] || [],
+  }));
+
   const { results: subscriptions } = await db.prepare(`
     SELECT
       subscription.id,
@@ -355,6 +411,7 @@ purchaser.username AS purchaser_username,
           beneficiariesBySubscription[subscription.id] || [],
       })),
       assets: assets || [],
+	  distributions: distributionHistory,
       asset_custody_history: custodyHistory || [],
     },
   };
@@ -2706,6 +2763,549 @@ export async function updateCrewAsset(
       id: assetId,
       ...updates,
       updated_at: now,
+    },
+  };
+}
+
+export async function approveCrewEarningsDistribution(
+  distributionId,
+  clerkId,
+  db
+) {
+  const userId = await getUserId(clerkId, db);
+  if (!userId) return { error: 'User not found' };
+
+  const distribution = await db.prepare(`
+    SELECT *
+    FROM crew_treasury_distributions
+    WHERE id = ?
+  `).bind(distributionId).first();
+
+  if (!distribution) {
+    return { error: 'Earnings distribution not found' };
+  }
+
+  if (distribution.status !== 'pending_approval') {
+    return {
+      error: `This distribution is already ${distribution.status}`,
+    };
+  }
+
+  if (distribution.requested_by_user_id === userId) {
+    return { error: 'You cannot approve your own distribution' };
+  }
+
+  if (distribution.independent_approver_user_id !== userId) {
+    return {
+      error: 'Only the designated independent officer can approve this distribution',
+    };
+  }
+
+  const membership = await getMember(
+    distribution.crew_id,
+    userId,
+    db
+  );
+
+  if (
+    !membership ||
+    membership.role !== distribution.independent_approver_role
+  ) {
+    return {
+      error: 'Your officer appointment has changed. This approval is no longer valid.',
+    };
+  }
+
+  const crew = await db.prepare(`
+    SELECT is_frozen
+    FROM crews
+    WHERE id = ?
+  `).bind(distribution.crew_id).first();
+
+  if (!crew || crew.is_frozen) {
+    return { error: 'Crew Treasury is unavailable or frozen' };
+  }
+
+  const { results: allocations } = await db.prepare(`
+    SELECT *
+    FROM crew_treasury_distribution_allocations
+    WHERE distribution_id = ?
+    ORDER BY recipient_user_id ASC
+  `).bind(distributionId).all();
+
+  if (!allocations?.length) {
+    return { error: 'This distribution has no recipient allocations' };
+  }
+
+  const allocationTotal = allocations.reduce(
+    (sum, item) => sum + Number(item.amount_minor),
+    0
+  );
+
+  if (allocationTotal !== Number(distribution.total_amount_minor)) {
+    return { error: 'Distribution allocation totals do not match the request' };
+  }
+
+  const provisioning = new AccountProvisioningService(db);
+  const accounts = await getCrewAccounts(
+    distribution.crew_id,
+    distribution.currency_code,
+    db
+  );
+
+  const heldBalance = await getAccountBalance(
+    accounts.held.id,
+    db
+  );
+
+  if (heldBalance < allocationTotal) {
+    return { error: 'Reserved Treasury funds are insufficient' };
+  }
+
+  const entries = [
+    {
+      accountId: accounts.held.id,
+      currencyCode: distribution.currency_code,
+      side: 'debit',
+      amountMinor: allocationTotal,
+      description: 'Release reserved Crew earnings for member distribution',
+    },
+  ];
+
+  const recipientAccountIds = [];
+
+  for (const allocation of allocations) {
+    const recipientMembership = await getMember(
+      distribution.crew_id,
+      allocation.recipient_user_id,
+      db
+    );
+
+    if (!recipientMembership) {
+      return {
+        error: 'A selected recipient is no longer an active Crew member. Distribution cannot proceed.',
+      };
+    }
+
+    const provisioned = await provisioning.provisionUserAccounts(
+      allocation.recipient_user_id,
+      distribution.currency_code
+    );
+
+    const wallet = provisioned.accounts.find(
+      account =>
+        account.account_code ===
+        `USER:AVAILABLE:${allocation.recipient_user_id}:${distribution.currency_code}`
+    );
+
+    if (!wallet) {
+      return {
+        error: `Could not provision the ${distribution.currency_code} wallet for a recipient`,
+      };
+    }
+
+    recipientAccountIds.push({
+      allocationId: allocation.id,
+      accountId: wallet.id,
+    });
+
+    entries.push({
+      accountId: wallet.id,
+      currencyCode: distribution.currency_code,
+      side: 'credit',
+      amountMinor: Number(allocation.amount_minor),
+      description: 'Crew earnings received',
+    });
+  }
+
+  const transactionId = crypto.randomUUID();
+  const now = nowISO();
+  const ledger = new LedgerService(db);
+
+  await ledger.postTransaction({
+    transactionId,
+    idempotencyScope: 'crew-earnings-distribution',
+    idempotencyKey: distributionId,
+    sourceModule: 'crew_treasury',
+    transactionType: 'earnings_distribution',
+    actorType: 'member',
+    actorId: userId,
+    description: 'Approved Crew earnings distribution to member wallets',
+    reference: distributionId,
+    metadata: {
+      crew_id: distribution.crew_id,
+      distribution_id: distributionId,
+      currency_code: distribution.currency_code,
+      total_amount_minor: allocationTotal,
+      recipient_count: allocations.length,
+    },
+    entries,
+    atomicStatements: [
+      db.prepare(`
+        UPDATE crew_treasury_distributions
+        SET
+          status = 'processing',
+          approved_at = ?,
+          updated_at = ?
+        WHERE id = ?
+          AND status = 'pending_approval'
+      `).bind(now, now, distributionId),
+
+      ...recipientAccountIds.map(item => db.prepare(`
+        UPDATE crew_treasury_distribution_allocations
+        SET recipient_account_id = ?
+        WHERE id = ?
+      `).bind(item.accountId, item.allocationId)),
+
+      db.prepare(`
+        INSERT INTO crew_treasury_audit_events (
+          id,
+          crew_id,
+          request_id,
+          actor_user_id,
+          event_type,
+          details_json,
+          created_at
+        )
+        VALUES (?, ?, NULL, ?, 'earnings_distribution_approved', ?, ?)
+      `).bind(
+        crypto.randomUUID(),
+        distribution.crew_id,
+        userId,
+        JSON.stringify({
+          distribution_id: distributionId,
+          transaction_id: transactionId,
+          currency_code: distribution.currency_code,
+          total_amount_minor: allocationTotal,
+        }),
+        now
+      ),
+    ],
+    atomicStatementsAfterPosting: [
+      db.prepare(`
+        UPDATE crew_treasury_distributions
+        SET
+          status = 'completed',
+          distribution_transaction_id = ?,
+          completed_at = ?,
+          updated_at = ?
+        WHERE id = ?
+          AND status = 'processing'
+      `).bind(transactionId, now, now, distributionId),
+
+      db.prepare(`
+        INSERT INTO crew_treasury_audit_events (
+          id,
+          crew_id,
+          request_id,
+          actor_user_id,
+          event_type,
+          details_json,
+          created_at
+        )
+        VALUES (?, ?, NULL, ?, 'earnings_distribution_completed', ?, ?)
+      `).bind(
+        crypto.randomUUID(),
+        distribution.crew_id,
+        userId,
+        JSON.stringify({
+          distribution_id: distributionId,
+          transaction_id: transactionId,
+          currency_code: distribution.currency_code,
+          total_amount_minor: allocationTotal,
+        }),
+        now
+      ),
+    ],
+  });
+
+  return {
+    distribution: {
+      id: distributionId,
+      status: 'completed',
+      currency_code: distribution.currency_code,
+      total_amount_minor: allocationTotal,
+      transaction_id: transactionId,
+      recipient_count: allocations.length,
+    },
+  };
+}
+
+export async function createCrewEarningsDistribution(
+  crewId,
+  clerkId,
+  body,
+  db
+) {
+  const userId = await getUserId(clerkId, db);
+  if (!userId) return { error: 'User not found' };
+
+  const membership = await getMember(crewId, userId, db);
+
+  if (!membership || !['captain', 'treasurer'].includes(membership.role)) {
+    return {
+      error: 'Only the Captain or Treasurer can prepare earnings distributions',
+    };
+  }
+
+  const crew = await db.prepare(`
+    SELECT is_frozen FROM crews WHERE id = ?
+  `).bind(crewId).first();
+
+  if (!crew) return { error: 'Crew not found' };
+
+  if (crew.is_frozen) {
+    return { error: 'Crew Treasury is frozen' };
+  }
+
+  const currencyCode = String(body.currency_code || '')
+    .trim()
+    .toUpperCase();
+
+  if (!LAUNCH_CURRENCIES.includes(currencyCode)) {
+    return { error: 'Choose a supported settlement currency' };
+  }
+
+  const currency = await db.prepare(`
+    SELECT minor_unit_exponent
+    FROM financial_currencies
+    WHERE currency_code = ?
+      AND is_enabled = 1
+  `).bind(currencyCode).first();
+
+  if (!currency) {
+    return { error: `${currencyCode} is not currently enabled` };
+  }
+
+  const reason = String(body.reason || '').trim();
+
+  if (!reason || reason.length > 1000) {
+    return { error: 'A distribution reason of 1–1000 characters is required' };
+  }
+
+  if (
+    !Array.isArray(body.allocations) ||
+    body.allocations.length < 1 ||
+    body.allocations.length > 50
+  ) {
+    return { error: 'Select between 1 and 50 Crew recipients' };
+  }
+
+  const approverRole =
+    membership.role === 'captain' ? 'treasurer' : 'captain';
+
+  const approver = await db.prepare(`
+    SELECT user_id
+    FROM crew_members
+    WHERE crew_id = ?
+      AND role = ?
+    LIMIT 1
+  `).bind(crewId, approverRole).first();
+
+  if (!approver) {
+    return {
+      error: `A ${approverRole} must be appointed before submitting a distribution`,
+    };
+  }
+
+  const allocations = [];
+  const seenRecipients = new Set();
+  let totalAmountMinor = 0;
+
+  for (const item of body.allocations) {
+    const recipientId = String(item.user_id || '').trim();
+
+    if (!recipientId || seenRecipients.has(recipientId)) {
+      return { error: 'Each recipient must be selected only once' };
+    }
+
+    seenRecipients.add(recipientId);
+
+    const recipientMembership = await getMember(
+      crewId,
+      recipientId,
+      db
+    );
+
+    if (!recipientMembership) {
+      return {
+        error: 'Every distribution recipient must be an active Crew member',
+      };
+    }
+
+    let amountMinor;
+
+    try {
+      amountMinor = toMinorUnits(
+        String(item.amount ?? '').trim(),
+        currency.minor_unit_exponent
+      );
+    } catch (error) {
+      return { error: error.message };
+    }
+
+    if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+      return { error: 'Every member allocation must be greater than zero' };
+    }
+
+    totalAmountMinor += amountMinor;
+
+    if (!Number.isSafeInteger(totalAmountMinor)) {
+      return { error: 'The total distribution amount is too large' };
+    }
+
+    allocations.push({
+      userId: recipientId,
+      amountMinor,
+    });
+  }
+
+  const accounts = await getCrewAccounts(
+    crewId,
+    currencyCode,
+    db
+  );
+
+  const availableMinor = await getAccountBalance(
+    accounts.available.id,
+    db
+  );
+
+  if (availableMinor < totalAmountMinor) {
+    return {
+      error: 'Insufficient available Treasury balance',
+      available_minor: availableMinor,
+      requested_minor: totalAmountMinor,
+      currency_code: currencyCode,
+    };
+  }
+
+  const distributionId = crypto.randomUUID();
+  const reservationTransactionId = crypto.randomUUID();
+  const now = nowISO();
+
+  const ledger = new LedgerService(db);
+
+  await ledger.postTransaction({
+    transactionId: reservationTransactionId,
+    idempotencyScope: 'crew-earnings-distribution-reservation',
+    idempotencyKey: distributionId,
+    sourceModule: 'crew_treasury',
+    transactionType: 'distribution_reservation',
+    actorType: 'member',
+    actorId: userId,
+    description: 'Reserve Crew earnings for member distribution',
+    reference: distributionId,
+    metadata: {
+      crew_id: crewId,
+      distribution_id: distributionId,
+      currency_code: currencyCode,
+      total_amount_minor: totalAmountMinor,
+    },
+    entries: [
+      {
+        accountId: accounts.available.id,
+        currencyCode,
+        side: 'debit',
+        amountMinor: totalAmountMinor,
+        description: 'Crew earnings reserved for distribution',
+      },
+      {
+        accountId: accounts.held.id,
+        currencyCode,
+        side: 'credit',
+        amountMinor: totalAmountMinor,
+        description: 'Pending member earnings distribution',
+      },
+    ],
+    atomicStatements: [
+      db.prepare(`
+        INSERT INTO crew_treasury_distributions (
+          id,
+          crew_id,
+          requested_by_user_id,
+          requested_by_role,
+          independent_approver_user_id,
+          independent_approver_role,
+          currency_code,
+          total_amount_minor,
+          reason,
+          status,
+          reservation_transaction_id,
+          created_at,
+          updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_approval', ?, ?, ?)
+      `).bind(
+        distributionId,
+        crewId,
+        userId,
+        membership.role,
+        approver.user_id,
+        approverRole,
+        currencyCode,
+        totalAmountMinor,
+        reason,
+        reservationTransactionId,
+        now,
+        now
+      ),
+
+      ...allocations.map(allocation => db.prepare(`
+        INSERT INTO crew_treasury_distribution_allocations (
+          id,
+          distribution_id,
+          crew_id,
+          recipient_user_id,
+          amount_minor,
+          currency_code,
+          created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).bind(
+        crypto.randomUUID(),
+        distributionId,
+        crewId,
+        allocation.userId,
+        allocation.amountMinor,
+        currencyCode,
+        now
+      )),
+
+      db.prepare(`
+        INSERT INTO crew_treasury_audit_events (
+          id,
+          crew_id,
+          request_id,
+          actor_user_id,
+          event_type,
+          details_json,
+          created_at
+        )
+        VALUES (?, ?, NULL, ?, 'earnings_distribution_created', ?, ?)
+      `).bind(
+        crypto.randomUUID(),
+        crewId,
+        userId,
+        JSON.stringify({
+          distribution_id: distributionId,
+          currency_code: currencyCode,
+          total_amount_minor: totalAmountMinor,
+          recipient_count: allocations.length,
+        }),
+        now
+      ),
+    ],
+  });
+
+  return {
+    distribution: {
+      id: distributionId,
+      status: 'pending_approval',
+      currency_code: currencyCode,
+      total_amount_minor: totalAmountMinor,
+      recipient_count: allocations.length,
+      independent_approver_user_id: approver.user_id,
     },
   };
 }
