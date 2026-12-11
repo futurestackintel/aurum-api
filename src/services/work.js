@@ -173,7 +173,26 @@ export async function createWorkOpportunity(clientUserId, input, db) {
       return { error: 'Your account is unavailable for Work publishing' };
     }
 
-    const data = normalizeOpportunityInput(input);
+        const requestedCurrency = String(input?.currency || '').trim().toUpperCase();
+
+    const enabledCurrency = await db.prepare(`
+      SELECT currency_code
+      FROM financial_currencies
+      WHERE currency_code = ?
+        AND is_enabled = 1
+        AND currency_code IN ('NGN', 'USD', 'GHS', 'KES', 'ZAR')
+    `).bind(requestedCurrency).first();
+
+    if (!enabledCurrency) {
+      return {
+        error: 'Select an enabled AURUM settlement currency',
+      };
+    }
+
+    const data = normalizeOpportunityInput({
+      ...input,
+      currency: requestedCurrency,
+    });
     const id = newId();
     const now = nowISO();
 
@@ -2520,6 +2539,13 @@ export async function payWorkEngagement(
   if (engagement.client_user_id !== clientUserId) {
     return { error: 'Only the client can pay this engagement' };
   }
+	  if (engagement.provider_type === 'crew') {
+    return payCrewWorkEngagement(
+      engagement,
+      clientUserId,
+      db,
+    );
+	  }
 
   if (engagement.provider_type !== 'individual' ||
       !engagement.provider_user_id) {
@@ -2810,14 +2836,37 @@ export async function getWorkEngagementWorkspace(
       ORDER BY created_at ASC
     `).bind(engagementId).all(),
 	  
-	db.prepare(`
+	    db.prepare(`
       SELECT
-        id, payment_type, amount_minor, currency,
-        ledger_transaction_id, created_at
+        id,
+        payment_type,
+        amount_minor,
+        0 AS platform_fee_minor,
+        amount_minor AS crew_net_minor,
+        currency,
+        ledger_transaction_id,
+        created_at,
+        'individual' AS provider_type
       FROM work_payments
       WHERE engagement_id = ?
+
+      UNION ALL
+
+      SELECT
+        id,
+        payment_type,
+        amount_minor,
+        platform_fee_minor,
+        crew_net_minor,
+        currency,
+        ledger_transaction_id,
+        created_at,
+        'crew' AS provider_type
+      FROM work_crew_payments
+      WHERE engagement_id = ?
+
       ORDER BY created_at DESC
-    `).bind(engagementId).all(),
+    `).bind(engagementId, engagementId).all(),
 	]);
 
   const submissionRows = submissions.results || [];
@@ -2857,7 +2906,6 @@ export async function getWorkEngagementWorkspace(
     ['open', 'under_review'].includes(dispute.status);
 
   if (
-    engagement.provider_type === 'individual' &&
     engagement.client_user_id === userId &&
     !hasActiveDispute &&
     !['cancelled', 'disputed'].includes(engagement.status)
@@ -2896,6 +2944,14 @@ export async function getWorkEngagementWorkspace(
     }
   }
 
+	  const platformFeeMinor = engagement.provider_type === 'crew'
+    ? Math.floor(payableAmountMinor / 20)
+    : 0;
+
+  const crewNetMinor = engagement.provider_type === 'crew'
+    ? payableAmountMinor - platformFeeMinor
+    : 0;
+	
   return {
     success: true,
     engagement,
@@ -2916,6 +2972,8 @@ export async function getWorkEngagementWorkspace(
       can_pay: payableAmountMinor > 0,
       amount_minor: payableAmountMinor,
       payment_type: payableType,
+	  platform_fee_minor: platformFeeMinor,
+      crew_net_minor: crewNetMinor,
     },
   };
 }
