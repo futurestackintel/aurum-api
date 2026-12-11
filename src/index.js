@@ -39,7 +39,10 @@ import { processCrewBattleCron }        from './services/crew.js';
 import { requireAuth }                   from './middleware/auth.js';
 import { addScoreEvent }                from './services/aurumScore.js';
 import { publishNotification } from './services/notificationPublisher.js';
+
 import './services/notificationEventConsumer.js';
+import './services/generalLedgerActivity.js';
+
 import { processRegisteredEventDeliveries } from './services/eventConsumerRegistry.js';
 export { CrewChatRoom } from './durableObjects/CrewChatRoom.js';
 export { DmRoom } from './durableObjects/DmRoom.js';
