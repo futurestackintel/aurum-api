@@ -21,46 +21,230 @@ import {
   deletePost,
 } from '../services/proofOfStake.js';
 import { requireAuth, requireAdmin, optionalAuth } from '../middleware/auth.js';
-import { streakMiddleware }          from '../services/streak.js';
+import { streakMiddleware } from '../services/streak.js';
 
 export async function handlePostRoutes(path, method, request, env) {
   const db = env.DB;
 
-  const profilePostsMatch = path.match(/^\/api\/profiles\/([^/]+)\/posts$/);
-  if (profilePostsMatch && method === 'GET') {
+  // ==========================================================
+  // GENERAL LEDGER — PLATFORM ACTIVITY FEED
+  // GET /api/ledger/activities
+  // ==========================================================
+
+  if (path === '/api/ledger/activities' && method === 'GET') {
     try {
-      const username = decodeURIComponent(profilePostsMatch[1]);
-      const profile = await db.prepare(`SELECT id, profile_visibility, stealth_mode, account_deleted, deleted_at, is_suspended FROM users WHERE username = ?`).bind(username).first();
-      if (!profile || profile.account_deleted || profile.deleted_at) return jsonResponse({ error: 'Profile not found' }, 404);
-      const visibility = profile.profile_visibility || 'members';
       const session = await optionalAuth(request, env);
-      const viewerRecord = session.id ? await db.prepare(`SELECT id, is_suspended FROM users WHERE clerk_id = ? AND account_deleted = 0 AND deleted_at IS NULL`).bind(session.id).first() : null;
-      const isOwner = viewerRecord?.id === profile.id;
-      const viewer = viewerRecord && !viewerRecord.is_suspended ? viewerRecord : null;
-      if (profile.is_suspended && !isOwner) return jsonResponse({ error: 'Profile not found' }, 404);
-      if (visibility === 'private' && !isOwner) return jsonResponse({ error: 'This profile is private' }, 403);
-      if (visibility === 'members' && !viewer && !isOwner) return jsonResponse({ error: 'Sign in to view this profile' }, 401);
-      if (profile.stealth_mode && !isOwner) return jsonResponse({ error: 'This profile is unavailable' }, 404);
-      const posts = await getPublicProfilePosts(profile.id, db);
-      return jsonResponse({ posts });
+
+      const viewer = session.id
+        ? await db.prepare(`
+            SELECT id, league, is_suspended
+            FROM users
+            WHERE clerk_id = ?
+              AND account_deleted = 0
+              AND deleted_at IS NULL
+          `).bind(session.id).first()
+        : null;
+
+      const viewerId = viewer && !viewer.is_suspended
+        ? viewer.id
+        : null;
+
+      const url = new URL(request.url);
+
+      const requestedLimit = Number(
+        url.searchParams.get('limit') || 20
+      );
+
+      const limit = Number.isInteger(requestedLimit)
+        ? Math.min(Math.max(requestedLimit, 1), 50)
+        : 20;
+
+      const cursor = url.searchParams.get('before');
+
+      if (
+        cursor &&
+        (
+          typeof cursor !== 'string' ||
+          cursor.length > 100 ||
+          Number.isNaN(Date.parse(cursor))
+        )
+      ) {
+        return jsonResponse({
+          error: 'Invalid activity cursor.'
+        }, 400);
+      }
+
+      const { results } = await db.prepare(`
+        SELECT
+          a.id,
+          a.activity_type,
+          a.resource_type,
+          a.resource_id,
+          a.title,
+          a.summary,
+          a.visibility,
+          a.metadata_json,
+          a.occurred_at,
+
+          CASE
+            WHEN (
+              u.stealth_mode = 1
+              AND u.id != ?
+            )
+            OR (
+              COALESCE(u.profile_visibility, 'members') = 'private'
+              AND u.id != ?
+            )
+            THEN NULL
+            ELSE u.id
+          END AS actor_id,
+
+          CASE
+            WHEN (
+              u.stealth_mode = 1
+              AND u.id != ?
+            )
+            OR (
+              COALESCE(u.profile_visibility, 'members') = 'private'
+              AND u.id != ?
+            )
+            THEN 'Anonymous'
+            ELSE u.username
+          END AS actor_username,
+
+          CASE
+            WHEN (
+              u.stealth_mode = 1
+              AND u.id != ?
+            )
+            OR (
+              COALESCE(u.profile_visibility, 'members') = 'private'
+              AND u.id != ?
+            )
+            THEN NULL
+            ELSE u.display_name
+          END AS actor_display_name,
+
+          CASE
+            WHEN (
+              u.stealth_mode = 1
+              AND u.id != ?
+            )
+            OR (
+              COALESCE(u.profile_visibility, 'members') = 'private'
+              AND u.id != ?
+            )
+            THEN NULL
+            ELSE u.avatar_url
+          END AS actor_avatar_url,
+
+          CASE
+            WHEN (
+              u.stealth_mode = 1
+              AND u.id != ?
+            )
+            OR (
+              COALESCE(u.profile_visibility, 'members') = 'private'
+              AND u.id != ?
+            )
+            THEN 0
+            ELSE u.is_verified
+          END AS actor_verified
+
+        FROM general_ledger_activities a
+
+        JOIN users u
+          ON u.id = a.actor_id
+
+        WHERE a.removed_at IS NULL
+
+          AND u.account_deleted = 0
+          AND u.deleted_at IS NULL
+          AND u.is_suspended = 0
+
+          AND (
+            a.visibility = 'public'
+            OR (
+              a.visibility = 'members_only'
+              AND ? IS NOT NULL
+            )
+          )
+
+          AND (
+            COALESCE(u.profile_visibility, 'members') != 'private'
+            OR u.id = ?
+          )
+
+          AND (
+            u.stealth_mode = 0
+            OR u.id = ?
+          )
+
+          AND (
+            ? IS NULL
+            OR a.occurred_at < ?
+          )
+
+        ORDER BY
+          a.occurred_at DESC,
+          a.id DESC
+
+        LIMIT ?
+      `).bind(
+        viewerId,
+        viewerId,
+        viewerId,
+        viewerId,
+        viewerId,
+        viewerId,
+        viewerId,
+        viewerId,
+        viewerId,
+        viewerId,
+        viewerId,
+        viewerId,
+        cursor,
+        cursor,
+        limit
+      ).all();
+
+      const activities = results.map(activity => {
+        let metadata = {};
+
+        try {
+          metadata = JSON.parse(activity.metadata_json || '{}');
+        } catch {
+          metadata = {};
+        }
+
+        return {
+          ...activity,
+          metadata,
+          metadata_json: undefined,
+        };
+      });
+
+      return jsonResponse({
+        activities,
+        pagination: {
+          limit,
+          next_cursor: activities.length
+            ? activities[activities.length - 1].occurred_at
+            : null,
+          has_more: activities.length === limit,
+        },
+      });
+
     } catch (err) {
-      console.error('Get public profile posts error:', err);
-      return jsonResponse({ error: 'Unable to load profile activity.' }, 500);
+      console.error('General Ledger activity feed error:', err);
+
+      return jsonResponse({
+        error: 'Unable to load General Ledger activities.'
+      }, 500);
     }
   }
 
-  const publicPostMatch = path.match(/^\/api\/posts\/([^/]+)$/);
-  if (publicPostMatch && method === 'GET') {
-    try {
-      const session = await optionalAuth(request, env);
-      const viewer = session.id ? await db.prepare(`SELECT id, league FROM users WHERE clerk_id = ? AND account_deleted = 0 AND deleted_at IS NULL AND is_suspended = 0`).bind(session.id).first() : null;
-      const post = await getPublicLedgerPost(publicPostMatch[1], db, viewer?.id ?? null, viewer?.league ?? null);
-      return post ? jsonResponse({ post }) : jsonResponse({ error: 'Post not found' }, 404);
-    } catch (err) {
-      console.error('Get post error:', err);
-      return jsonResponse({ error: 'Unable to load post. Please try again.' }, 500);
-    }
-  }
+  const profilePostsMatch = path.match(/^\\/api\\/profiles\\/([^/]+)\\/posts$/);
 
   // ── POST /api/posts — create post with stake ────────────
   if (path === '/api/posts/social' && method === 'POST') {
@@ -71,28 +255,39 @@ export async function handlePostRoutes(path, method, request, env) {
       if (typeof body.content !== 'string' || !body.content.trim()) return jsonResponse({ error: 'Post content is required' }, 400);
       if (body.content.trim().length > 5000) return jsonResponse({ error: 'Post must be 5000 characters or fewer' }, 400);
       if (body.visibility !== undefined && !['public', 'members_only'].includes(body.visibility)) return jsonResponse({ error: 'Invalid visibility' }, 400);
-		const tipCurrencyCode = typeof body.tip_currency_code === 'string'
-  ? body.tip_currency_code.trim().toUpperCase()
-  : '';
+		      // Ordinary social publishing does not require users to
+      // choose a tipping currency.
+      //
+      // Migration 0077 requires a valid currency at database
+      // level, so USD is used as the default when none is supplied.
+      // This does not perform FX conversion or move money.
 
-if (!/^[A-Z]{3}$/.test(tipCurrencyCode)) {
-  return jsonResponse({
-    error: 'Choose a valid currency for tips on this post.'
-  }, 400);
-}
+      const requestedTipCurrency = typeof body.tip_currency_code === 'string'
+        ? body.tip_currency_code.trim().toUpperCase()
+        : '';
 
-const enabledCurrency = await db.prepare(`
-  SELECT currency_code
-  FROM financial_currencies
-  WHERE currency_code = ?
-    AND is_enabled = 1
-`).bind(tipCurrencyCode).first();
+      const tipCurrencyCode = requestedTipCurrency || 'USD';
 
-if (!enabledCurrency) {
-  return jsonResponse({
-    error: 'This tipping currency is not currently supported.'
-  }, 400);
-}
+      if (!/^[A-Z]{3}$/.test(tipCurrencyCode)) {
+        return jsonResponse({
+          error: 'Invalid tipping currency.'
+        }, 400);
+      }
+
+      const enabledCurrency = await db.prepare(`
+        SELECT currency_code
+        FROM financial_currencies
+        WHERE currency_code = ?
+          AND is_enabled = 1
+      `).bind(tipCurrencyCode).first();
+
+      if (!enabledCurrency) {
+        return jsonResponse({
+          error: requestedTipCurrency
+            ? 'This tipping currency is not currently supported.'
+            : 'The default tipping currency is currently unavailable.'
+        }, 400);
+	  }
       const author = await db.prepare(`SELECT id, username, display_name, avatar_url FROM users
         WHERE clerk_id = ? AND account_deleted = 0 AND deleted_at IS NULL AND is_suspended = 0`).bind(user.id).first();
       if (!author) return jsonResponse({ error: 'User not found' }, 404);
