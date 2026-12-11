@@ -853,6 +853,164 @@ if (recipientAllocations !== null) {
       ],
     });
   }
+	  /**
+   * Atomic Crew Work payment.
+   *
+   * Client pays gross amount.
+   * 5% goes to AURUM fee revenue.
+   * 95% goes to Crew Treasury.
+   */
+  async transferCrewWorkPayment({
+    senderUserId,
+    crewId,
+    actorUserId,
+    currencyCode,
+    amountMinor,
+    idempotencyKey,
+    transactionId,
+    paymentId,
+    paymentKey,
+    engagementId,
+    paymentType,
+    approvedMinutes = null,
+  }) {
+    senderUserId = requireText(senderUserId, 'Sender user ID');
+    crewId = requireText(crewId, 'Crew ID');
+    actorUserId = requireText(actorUserId, 'Actor user ID');
+    idempotencyKey = requireText(idempotencyKey, 'Idempotency key');
+    transactionId = requireText(transactionId, 'Transaction ID');
+    paymentId = requireText(paymentId, 'Payment ID');
+    paymentKey = requireText(paymentKey, 'Payment key');
+    engagementId = requireText(engagementId, 'Engagement ID');
+
+    currencyCode = validateCurrencyCode(currencyCode);
+    assertSafeMinorUnits(amountMinor);
+
+    if (amountMinor <= 0) {
+      throw new Error('Crew Work payment must be greater than zero');
+    }
+
+    if (actorUserId !== senderUserId) {
+      throw new Error('Only the client can initiate this payment');
+    }
+
+    if (!['fixed', 'hourly'].includes(paymentType)) {
+      throw new Error('Invalid Crew Work payment type');
+    }
+
+    const platformFeeMinor = Math.floor(amountMinor / 20);
+    const crewNetMinor = amountMinor - platformFeeMinor;
+
+    if (crewNetMinor <= 0) {
+      throw new Error('Invalid Crew settlement amount');
+    }
+
+    const clientAccount = await this.getOwnerAvailableAccount({
+      ownerType: 'user',
+      ownerId: senderUserId,
+      currencyCode,
+    });
+
+    const crewAccount = await this.getOwnerAvailableAccount({
+      ownerType: 'crew',
+      ownerId: crewId,
+      currencyCode,
+    });
+
+    const feeAccount = await this.accounts.provisionPlatformAccount({
+      accountType: 'fee_revenue',
+      currencyCode,
+    });
+
+    const entries = [
+      {
+        accountId: clientAccount.id,
+        currencyCode,
+        side: 'debit',
+        amountMinor,
+        description: 'Crew Work payment sent',
+      },
+      {
+        accountId: crewAccount.id,
+        currencyCode,
+        side: 'credit',
+        amountMinor: crewNetMinor,
+        description: 'Crew Work earnings received',
+      },
+    ];
+
+    if (platformFeeMinor > 0) {
+      entries.push({
+        accountId: feeAccount.id,
+        currencyCode,
+        side: 'credit',
+        amountMinor: platformFeeMinor,
+        description: 'AURUM Crew Work platform fee',
+      });
+    }
+
+    return this.ledger.postTransaction({
+      transactionId,
+      idempotencyScope: 'financial-crew-work-payment',
+      idempotencyKey,
+      sourceModule: 'work',
+      transactionType: 'crew_work_payment',
+      actorType: 'member',
+      actorId: actorUserId,
+      description: 'AURUM Crew Work payment settlement',
+      reference: engagementId,
+
+      metadata: {
+        engagement_id: engagementId,
+        crew_id: crewId,
+        payment_type: paymentType,
+        payment_key: paymentKey,
+        amount_minor: amountMinor,
+        platform_fee_minor: platformFeeMinor,
+        crew_net_minor: crewNetMinor,
+        currency_code: currencyCode,
+      },
+
+      entries,
+
+      atomicStatements: [
+        this.db.prepare(`
+          INSERT INTO work_crew_payments (
+            id,
+            engagement_id,
+            client_user_id,
+            provider_crew_id,
+            payment_type,
+            payment_key,
+            idempotency_key,
+            amount_minor,
+            platform_fee_minor,
+            crew_net_minor,
+            currency,
+            approved_minutes,
+            ledger_transaction_id,
+            created_at
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).bind(
+          paymentId,
+          engagementId,
+          senderUserId,
+          crewId,
+          paymentType,
+          paymentKey,
+          idempotencyKey,
+          amountMinor,
+          platformFeeMinor,
+          crewNetMinor,
+          currencyCode,
+          approvedMinutes,
+          transactionId,
+          new Date().toISOString(),
+        ),
+      ],
+    });
+			}
 	
   async returnPostStake({
     postId,
