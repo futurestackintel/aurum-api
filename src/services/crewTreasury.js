@@ -293,6 +293,25 @@ purchaser.username AS purchaser_username,
       allocationsByDistribution[distribution.id] || [],
   }));
 
+	  const { results: contributions } = await db.prepare(`
+    SELECT
+      contribution.id,
+      contribution.contributor_user_id,
+      contributor.username AS contributor_username,
+      contribution.currency_code,
+      contribution.amount_minor,
+      contribution.transaction_id,
+      contribution.status,
+      contribution.created_at,
+      contribution.completed_at
+    FROM crew_treasury_contributions contribution
+    LEFT JOIN users contributor
+      ON contributor.id = contribution.contributor_user_id
+    WHERE contribution.crew_id = ?
+    ORDER BY contribution.created_at DESC
+    LIMIT 50
+  `).bind(crewId).all();
+
   const { results: subscriptions } = await db.prepare(`
     SELECT
       subscription.id,
@@ -412,6 +431,7 @@ purchaser.username AS purchaser_username,
       })),
       assets: assets || [],
 	  distributions: distributionHistory,
+	  contributions: contributions || [],
       asset_custody_history: custodyHistory || [],
     },
   };
@@ -3520,3 +3540,348 @@ export async function createCrewEarningsDistribution(
     },
   };
 }
+
+// ============================================================
+// BATCH 3 — CREW MEMBER TREASURY CONTRIBUTIONS
+// ============================================================
+
+export async function createCrewTreasuryContribution(
+  crewId,
+  clerkId,
+  body,
+  db
+) {
+  const userId = await getUserId(clerkId, db);
+
+  if (!userId) {
+    return { error: 'User not found' };
+  }
+
+  // Every contributor must be an active Crew member.
+
+  const membership = await getMember(
+    crewId,
+    userId,
+    db
+  );
+
+  if (!membership) {
+    return {
+      error: 'Only active Crew members can contribute',
+    };
+  }
+
+  // Require a client-generated idempotency key.
+  // This allows safe retries after uncertain network responses.
+
+  const clientKey = String(
+    body.idempotency_key || ''
+  ).trim();
+
+  if (
+    !/^[A-Za-z0-9_-]{16,128}$/.test(clientKey)
+  ) {
+    return {
+      error: 'A valid contribution request key is required',
+    };
+  }
+
+  const currencyCode = String(
+    body.currency_code || ''
+  ).trim().toUpperCase();
+
+  if (!LAUNCH_CURRENCIES.includes(currencyCode)) {
+    return {
+      error: 'Choose a supported settlement currency',
+    };
+  }
+
+  const currency = await db.prepare(`
+    SELECT minor_unit_exponent
+    FROM financial_currencies
+    WHERE currency_code = ?
+      AND is_enabled = 1
+  `).bind(currencyCode).first();
+
+  if (!currency) {
+    return {
+      error: `${currencyCode} is not currently enabled`,
+    };
+  }
+
+  let amountMinor;
+
+  try {
+    amountMinor = toMinorUnits(
+      String(body.amount ?? '').trim(),
+      currency.minor_unit_exponent
+    );
+  } catch (error) {
+    return {
+      error: error.message,
+    };
+  }
+
+  if (
+    !Number.isSafeInteger(amountMinor) ||
+    amountMinor <= 0
+  ) {
+    return {
+      error: 'Contribution amount must be greater than zero',
+    };
+  }
+
+  // Check for an existing contribution using the same
+  // request key before attempting another transfer.
+
+  const existing = await db.prepare(`
+    SELECT
+      id,
+      crew_id,
+      contributor_user_id,
+      currency_code,
+      amount_minor,
+      transaction_id,
+      status,
+      created_at
+    FROM crew_treasury_contributions
+    WHERE crew_id = ?
+      AND contributor_user_id = ?
+      AND idempotency_key = ?
+  `).bind(
+    crewId,
+    userId,
+    clientKey
+  ).first();
+
+  if (existing) {
+    if (
+      existing.currency_code !== currencyCode ||
+      Number(existing.amount_minor) !== amountMinor
+    ) {
+      return {
+        error: 'This contribution request key was already used for different details',
+      };
+    }
+
+    return {
+      contribution: existing,
+      already_processed: true,
+    };
+  }
+
+  const crew = await db.prepare(`
+    SELECT id, is_frozen
+    FROM crews
+    WHERE id = ?
+  `).bind(crewId).first();
+
+  if (!crew) {
+    return { error: 'Crew not found' };
+  }
+
+  if (crew.is_frozen) {
+    return {
+      error: 'Crew Treasury is frozen. Contributions are currently unavailable.',
+    };
+  }
+
+  // Provision or retrieve the contributor's real wallet.
+
+  const userAccounts = await getUserAccounts(
+    userId,
+    currencyCode,
+    db
+  );
+
+  const personalBalance = await getAccountBalance(
+    userAccounts.available.id,
+    db
+  );
+
+  if (personalBalance < amountMinor) {
+    return {
+      error: 'Insufficient available wallet balance',
+      available_minor: personalBalance,
+      requested_minor: amountMinor,
+      currency_code: currencyCode,
+    };
+  }
+
+  // Retrieve the existing Crew Treasury accounts.
+
+  const crewAccounts = await getCrewAccounts(
+    crewId,
+    currencyCode,
+    db
+  );
+
+  const contributionId = crypto.randomUUID();
+  const transactionId = crypto.randomUUID();
+  const now = nowISO();
+
+  const ledger = new LedgerService(db);
+
+  const idempotencyKey = `${userId}:${clientKey}`;
+
+  await ledger.postTransaction({
+    transactionId,
+
+    idempotencyScope:
+      `crew-treasury-contribution:${crewId}`,
+
+    idempotencyKey,
+
+    sourceModule: 'crew_treasury',
+    transactionType: 'member_contribution',
+
+    actorType: 'member',
+    actorId: userId,
+
+    description: 'Member contribution to Crew Treasury',
+
+    reference: contributionId,
+
+    metadata: {
+      crew_id: crewId,
+      contributor_user_id: userId,
+      contribution_id: contributionId,
+      currency_code: currencyCode,
+      amount_minor: amountMinor,
+    },
+
+    // One real debit and one real credit.
+    // Both entries settle in exactly the same currency.
+
+    entries: [
+      {
+        accountId: userAccounts.available.id,
+        currencyCode,
+        side: 'debit',
+        amountMinor,
+        description: 'Member contribution to Crew Treasury',
+      },
+
+      {
+        accountId: crewAccounts.available.id,
+        currencyCode,
+        side: 'credit',
+        amountMinor,
+        description: 'Crew Treasury member contribution',
+      },
+    ],
+
+    // Record the contribution and audit event inside
+    // the same atomic ledger posting operation.
+
+    atomicStatements: [
+      db.prepare(`
+        INSERT INTO crew_treasury_contributions (
+          id,
+          crew_id,
+          contributor_user_id,
+          currency_code,
+          amount_minor,
+          idempotency_key,
+          transaction_id,
+          status,
+          created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'processing', ?)
+      `).bind(
+        contributionId,
+        crewId,
+        userId,
+        currencyCode,
+        amountMinor,
+        clientKey,
+        transactionId,
+        now
+      ),
+
+      db.prepare(`
+        INSERT INTO crew_treasury_audit_events (
+          id,
+          crew_id,
+          request_id,
+          actor_user_id,
+          event_type,
+          details_json,
+          created_at
+        )
+        VALUES (?, ?, NULL, ?, 'member_contribution_started', ?, ?)
+      `).bind(
+        crypto.randomUUID(),
+        crewId,
+        userId,
+        JSON.stringify({
+          contribution_id: contributionId,
+          transaction_id: transactionId,
+          currency_code: currencyCode,
+          amount_minor: amountMinor,
+        }),
+        now
+      ),
+    ],
+
+    // Mark the contribution completed only after
+    // the ledger transaction has successfully posted.
+
+    atomicStatementsAfterPosting: [
+      db.prepare(`
+        UPDATE crew_treasury_contributions
+        SET
+          status = 'completed',
+          completed_at = ?
+        WHERE id = ?
+          AND status = 'processing'
+      `).bind(
+        now,
+        contributionId
+      ),
+
+      db.prepare(`
+        INSERT INTO crew_treasury_audit_events (
+          id,
+          crew_id,
+          request_id,
+          actor_user_id,
+          event_type,
+          details_json,
+          created_at
+        )
+        VALUES (?, ?, NULL, ?, 'member_contribution_completed', ?, ?)
+      `).bind(
+        crypto.randomUUID(),
+        crewId,
+        userId,
+        JSON.stringify({
+          contribution_id: contributionId,
+          transaction_id: transactionId,
+          currency_code: currencyCode,
+          amount_minor: amountMinor,
+        }),
+        now
+      ),
+    ],
+  });
+
+  const contribution = await db.prepare(`
+    SELECT
+      id,
+      crew_id,
+      contributor_user_id,
+      currency_code,
+      amount_minor,
+      transaction_id,
+      status,
+      created_at,
+      completed_at
+    FROM crew_treasury_contributions
+    WHERE id = ?
+  `).bind(contributionId).first();
+
+  return {
+    contribution,
+  };
+										}
