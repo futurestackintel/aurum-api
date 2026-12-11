@@ -2272,6 +2272,236 @@ export async function reviewWorkTimeEntry(
   };
 }
 
+async function payCrewWorkEngagement(
+  engagement,
+  clientUserId,
+  db,
+) {
+  const engagementId = engagement.id;
+
+  if (!engagement.provider_crew_id) {
+    return { error: 'Crew engagement is missing its Crew identity' };
+  }
+
+  if (['cancelled', 'disputed'].includes(engagement.status)) {
+    return { error: 'This engagement cannot currently be paid' };
+  }
+
+  const dispute = await db.prepare(`
+    SELECT id
+    FROM work_disputes
+    WHERE engagement_id = ?
+      AND status IN ('open', 'under_review')
+  `).bind(engagementId).first();
+
+  if (dispute) {
+    return {
+      error: 'Payment is unavailable while this engagement has an active dispute',
+    };
+  }
+
+  let paymentType;
+  let paymentKey;
+  let amountMinor;
+  let approvedMinutes = null;
+
+  if (engagement.pricing_model === 'fixed') {
+    if (engagement.status !== 'completed') {
+      return {
+        error: 'Fixed-price Crew work must be completed before payment',
+      };
+    }
+
+    paymentType = 'fixed';
+    paymentKey = `crew-fixed:${engagementId}`;
+    amountMinor = Number(engagement.agreed_fixed_amount_minor);
+
+  } else {
+    if (!['active', 'completed'].includes(engagement.status)) {
+      return { error: 'Hourly Crew work is not currently payable' };
+    }
+
+    const timeEntries = await db.prepare(`
+      SELECT
+        COALESCE(SUM(
+          CASE WHEN status = 'approved'
+            THEN duration_minutes ELSE 0 END
+        ), 0) AS approved_minutes,
+
+        COALESCE(SUM(
+          CASE WHEN status = 'disputed'
+            THEN 1 ELSE 0 END
+        ), 0) AS disputed_entries
+
+      FROM work_time_entries
+      WHERE engagement_id = ?
+    `).bind(engagementId).first();
+
+    if (Number(timeEntries?.disputed_entries || 0) > 0) {
+      return { error: 'Resolve disputed time entries before paying' };
+    }
+
+    approvedMinutes = Number(timeEntries?.approved_minutes || 0);
+
+    if (!Number.isSafeInteger(approvedMinutes) || approvedMinutes <= 0) {
+      return { error: 'There are no approved hours to pay' };
+    }
+
+    const totalDue = Math.ceil(
+      approvedMinutes *
+      Number(engagement.agreed_hourly_rate_minor) / 60,
+    );
+
+    if (
+      !Number.isSafeInteger(totalDue) ||
+      totalDue <= 0 ||
+      totalDue > Number(engagement.agreed_spending_limit_minor)
+    ) {
+      return {
+        error: 'The approved hourly amount exceeds the agreed spending limit',
+      };
+    }
+
+    const paid = await db.prepare(`
+      SELECT COALESCE(SUM(amount_minor), 0) AS total
+      FROM work_crew_payments
+      WHERE engagement_id = ?
+        AND payment_type = 'hourly'
+    `).bind(engagementId).first();
+
+    amountMinor = totalDue - Number(paid?.total || 0);
+
+    if (amountMinor <= 0) {
+      return {
+        error: 'All currently approved Crew hours have already been paid',
+      };
+    }
+
+    paymentType = 'hourly';
+    paymentKey = `crew-hourly:${engagementId}:${totalDue}`;
+  }
+
+  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+    return { error: 'Invalid Crew Work payment amount' };
+  }
+
+  const existing = await db.prepare(`
+    SELECT
+      id,
+      amount_minor,
+      platform_fee_minor,
+      crew_net_minor,
+      currency,
+      ledger_transaction_id
+    FROM work_crew_payments
+    WHERE payment_key = ?
+  `).bind(paymentKey).first();
+
+  if (existing) {
+    return {
+      success: true,
+      already_paid: true,
+      payment_id: existing.id,
+      amount_minor: existing.amount_minor,
+      platform_fee_minor: existing.platform_fee_minor,
+      crew_net_minor: existing.crew_net_minor,
+      currency: existing.currency,
+      ledger_transaction_id: existing.ledger_transaction_id,
+    };
+  }
+
+  const financial = new FinancialService(db);
+
+  const transactionId = newId();
+  const paymentId = newId();
+
+  try {
+    const result = await financial.transferCrewWorkPayment({
+      senderUserId: clientUserId,
+      crewId: engagement.provider_crew_id,
+      actorUserId: clientUserId,
+      currencyCode: engagement.currency,
+      amountMinor,
+      idempotencyKey: paymentKey,
+      transactionId,
+      paymentId,
+      paymentKey,
+      engagementId,
+      paymentType,
+      approvedMinutes,
+    });
+
+    const payment = await db.prepare(`
+      SELECT
+        id,
+        amount_minor,
+        platform_fee_minor,
+        crew_net_minor,
+        currency,
+        ledger_transaction_id
+      FROM work_crew_payments
+      WHERE payment_key = ?
+    `).bind(paymentKey).first();
+
+    if (!payment) {
+      throw new Error('Crew payment record could not be verified');
+    }
+
+    return {
+      success: true,
+      payment_id: payment.id,
+      amount_minor: payment.amount_minor,
+      platform_fee_minor: payment.platform_fee_minor,
+      crew_net_minor: payment.crew_net_minor,
+      currency: payment.currency,
+      ledger_transaction_id: payment.ledger_transaction_id,
+      already_paid: !result.created,
+    };
+
+  } catch (error) {
+    if (
+      String(error.message || '').includes('Insufficient available wallet balance')
+    ) {
+      return {
+        error: 'Insufficient available wallet balance. Add funds before paying this Crew.',
+      };
+    }
+
+    if (String(error.message || '').includes('UNIQUE')) {
+      const payment = await db.prepare(`
+        SELECT
+          id,
+          amount_minor,
+          platform_fee_minor,
+          crew_net_minor,
+          currency,
+          ledger_transaction_id
+        FROM work_crew_payments
+        WHERE payment_key = ?
+      `).bind(paymentKey).first();
+
+      if (payment) {
+        return {
+          success: true,
+          already_paid: true,
+          payment_id: payment.id,
+          amount_minor: payment.amount_minor,
+          platform_fee_minor: payment.platform_fee_minor,
+          crew_net_minor: payment.crew_net_minor,
+          currency: payment.currency,
+          ledger_transaction_id: payment.ledger_transaction_id,
+        };
+      }
+    }
+
+    console.error('[Crew Work payment]', error);
+
+    return {
+      error: 'Unable to complete this Crew Work payment. Please try again.',
+    };
+  }
+}
+
 // ── INDIVIDUAL WORK PAYMENT ───────────────────────────────────
 
 export async function payWorkEngagement(
