@@ -2767,6 +2767,211 @@ export async function updateCrewAsset(
   };
 }
 
+export async function cancelCrewEarningsDistribution(
+  distributionId,
+  clerkId,
+  db
+) {
+  const userId = await getUserId(clerkId, db);
+
+  if (!userId) {
+    return { error: 'User not found' };
+  }
+
+  const distribution = await db.prepare(`
+    SELECT *
+    FROM crew_treasury_distributions
+    WHERE id = ?
+  `).bind(distributionId).first();
+
+  if (!distribution) {
+    return { error: 'Earnings distribution not found' };
+  }
+
+  if (distribution.status !== 'pending_approval') {
+    return {
+      error: `This distribution cannot be cancelled because it is ${distribution.status}`,
+    };
+  }
+
+  const membership = await getMember(
+    distribution.crew_id,
+    userId,
+    db
+  );
+
+  if (
+    !membership ||
+    !['captain', 'treasurer'].includes(membership.role)
+  ) {
+    return {
+      error: 'Only the Captain or Treasurer can cancel a pending distribution',
+    };
+  }
+
+  const crew = await db.prepare(`
+    SELECT is_frozen
+    FROM crews
+    WHERE id = ?
+  `).bind(distribution.crew_id).first();
+
+  if (!crew) {
+    return { error: 'Crew not found' };
+  }
+
+  const accounts = await getCrewAccounts(
+    distribution.crew_id,
+    distribution.currency_code,
+    db
+  );
+
+  const heldBalance = await getAccountBalance(
+    accounts.held.id,
+    db
+  );
+
+  const amountMinor = Number(distribution.total_amount_minor);
+
+  if (
+    !Number.isSafeInteger(amountMinor) ||
+    amountMinor <= 0
+  ) {
+    return { error: 'Invalid distribution reservation amount' };
+  }
+
+  if (heldBalance < amountMinor) {
+    return {
+      error: 'Reserved Treasury funds are insufficient for cancellation',
+    };
+  }
+
+  const transactionId = crypto.randomUUID();
+  const now = nowISO();
+
+  const ledger = new LedgerService(db);
+
+  await ledger.postTransaction({
+    transactionId,
+
+    idempotencyScope: 'crew-earnings-distribution-release',
+    idempotencyKey: distributionId,
+
+    sourceModule: 'crew_treasury',
+    transactionType: 'earnings_distribution_release',
+
+    actorType: 'member',
+    actorId: userId,
+
+    description: 'Release cancelled Crew earnings distribution reservation',
+
+    reference: distributionId,
+
+    metadata: {
+      crew_id: distribution.crew_id,
+      distribution_id: distributionId,
+      currency_code: distribution.currency_code,
+      total_amount_minor: amountMinor,
+      cancelled_by_user_id: userId,
+    },
+
+    entries: [
+      {
+        accountId: accounts.held.id,
+        currencyCode: distribution.currency_code,
+        side: 'debit',
+        amountMinor,
+        description: 'Release cancelled earnings distribution reserve',
+      },
+      {
+        accountId: accounts.available.id,
+        currencyCode: distribution.currency_code,
+        side: 'credit',
+        amountMinor,
+        description: 'Return cancelled earnings to Crew Treasury',
+      },
+    ],
+
+    atomicStatements: [
+      db.prepare(`
+        UPDATE crew_treasury_distributions
+        SET
+          status = 'releasing',
+          updated_at = ?
+        WHERE id = ?
+          AND status = 'pending_approval'
+      `).bind(now, distributionId),
+
+      db.prepare(`
+        INSERT INTO crew_treasury_audit_events (
+          id,
+          crew_id,
+          request_id,
+          actor_user_id,
+          event_type,
+          details_json,
+          created_at
+        )
+        VALUES (?, ?, NULL, ?, 'earnings_distribution_cancellation_started', ?, ?)
+      `).bind(
+        crypto.randomUUID(),
+        distribution.crew_id,
+        userId,
+        JSON.stringify({
+          distribution_id: distributionId,
+          currency_code: distribution.currency_code,
+          total_amount_minor: amountMinor,
+        }),
+        now
+      ),
+    ],
+
+    atomicStatementsAfterPosting: [
+      db.prepare(`
+        UPDATE crew_treasury_distributions
+        SET
+          status = 'cancelled',
+          updated_at = ?
+        WHERE id = ?
+          AND status = 'releasing'
+      `).bind(now, distributionId),
+
+      db.prepare(`
+        INSERT INTO crew_treasury_audit_events (
+          id,
+          crew_id,
+          request_id,
+          actor_user_id,
+          event_type,
+          details_json,
+          created_at
+        )
+        VALUES (?, ?, NULL, ?, 'earnings_distribution_cancelled', ?, ?)
+      `).bind(
+        crypto.randomUUID(),
+        distribution.crew_id,
+        userId,
+        JSON.stringify({
+          distribution_id: distributionId,
+          transaction_id: transactionId,
+          currency_code: distribution.currency_code,
+          total_amount_minor: amountMinor,
+        }),
+        now
+      ),
+    ],
+  });
+
+  return {
+    distribution: {
+      id: distributionId,
+      status: 'cancelled',
+      currency_code: distribution.currency_code,
+      total_amount_minor: amountMinor,
+      release_transaction_id: transactionId,
+    },
+  };
+}
+
 export async function approveCrewEarningsDistribution(
   distributionId,
   clerkId,
