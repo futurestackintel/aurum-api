@@ -1371,7 +1371,7 @@ ${applications.length ? applications.map(application => `
         ` : ''}
       </article>
 
-	        <section class="work-dashboard-section">
+	<section class="work-dashboard-section">
   <div class="work-panel-heading">
     <h3>Payments</h3>
     <p>
@@ -1425,67 +1425,6 @@ ${applications.length ? applications.map(application => `
 
   ${paymentHistoryHTML}
 </section>
-
-          <p>Approved Work payments transfer directly between available wallet balances. No escrow or automatic payout is used.</p>
-        </div>
-
-        ${isClient && paymentSummary.can_pay ? `
-  <article class="work-card">
-    <div class="work-card-top">
-      <strong>
-        ${paymentSummary.payment_type === 'fixed'
-          ? 'Completed work payment'
-          : 'Approved hourly work'}
-      </strong>
-      <span class="work-tag">Ready to pay</span>
-    </div>
-
-    <h3>
-      Gross payment:
-      ${this.money(paymentSummary.amount_minor, e.currency)}
-    </h3>
-
-    ${e.provider_type === 'crew' ? `
-      <p>
-        AURUM platform fee (5%):
-        ${this.money(paymentSummary.platform_fee_minor, e.currency)}
-      </p>
-
-      <h3>
-        Crew Treasury receives:
-        ${this.money(paymentSummary.crew_net_minor, e.currency)}
-      </h3>
-
-      <small>
-        The Crew receives its net earnings in ${this.escape(e.currency)}.
-        No currency conversion occurs.
-      </small>
-    ` : ''}
-
-    <button
-      class="btn btn-primary"
-      data-ws-action="pay-approved"
-      data-amount="${Number(paymentSummary.amount_minor)}"
-      data-payment-type="${this.escape(paymentSummary.payment_type)}">
-      ${e.provider_type === 'crew' ? 'Pay Crew' : 'Pay provider'}
-    </button>
-  </article>
-` : ''}
-
-            <h3>${this.money(paymentSummary.amount_minor, e.currency)}</h3>
-
-            <button
-              class="btn btn-primary"
-              data-ws-action="pay-approved"
-              data-amount="${Number(paymentSummary.amount_minor)}"
-              data-payment-type="${this.escape(paymentSummary.payment_type)}">
-              Pay provider
-            </button>
-          </article>
-        ` : ''}
-
-        ${paymentHistoryHTML}
-      </section>
 
       <section class="work-dashboard-section">
         <div class="work-panel-heading"><h3>Selected participants</h3></div>
