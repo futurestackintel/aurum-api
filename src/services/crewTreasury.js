@@ -3866,6 +3866,11 @@ export async function createCrewTreasuryContribution(
     ],
   });
 
+    // Retrieve by the permanent request identity rather than
+  // the locally generated ID. If an identical request arrived
+  // concurrently, the ledger idempotency layer may have returned
+  // the transaction created by the first request.
+
   const contribution = await db.prepare(`
     SELECT
       id,
@@ -3878,10 +3883,24 @@ export async function createCrewTreasuryContribution(
       created_at,
       completed_at
     FROM crew_treasury_contributions
-    WHERE id = ?
-  `).bind(contributionId).first();
+    WHERE crew_id = ?
+      AND contributor_user_id = ?
+      AND idempotency_key = ?
+  `).bind(
+    crewId,
+    userId,
+    clientKey
+  ).first();
+
+  if (!contribution) {
+    throw new Error(
+      'The contribution transaction was processed, but its permanent record could not be retrieved.'
+    );
+  }
 
   return {
     contribution,
+    already_processed:
+      contribution.id !== contributionId,
   };
-										}
+}
