@@ -70,12 +70,12 @@ WHEN NEW.entry_side = 'debit'
 
 AND EXISTS (
   SELECT 1
-  FROM ledger_transactions transaction
+  FROM ledger_transactions tx
   JOIN ledger_accounts account
     ON account.id = NEW.account_id
-  WHERE transaction.id = NEW.transaction_id
-    AND transaction.source_module = 'crew_treasury'
-    AND transaction.transaction_type = 'member_contribution'
+  WHERE tx.id = NEW.transaction_id
+  AND tx.source_module = 'crew_treasury'
+  AND tx.transaction_type = 'member_contribution'
     AND account.account_code LIKE 'USER:AVAILABLE:%'
 )
 
@@ -94,10 +94,10 @@ BEGIN
         0
       )
       FROM ledger_entries entry
-      JOIN ledger_transactions transaction
-        ON transaction.id = entry.transaction_id
+      JOIN ledger_transactions tx
+      ON tx.id = entry.transaction_id
       WHERE entry.account_id = NEW.account_id
-        AND transaction.status = 'posted'
+        AND tx.status = 'posted'
     ) < NEW.amount_minor
 
     THEN RAISE(
