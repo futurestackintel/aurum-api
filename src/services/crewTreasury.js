@@ -2809,16 +2809,6 @@ export async function cancelCrewEarningsDistribution(
     };
   }
 
-  const crew = await db.prepare(`
-    SELECT is_frozen
-    FROM crews
-    WHERE id = ?
-  `).bind(distribution.crew_id).first();
-
-  if (!crew) {
-    return { error: 'Crew not found' };
-  }
-
   const accounts = await getCrewAccounts(
     distribution.crew_id,
     distribution.currency_code,
@@ -2836,7 +2826,9 @@ export async function cancelCrewEarningsDistribution(
     !Number.isSafeInteger(amountMinor) ||
     amountMinor <= 0
   ) {
-    return { error: 'Invalid distribution reservation amount' };
+    return {
+      error: 'Invalid distribution reservation amount',
+    };
   }
 
   if (heldBalance < amountMinor) {
@@ -2895,11 +2887,18 @@ export async function cancelCrewEarningsDistribution(
       db.prepare(`
         UPDATE crew_treasury_distributions
         SET
-          status = 'releasing',
+          status = 'processing',
+          release_transaction_id = ?,
           updated_at = ?
         WHERE id = ?
           AND status = 'pending_approval'
-      `).bind(now, distributionId),
+          AND approved_at IS NULL
+          AND release_transaction_id IS NULL
+      `).bind(
+        transactionId,
+        now,
+        distributionId
+      ),
 
       db.prepare(`
         INSERT INTO crew_treasury_audit_events (
@@ -2918,6 +2917,7 @@ export async function cancelCrewEarningsDistribution(
         userId,
         JSON.stringify({
           distribution_id: distributionId,
+          release_transaction_id: transactionId,
           currency_code: distribution.currency_code,
           total_amount_minor: amountMinor,
         }),
@@ -2932,8 +2932,14 @@ export async function cancelCrewEarningsDistribution(
           status = 'cancelled',
           updated_at = ?
         WHERE id = ?
-          AND status = 'releasing'
-      `).bind(now, distributionId),
+          AND status = 'processing'
+          AND approved_at IS NULL
+          AND release_transaction_id = ?
+      `).bind(
+        now,
+        distributionId,
+        transactionId
+      ),
 
       db.prepare(`
         INSERT INTO crew_treasury_audit_events (
