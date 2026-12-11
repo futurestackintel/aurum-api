@@ -2870,6 +2870,7 @@ document.getElementById('crew-native-chat-pinned')
       const balances = treasury.balances || [];
       const requests = treasury.spend_requests || [];
 	  const distributions = treasury.distributions || [];
+	  const contributions = treasury.contributions || [];
       const auditEvents = auditResult.events || [];
 	             const crew = crewResult.crew || {};
       const crewMembers = crew.members || [];
@@ -3073,6 +3074,78 @@ document.getElementById('crew-native-chat-pinned')
     ${this.escape(balance.currency_code)}
   </option>
 `).join('');
+
+		      // --------------------------------------------------
+      // CREW MEMBER TREASURY CONTRIBUTION FORM
+      // --------------------------------------------------
+
+      const contributionFormHTML =
+        balances.length && !treasury.is_frozen
+          ? `
+            <form
+              id="crew-treasury-contribution-form"
+              class="crew-detail-form"
+            >
+
+              <h4>Contribute to Crew Treasury</h4>
+
+              <p class="crew-detail-empty">
+                Support your Crew by contributing directly
+                from your personal AURUM wallet.
+                Contributions are transferred into the
+                Crew's available Treasury balance.
+              </p>
+
+              <label class="input-label">
+                Settlement currency
+              </label>
+
+              <select
+                class="input"
+                name="currency_code"
+                required
+              >
+                ${currencyOptions}
+              </select>
+
+              <label class="input-label">
+                Contribution amount
+              </label>
+
+              <input
+                class="input"
+                type="number"
+                name="amount"
+                min="0.01"
+                step="0.01"
+                placeholder="Enter contribution amount"
+                required
+              />
+
+              <p class="crew-detail-empty">
+                The amount will be deducted from your
+                personal available wallet and credited
+                to your Crew Treasury in the same currency.
+                No currency conversion or additional
+                contribution fee applies.
+              </p>
+
+              <button
+                class="btn btn-primary"
+                type="submit"
+              >
+                Contribute to Treasury
+              </button>
+
+            </form>
+          `
+          : `
+            <p class="crew-detail-empty">
+              Contributions are unavailable while the
+              Treasury is frozen or no launch currencies
+              are enabled.
+            </p>
+          `;
 
             const requestFormHTML =
         canInitiate && balances.length && !treasury.is_frozen
@@ -3335,6 +3408,75 @@ document.getElementById('crew-native-chat-pinned')
       </form>
     `
     : '';
+
+		      // --------------------------------------------------
+      // CREW TREASURY CONTRIBUTION HISTORY
+      // --------------------------------------------------
+
+      const contributionHistoryHTML = contributions.length
+        ? contributions.map(contribution => {
+            const exponent = balances.find(
+              item =>
+                item.currency_code === contribution.currency_code
+            )?.minor_unit_exponent ?? 2;
+
+            return `
+              <article class="crew-review-card">
+
+                <div class="crew-card-top">
+
+                  <strong>
+                    ${this.escape(
+                      this.formatTreasuryAmount(
+                        contribution.amount_minor,
+                        contribution.currency_code,
+                        exponent
+                      )
+                    )}
+                  </strong>
+
+                  <span class="badge badge-muted">
+                    ${this.escape(contribution.status)}
+                  </span>
+
+                </div>
+
+                <p>
+                  Contributed by:
+                  <strong>
+                    ${this.escape(
+                      contribution.contributor_username ||
+                      'Crew member'
+                    )}
+                  </strong>
+                </p>
+
+                <p class="crew-detail-empty">
+                  Currency:
+                  ${this.escape(contribution.currency_code)}
+                </p>
+
+                <p class="crew-detail-empty">
+                  Transaction reference:
+                  ${this.escape(contribution.transaction_id)}
+                </p>
+
+                <small class="crew-field-hint">
+                  ${this.escape(
+                    new Date(
+                      contribution.created_at
+                    ).toLocaleString()
+                  )}
+                </small>
+
+              </article>
+            `;
+          }).join('')
+        : `
+          <p class="crew-detail-empty">
+            No member contributions have been recorded yet.
+          </p>
+        `;
 
       const legacyHTML = treasury.legacy_reconciliation
         ? `
@@ -3836,9 +3978,21 @@ document.getElementById('crew-native-chat-pinned')
           </p>
         ` : ''}
 
-        <div class="crew-detail-section">
+                <div class="crew-detail-section">
           <h3>Currency Balances</h3>
           ${balancesHTML}
+        </div>
+
+        <div class="crew-detail-section">
+
+          <h3>Crew Member Contributions</h3>
+
+          ${contributionFormHTML}
+
+          <h4>Contribution History</h4>
+
+          ${contributionHistoryHTML}
+
         </div>
 
                 ${requestFormHTML}
@@ -3893,6 +4047,105 @@ document.getElementById('crew-native-chat-pinned')
       `;
 
 		      // --------------------------------------------------
+      // CREATE CREW TREASURY MEMBER CONTRIBUTION
+      // --------------------------------------------------
+
+      const contributionForm = container.querySelector(
+        '#crew-treasury-contribution-form'
+      );
+
+      contributionForm?.addEventListener(
+        'submit',
+        async event => {
+          event.preventDefault();
+
+          const form = event.currentTarget;
+
+          const currencyCode = form.querySelector(
+            '[name="currency_code"]'
+          ).value;
+
+          const amount = form.querySelector(
+            '[name="amount"]'
+          ).value.trim();
+
+          if (!amount || Number(amount) <= 0) {
+            AURUM.showToast(
+              'Enter a valid contribution amount.',
+              'error'
+            );
+            return;
+          }
+
+          const confirmed = confirm(
+            `Contribute ${amount} ${currencyCode} to this Crew's Treasury? This amount will be transferred from your personal AURUM wallet.`
+          );
+
+          if (!confirmed) return;
+
+          const button = form.querySelector(
+            'button[type="submit"]'
+          );
+
+          // Reuse the same key when retrying an identical
+          // request after a network interruption.
+
+          const requestSnapshot =
+            `${currencyCode}:${amount}`;
+
+          if (
+            form.dataset.contributionSnapshot !==
+            requestSnapshot
+          ) {
+            form.dataset.contributionSnapshot =
+              requestSnapshot;
+
+            form.dataset.contributionRequestKey =
+              crypto.randomUUID();
+          }
+
+          const idempotencyKey =
+            form.dataset.contributionRequestKey;
+
+          button.disabled = true;
+          button.textContent = 'Processing contribution...';
+
+          try {
+            await AURUM.CrewAPI.createTreasuryContribution(
+              crewId,
+              {
+                currency_code: currencyCode,
+                amount,
+                idempotency_key: idempotencyKey,
+              }
+            );
+
+            AURUM.showToast(
+              'Contribution successful. Your Crew Treasury has been credited.',
+              'gold'
+            );
+
+            await this.loadCrewTreasury(
+              crewId,
+              modal
+            );
+
+          } catch (error) {
+            AURUM.showToast(
+              error.message ||
+              'Could not complete your contribution.',
+              'error'
+            );
+
+            button.disabled = false;
+
+            button.textContent =
+              'Contribute to Treasury';
+          }
+        }
+      );
+
+	  // --------------------------------------------------
       // CREATE SHARED SUBSCRIPTION
       // --------------------------------------------------
 
