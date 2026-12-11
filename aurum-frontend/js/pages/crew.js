@@ -2869,6 +2869,7 @@ document.getElementById('crew-native-chat-pinned')
       const treasury = treasuryResult.treasury || {};
       const balances = treasury.balances || [];
       const requests = treasury.spend_requests || [];
+	  const distributions = treasury.distributions || [];
       const auditEvents = auditResult.events || [];
 	             const crew = crewResult.crew || {};
       const crewMembers = crew.members || [];
@@ -3182,6 +3183,136 @@ document.getElementById('crew-native-chat-pinned')
 
               </form>
             </div>
+          `
+          : '';
+
+		      const distributionHistoryHTML = distributions.length
+        ? distributions.map(distribution => {
+            const exponent = balances.find(
+              item => item.currency_code === distribution.currency_code
+            )?.minor_unit_exponent ?? 2;
+
+            const recipientHTML = (distribution.allocations || [])
+              .map(allocation => `
+                <p>
+                  ${this.escape(allocation.recipient_username || 'Crew member')}:
+                  <strong>
+                    ${this.escape(this.formatTreasuryAmount(
+                      allocation.amount_minor,
+                      allocation.currency_code,
+                      exponent
+                    ))}
+                  </strong>
+                </p>
+              `).join('');
+
+            const canApprove =
+              distribution.status === 'pending_approval' &&
+              String(distribution.independent_approver_user_id) === currentUserId &&
+              String(distribution.requested_by_user_id) !== currentUserId;
+
+            return `
+              <article class="crew-review-card">
+                <div class="crew-card-top">
+                  <strong>
+                    ${this.escape(this.formatTreasuryAmount(
+                      distribution.total_amount_minor,
+                      distribution.currency_code,
+                      exponent
+                    ))}
+                  </strong>
+                  <span class="badge badge-muted">
+                    ${this.escape(distribution.status)}
+                  </span>
+                </div>
+
+                <p>${this.escape(distribution.reason)}</p>
+
+                <p class="crew-detail-empty">
+                  Prepared by:
+                  ${this.escape(distribution.requester_username || 'Crew officer')}
+                </p>
+
+                <p class="crew-detail-empty">
+                  Independent approver:
+                  ${this.escape(distribution.approver_username || 'Crew officer')}
+                </p>
+
+                <div>${recipientHTML}</div>
+
+                ${distribution.distribution_transaction_id ? `
+                  <p class="crew-detail-empty">
+                    Transaction reference:
+                    ${this.escape(distribution.distribution_transaction_id)}
+                  </p>
+                ` : ''}
+
+                ${canApprove ? `
+                  <button class="btn btn-primary btn-sm"
+                    data-earnings-distribution-approve="${this.escape(distribution.id)}">
+                    Approve and Pay Members
+                  </button>
+                ` : ''}
+              </article>
+            `;
+          }).join('')
+        : `
+          <p class="crew-detail-empty">
+            No earnings distributions have been created.
+          </p>
+        `;
+
+      const distributionFormHTML =
+        canManageTreasury && balances.length && !treasury.is_frozen
+          ? `
+            <form id="crew-earnings-distribution-form"
+              class="crew-detail-form">
+
+              <h3>Allocate Crew Earnings</h3>
+
+              <p class="crew-detail-empty">
+                Allocate available Crew earnings to active members.
+                A different Captain or Treasurer must approve before
+                actual wallet payments are made.
+              </p>
+
+              <label class="input-label">Settlement currency</label>
+              <select class="input" name="currency_code" required>
+                ${currencyOptions}
+              </select>
+
+              <label class="input-label">Distribution reason</label>
+              <textarea class="input"
+                name="reason"
+                maxlength="1000"
+                rows="3"
+                placeholder="Describe the earnings being distributed"
+                required></textarea>
+
+              <h4>Member allocations</h4>
+
+              ${crewMembers.map(person => `
+                <div class="input-group">
+                  <label class="input-label">
+                    ${this.escape(person.username || 'Crew member')}
+                  </label>
+                  <input class="input"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    data-distribution-recipient="${this.escape(person.user_id || person.id)}"
+                    placeholder="Enter allocation (optional)" />
+                </div>
+              `).join('')}
+
+              <p id="crew-distribution-total" class="crew-detail-empty">
+                Total allocation: 0
+              </p>
+
+              <button class="btn btn-primary" type="submit">
+                Submit for Independent Approval
+              </button>
+            </form>
           `
           : '';
 
@@ -3690,11 +3821,17 @@ document.getElementById('crew-native-chat-pinned')
           ${balancesHTML}
         </div>
 
-        ${requestFormHTML}
+                ${requestFormHTML}
 
         <div class="crew-detail-section">
           <h3>Spending Requests</h3>
           ${requestHTML}
+        </div>
+
+        <div class="crew-detail-section">
+          <h3>Crew Earnings Distribution</h3>
+          ${distributionFormHTML}
+          ${distributionHistoryHTML}
         </div>
 
 		        <div class="crew-detail-section">
@@ -3909,6 +4046,100 @@ document.getElementById('crew-native-chat-pinned')
 
               button.disabled = false;
               button.textContent = 'Update Asset';
+            }
+          });
+        });
+
+		      const distributionForm = container.querySelector(
+        '#crew-earnings-distribution-form'
+      );
+
+      distributionForm?.addEventListener('submit', async event => {
+        event.preventDefault();
+
+        const form = event.currentTarget;
+        const currencyCode = form.querySelector(
+          '[name="currency_code"]'
+        ).value;
+
+        const reason = form.querySelector(
+          '[name="reason"]'
+        ).value.trim();
+
+        const allocations = [
+          ...form.querySelectorAll('[data-distribution-recipient]')
+        ]
+          .filter(input => input.value.trim() !== '')
+          .map(input => ({
+            user_id: input.dataset.distributionRecipient,
+            amount: input.value.trim(),
+          }));
+
+        if (!allocations.length || !reason) {
+          AURUM.showToast(
+            'Enter a reason and at least one member allocation.',
+            'error'
+          );
+          return;
+        }
+
+        const button = form.querySelector('button[type="submit"]');
+        button.disabled = true;
+        button.textContent = 'Submitting...';
+
+        try {
+          await AURUM.CrewAPI.createEarningsDistribution(crewId, {
+            currency_code: currencyCode,
+            reason,
+            allocations,
+          });
+
+          AURUM.showToast(
+            'Distribution submitted for independent approval. Funds are reserved.',
+            'gold'
+          );
+
+          await this.loadCrewTreasury(crewId, modal);
+        } catch (error) {
+          AURUM.showToast(
+            error.message || 'Could not submit the distribution.',
+            'error'
+          );
+
+          button.disabled = false;
+          button.textContent = 'Submit for Independent Approval';
+        }
+      });
+
+      container.querySelectorAll('[data-earnings-distribution-approve]')
+        .forEach(button => {
+          button.addEventListener('click', async () => {
+            if (!confirm(
+              'Approve this distribution and credit the allocated amounts to each member’s actual wallet?'
+            )) return;
+
+            button.disabled = true;
+            button.textContent = 'Processing payments...';
+
+            try {
+              await AURUM.CrewAPI.approveEarningsDistribution(
+                button.dataset.earningsDistributionApprove
+              );
+
+              AURUM.showToast(
+                'Distribution completed. Member wallets have been credited.',
+                'gold'
+              );
+
+              await this.loadCrewTreasury(crewId, modal);
+            } catch (error) {
+              AURUM.showToast(
+                error.message || 'Distribution approval failed.',
+                'error'
+              );
+
+              button.disabled = false;
+              button.textContent = 'Approve and Pay Members';
             }
           });
         });
