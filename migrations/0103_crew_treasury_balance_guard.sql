@@ -1,21 +1,24 @@
 -- AURUM Stage 6
--- Migration 0103: Crew Treasury Available Balance Guard
+-- Migration 0103: Crew Treasury Balance Guards
 --
--- Prevents Crew Treasury available accounts from being debited
--- beyond their posted ledger balance.
+-- Prevents Crew Treasury Available and Held accounts
+-- from being debited beyond their posted ledger balances.
 --
--- The check runs inside SQLite during the ledger write itself.
--- It protects both spending reservations and earnings
--- distribution reservations, including concurrent requests.
+-- The checks run inside SQLite during ledger writes.
+-- This protects spending reservations, earnings distributions,
+-- and reservation releases against concurrent overdrafts.
 
-CREATE TRIGGER IF NOT EXISTS guard_crew_treasury_available_debit
+CREATE TRIGGER IF NOT EXISTS guard_crew_treasury_balance_debit
 BEFORE INSERT ON ledger_entries
 WHEN NEW.entry_side = 'debit'
   AND EXISTS (
     SELECT 1
     FROM ledger_accounts
     WHERE id = NEW.account_id
-      AND account_code LIKE 'CREW:AVAILABLE:%'
+      AND (
+        account_code LIKE 'CREW:AVAILABLE:%'
+        OR account_code LIKE 'CREW:HELD:%'
+      )
   )
 BEGIN
 
@@ -40,16 +43,14 @@ BEGIN
 
     THEN RAISE(
       ABORT,
-      'Insufficient available Crew Treasury balance'
+      'Insufficient Crew Treasury account balance'
     )
   END;
 
 END;
 
 
--- Apply the same protection if a draft ledger entry is updated.
-
-CREATE TRIGGER IF NOT EXISTS guard_crew_treasury_available_debit_update
+CREATE TRIGGER IF NOT EXISTS guard_crew_treasury_balance_debit_update
 BEFORE UPDATE OF account_id, entry_side, amount_minor
 ON ledger_entries
 WHEN NEW.entry_side = 'debit'
@@ -57,7 +58,10 @@ WHEN NEW.entry_side = 'debit'
     SELECT 1
     FROM ledger_accounts
     WHERE id = NEW.account_id
-      AND account_code LIKE 'CREW:AVAILABLE:%'
+      AND (
+        account_code LIKE 'CREW:AVAILABLE:%'
+        OR account_code LIKE 'CREW:HELD:%'
+      )
   )
 BEGIN
 
@@ -82,7 +86,7 @@ BEGIN
 
     THEN RAISE(
       ABORT,
-      'Insufficient available Crew Treasury balance'
+      'Insufficient Crew Treasury account balance'
     )
   END;
 
