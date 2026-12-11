@@ -3116,10 +3116,10 @@ document.getElementById('crew-native-chat-pinned')
                 class="input"
                 type="number"
                 name="amount"
-                min="0.01"
-                step="0.01"
-                placeholder="Enter contribution amount"
-                required
+                min="1"
+step="1"
+placeholder="Enter contribution amount"
+required
               />
 
               <p class="crew-detail-empty">
@@ -4053,6 +4053,44 @@ document.getElementById('crew-native-chat-pinned')
       const contributionForm = container.querySelector(
         '#crew-treasury-contribution-form'
       );
+
+		// Keep the contribution input aligned with the
+// selected currency's actual minor-unit precision.
+
+if (contributionForm) {
+  const currencySelect = contributionForm.querySelector(
+    '[name="currency_code"]'
+  );
+
+  const amountInput = contributionForm.querySelector(
+    '[name="amount"]'
+  );
+
+  const updateContributionPrecision = () => {
+    const selectedOption =
+      currencySelect.selectedOptions[0];
+
+    const exponent = Math.max(
+      0,
+      Math.min(
+        3,
+        Number(selectedOption?.dataset.exponent || 0)
+      )
+    );
+
+    const minimumUnit = 1 / (10 ** exponent);
+
+    amountInput.min = String(minimumUnit);
+    amountInput.step = String(minimumUnit);
+  };
+
+  currencySelect.addEventListener(
+    'change',
+    updateContributionPrecision
+  );
+
+  updateContributionPrecision();
+}
 
       contributionForm?.addEventListener(
         'submit',
