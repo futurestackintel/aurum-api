@@ -78,6 +78,8 @@ import {
   updateCrewSubscription,
   createCrewAsset,
   updateCrewAsset,
+  createCrewEarningsDistribution,
+  approveCrewEarningsDistribution,
 } from '../services/crewTreasury.js';
 
 import {
@@ -1673,6 +1675,38 @@ if (roleMatch && method === 'DELETE') {
       console.error('Crew Treasury audit error:', err);
       return jsonResponse({
         error: 'Unable to load Treasury audit history.',
+      }, 500);
+    }
+  }
+
+	  const earningsDistributionCreateMatch = path.match(
+    /^\/api\/crews\/([^/]+)\/treasury\/distributions$/
+  );
+
+  if (earningsDistributionCreateMatch && method === 'POST') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      const body = await request.json();
+
+      const result = await createCrewEarningsDistribution(
+        earningsDistributionCreateMatch[1],
+        user.id,
+        body,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
+      return jsonResponse(result, 201);
+    } catch (err) {
+      console.error('Create Crew earnings distribution error:', err);
+
+      return jsonResponse({
+        error: 'Unable to prepare the earnings distribution.',
       }, 500);
     }
   }
