@@ -1711,6 +1711,36 @@ if (roleMatch && method === 'DELETE') {
     }
   }
 
+  // CREW EARNINGS DISTRIBUTION APPROVAL
+  const earningsDistributionApproveMatch = path.match(
+    /^\/api\/crew-treasury-distributions\/([^/]+)\/approve$/
+  );
+
+  if (earningsDistributionApproveMatch && method === 'POST') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      const result = await approveCrewEarningsDistribution(
+        earningsDistributionApproveMatch[1],
+        user.id,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
+      return jsonResponse(result);
+    } catch (err) {
+      console.error('Approve Crew earnings distribution error:', err);
+
+      return jsonResponse({
+        error: 'Unable to approve this earnings distribution.',
+      }, 500);
+    }
+  }
+
 
   const spendCreateMatch = path.match(
     /^\/api\/crews\/([^/]+)\/spend$/
