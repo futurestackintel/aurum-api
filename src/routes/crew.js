@@ -79,6 +79,7 @@ import {
   createCrewAsset,
   updateCrewAsset,
   createCrewEarningsDistribution,
+  cancelCrewEarningsDistribution,
   approveCrewEarningsDistribution,
 } from '../services/crewTreasury.js';
 
@@ -1741,6 +1742,42 @@ if (roleMatch && method === 'DELETE') {
     }
   }
 
+	  // CREW EARNINGS DISTRIBUTION CANCELLATION
+  const earningsDistributionCancelMatch = path.match(
+    /^\/api\/crew-treasury-distributions\/([^/]+)\/cancel$/
+  );
+
+  if (earningsDistributionCancelMatch && method === 'POST') {
+    const user = await requireAuth(request, env);
+
+    if (user.error) {
+      return jsonResponse({ error: user.error }, 401);
+    }
+
+    try {
+      const result = await cancelCrewEarningsDistribution(
+        earningsDistributionCancelMatch[1],
+        user.id,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
+      return jsonResponse(result);
+
+    } catch (err) {
+      console.error(
+        'Cancel Crew earnings distribution error:',
+        err
+      );
+
+      return jsonResponse({
+        error: 'Unable to cancel this earnings distribution.',
+      }, 500);
+    }
+  }
 
   const spendCreateMatch = path.match(
     /^\/api\/crews\/([^/]+)\/spend$/
