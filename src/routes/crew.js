@@ -81,6 +81,7 @@ import {
   createCrewEarningsDistribution,
   cancelCrewEarningsDistribution,
   approveCrewEarningsDistribution,
+  createCrewTreasuryContribution,
 } from '../services/crewTreasury.js';
 
 import {
@@ -1676,6 +1677,58 @@ if (roleMatch && method === 'DELETE') {
       console.error('Crew Treasury audit error:', err);
       return jsonResponse({
         error: 'Unable to load Treasury audit history.',
+      }, 500);
+    }
+  }
+
+	  // ==========================================================
+  // CREW TREASURY — MEMBER CONTRIBUTIONS
+  // ==========================================================
+
+  const treasuryContributionMatch = path.match(
+    /^\/api\/crews\/([^/]+)\/treasury\/contributions$/
+  );
+
+  if (
+    treasuryContributionMatch &&
+    method === 'POST'
+  ) {
+    const user = await requireAuth(request, env);
+
+    if (user.error) {
+      return jsonResponse(
+        { error: user.error },
+        401
+      );
+    }
+
+    try {
+      const body = await request.json();
+
+      const result = await createCrewTreasuryContribution(
+        treasuryContributionMatch[1],
+        user.id,
+        body,
+        db
+      );
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error },
+          400
+        );
+      }
+
+      return jsonResponse(result, 201);
+
+    } catch (err) {
+      console.error(
+        'Create Crew Treasury contribution error:',
+        err
+      );
+
+      return jsonResponse({
+        error: 'Unable to complete this Crew Treasury contribution.',
       }, 500);
     }
   }
