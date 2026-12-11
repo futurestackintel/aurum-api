@@ -1372,8 +1372,60 @@ ${applications.length ? applications.map(application => `
       </article>
 
 	        <section class="work-dashboard-section">
-        <div class="work-panel-heading">
-          <h3>Payments</h3>
+  <div class="work-panel-heading">
+    <h3>Payments</h3>
+    <p>
+      Approved Work payments transfer directly between available wallet
+      balances. No escrow or automatic payout is used.
+    </p>
+  </div>
+
+  ${isClient && paymentSummary.can_pay ? `
+    <article class="work-card">
+      <div class="work-card-top">
+        <strong>
+          ${paymentSummary.payment_type === 'fixed'
+            ? 'Completed work payment'
+            : 'Approved hourly work'}
+        </strong>
+        <span class="work-tag">Ready to pay</span>
+      </div>
+
+      <h3>
+        Gross payment:
+        ${this.money(paymentSummary.amount_minor, e.currency)}
+      </h3>
+
+      ${e.provider_type === 'crew' ? `
+        <p>
+          AURUM platform fee (5%):
+          ${this.money(paymentSummary.platform_fee_minor, e.currency)}
+        </p>
+
+        <h3>
+          Crew Treasury receives:
+          ${this.money(paymentSummary.crew_net_minor, e.currency)}
+        </h3>
+
+        <small>
+          Settlement currency: ${this.escape(e.currency)}.
+          No automatic currency conversion.
+        </small>
+      ` : ''}
+
+      <button
+        class="btn btn-primary"
+        data-ws-action="pay-approved"
+        data-amount="${Number(paymentSummary.amount_minor)}"
+        data-payment-type="${this.escape(paymentSummary.payment_type)}">
+        ${e.provider_type === 'crew' ? 'Pay Crew' : 'Pay provider'}
+      </button>
+    </article>
+  ` : ''}
+
+  ${paymentHistoryHTML}
+</section>
+
           <p>Approved Work payments transfer directly between available wallet balances. No escrow or automatic payout is used.</p>
         </div>
 
@@ -1640,50 +1692,54 @@ ${applications.length ? applications.map(application => `
             } else if (action === 'dispute-time') {
         await AURUM.WorkAPI.reviewTimeEntry(id, 'dispute');
       } else if (action === 'pay-approved') {
-        const amount = Number(button.dataset.amount);
-        const workspace = await AURUM.WorkAPI.getWorkspace(
-          this.activeEngagement,
-        );
+  const amount = Number(button.dataset.amount);
 
-                const isCrew = workspace.engagement.provider_type === 'crew';
+  const workspace = await AURUM.WorkAPI.getWorkspace(
+    this.activeEngagement,
+  );
 
-        const confirmationMessage = isCrew
-          ? (
-              `Pay ${this.money(amount, workspace.engagement.currency)} ` +
-              `for this Crew project?\n\n` +
-              `AURUM fee (5%): ` +
-              `${this.money(Math.floor(amount / 20), workspace.engagement.currency)}\n` +
-              `Crew Treasury receives: ` +
-              `${this.money(amount - Math.floor(amount / 20), workspace.engagement.currency)}\n\n` +
-              `This is an immediate settlement in ${workspace.engagement.currency}.`
-            )
-          : (
-              `Transfer ${this.money(amount, workspace.engagement.currency)} ` +
-              `from your available wallet balance to this individual provider? ` +
-              `This is an immediate wallet transfer, not escrow.`
-            );
+  const isCrew = workspace.engagement.provider_type === 'crew';
+  const currency = workspace.engagement.currency;
+  const fee = Math.floor(amount / 20);
+  const crewNet = amount - fee;
 
-        if (!confirm(confirmationMessage)) {
-          button.disabled = false;
-          return;
-        }
+  const confirmationMessage = isCrew
+    ? (
+        `Pay ${this.money(amount, currency)} for this Crew project?\n\n` +
+        `AURUM fee (5%): ${this.money(fee, currency)}\n` +
+        `Crew Treasury receives: ${this.money(crewNet, currency)}\n\n` +
+        `Settlement currency: ${currency}.`
+      )
+    : (
+        `Transfer ${this.money(amount, currency)} ` +
+        `from your available wallet balance to this individual provider? ` +
+        `This is an immediate wallet transfer, not escrow.`
+      );
 
-        const result = await AURUM.WorkAPI.payEngagement(
-          this.activeEngagement,
-        );
+  if (!confirm(confirmationMessage)) {
+    button.disabled = false;
+    return;
+  }
 
-        if (!result?.success) {
-          throw new Error(result?.error || 'Work payment could not be completed');
-        }
+  const result = await AURUM.WorkAPI.payEngagement(
+    this.activeEngagement,
+  );
 
-                  AURUM.showToast(
-            result.crew_net_minor !== undefined
-              ? `Crew payment completed. Treasury received ${this.money(result.crew_net_minor, result.currency)}`
-              : `Work payment completed: ${this.money(result.amount_minor, result.currency)}`,
-            'gold',
-          );
-        }
-      }
+  if (!result?.success) {
+    throw new Error(
+      result?.error || 'Work payment could not be completed'
+    );
+  }
+
+  if (typeof AURUM.showToast === 'function') {
+    AURUM.showToast(
+      result.crew_net_minor !== undefined
+        ? `Crew payment completed. Treasury received ${this.money(result.crew_net_minor, result.currency)}`
+        : `Work payment completed: ${this.money(result.amount_minor, result.currency)}`,
+      'gold',
+    );
+  }
+}
 
       await this.openEngagement(this.activeEngagement);
     } catch (error) {
