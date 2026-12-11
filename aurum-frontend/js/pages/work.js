@@ -290,11 +290,20 @@ window.WorkPage = {
                   <input class="input" name="category" maxlength="80" placeholder="e.g. Design" />
                 </label>
                 <label class="input-group">
-                  <span class="input-label">Currency (ISO code)</span>
-                  <input class="input" name="currency" maxlength="3" minlength="3"
-                    value="NGN" required />
-                </label>
-              </div>
+  <span class="input-label">Project settlement currency</span>
+  <select class="input" name="currency" required>
+    <option value="NGN" selected>NGN — Nigerian Naira</option>
+    <option value="USD">USD — US Dollar</option>
+    <option value="GHS">GHS — Ghanaian Cedi</option>
+    <option value="KES">KES — Kenyan Shilling</option>
+    <option value="ZAR">ZAR — South African Rand</option>
+  </select>
+  <small>
+    The selected currency determines the payment wallet and Crew settlement currency.
+    AURUM does not automatically convert currencies.
+  </small>
+</label>
+</div>
 
               <label class="input-group">
                 <span class="input-label">Applicant eligibility</span>
@@ -1184,15 +1193,40 @@ ${applications.length ? applications.map(application => `
 	      const paymentSummary = data.payment_summary || {};
     const paymentHistory = data.payments || [];
 
-    const paymentHistoryHTML = paymentHistory.length
+        const paymentHistoryHTML = paymentHistory.length
       ? paymentHistory.map(payment => `
           <article class="work-card">
             <div class="work-card-top">
-              <strong>${payment.payment_type === 'fixed' ? 'Fixed-price payment' : 'Hourly payment'}</strong>
+              <strong>
+                ${payment.provider_type === 'crew'
+                  ? 'Crew Work payment'
+                  : payment.payment_type === 'fixed'
+                    ? 'Fixed-price payment'
+                    : 'Hourly payment'}
+              </strong>
               <span class="work-tag">Posted</span>
             </div>
-            <strong>${this.money(payment.amount_minor, payment.currency)}</strong>
-            <small>Ledger reference: ${this.escape(payment.ledger_transaction_id)}</small>
+
+            <strong>
+              Gross: ${this.money(payment.amount_minor, payment.currency)}
+            </strong>
+
+            ${payment.provider_type === 'crew' ? `
+              <p>
+                AURUM fee:
+                ${this.money(payment.platform_fee_minor, payment.currency)}
+              </p>
+              <p>
+                Crew Treasury received:
+                ${this.money(payment.crew_net_minor, payment.currency)}
+              </p>
+            ` : ''}
+
+            <small>
+              Ledger reference:
+              ${this.escape(payment.ledger_transaction_id)}
+            </small>
+
             <small>${this.escape(payment.created_at)}</small>
           </article>
         `).join('')
@@ -1344,13 +1378,47 @@ ${applications.length ? applications.map(application => `
         </div>
 
         ${isClient && paymentSummary.can_pay ? `
-          <article class="work-card">
-            <div class="work-card-top">
-              <strong>${paymentSummary.payment_type === 'fixed'
-                ? 'Completed work payment'
-                : 'Approved hourly work'}</strong>
-              <span class="work-tag">Ready to pay</span>
-            </div>
+  <article class="work-card">
+    <div class="work-card-top">
+      <strong>
+        ${paymentSummary.payment_type === 'fixed'
+          ? 'Completed work payment'
+          : 'Approved hourly work'}
+      </strong>
+      <span class="work-tag">Ready to pay</span>
+    </div>
+
+    <h3>
+      Gross payment:
+      ${this.money(paymentSummary.amount_minor, e.currency)}
+    </h3>
+
+    ${e.provider_type === 'crew' ? `
+      <p>
+        AURUM platform fee (5%):
+        ${this.money(paymentSummary.platform_fee_minor, e.currency)}
+      </p>
+
+      <h3>
+        Crew Treasury receives:
+        ${this.money(paymentSummary.crew_net_minor, e.currency)}
+      </h3>
+
+      <small>
+        The Crew receives its net earnings in ${this.escape(e.currency)}.
+        No currency conversion occurs.
+      </small>
+    ` : ''}
+
+    <button
+      class="btn btn-primary"
+      data-ws-action="pay-approved"
+      data-amount="${Number(paymentSummary.amount_minor)}"
+      data-payment-type="${this.escape(paymentSummary.payment_type)}">
+      ${e.provider_type === 'crew' ? 'Pay Crew' : 'Pay provider'}
+    </button>
+  </article>
+` : ''}
 
             <h3>${this.money(paymentSummary.amount_minor, e.currency)}</h3>
 
@@ -1577,11 +1645,25 @@ ${applications.length ? applications.map(application => `
           this.activeEngagement,
         );
 
-        if (!confirm(
-          `Transfer ${this.money(amount, workspace.engagement.currency)} ` +
-          `from your available wallet balance to this individual provider? ` +
-          `This is an immediate wallet transfer, not escrow.`
-        )) {
+                const isCrew = workspace.engagement.provider_type === 'crew';
+
+        const confirmationMessage = isCrew
+          ? (
+              `Pay ${this.money(amount, workspace.engagement.currency)} ` +
+              `for this Crew project?\n\n` +
+              `AURUM fee (5%): ` +
+              `${this.money(Math.floor(amount / 20), workspace.engagement.currency)}\n` +
+              `Crew Treasury receives: ` +
+              `${this.money(amount - Math.floor(amount / 20), workspace.engagement.currency)}\n\n` +
+              `This is an immediate settlement in ${workspace.engagement.currency}.`
+            )
+          : (
+              `Transfer ${this.money(amount, workspace.engagement.currency)} ` +
+              `from your available wallet balance to this individual provider? ` +
+              `This is an immediate wallet transfer, not escrow.`
+            );
+
+        if (!confirm(confirmationMessage)) {
           button.disabled = false;
           return;
         }
@@ -1594,9 +1676,10 @@ ${applications.length ? applications.map(application => `
           throw new Error(result?.error || 'Work payment could not be completed');
         }
 
-        if (typeof AURUM.showToast === 'function') {
-          AURUM.showToast(
-            `Work payment completed: ${this.money(result.amount_minor, result.currency)}`,
+                  AURUM.showToast(
+            result.crew_net_minor !== undefined
+              ? `Crew payment completed. Treasury received ${this.money(result.crew_net_minor, result.currency)}`
+              : `Work payment completed: ${this.money(result.amount_minor, result.currency)}`,
             'gold',
           );
         }
