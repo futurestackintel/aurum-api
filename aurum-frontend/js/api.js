@@ -955,6 +955,19 @@ const CrewAPI = {
 	
   getTreasury: (crewId) =>
     apiRequest('GET', `/api/crews/${crewId}/treasury`),
+	
+  createEarningsDistribution: (crewId, data) =>
+    apiRequest(
+      'POST',
+      `/api/crews/${crewId}/treasury/distributions`,
+      data
+    ),
+
+  approveEarningsDistribution: (distributionId) =>
+    apiRequest(
+      'POST',
+      `/api/crew-treasury-distributions/${distributionId}/approve`
+    ),
 
   getTreasuryAuditHistory: (crewId, limit = 50) =>
     apiRequest(
