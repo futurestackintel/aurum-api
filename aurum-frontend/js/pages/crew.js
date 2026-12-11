@@ -3065,10 +3065,14 @@ document.getElementById('crew-native-chat-pinned')
         `;
 
       const currencyOptions = balances.map(balance => `
-        <option value="${this.escape(balance.currency_code)}">
-          ${this.escape(balance.currency_code)}
-        </option>
-      `).join('');
+  <option
+    value="${this.escape(balance.currency_code)}"
+    data-exponent="${Number(balance.minor_unit_exponent || 0)}"
+    data-available-minor="${Number(balance.available_minor || 0)}"
+  >
+    ${this.escape(balance.currency_code)}
+  </option>
+`).join('');
 
             const requestFormHTML =
         canInitiate && balances.length && !treasury.is_frozen
@@ -3263,58 +3267,74 @@ document.getElementById('crew-native-chat-pinned')
         `;
 
       const distributionFormHTML =
-        canManageTreasury && balances.length && !treasury.is_frozen
-          ? `
-            <form id="crew-earnings-distribution-form"
-              class="crew-detail-form">
+  canManageTreasury && balances.length && !treasury.is_frozen
+    ? `
+      <form id="crew-earnings-distribution-form"
+        class="crew-detail-form">
 
-              <h3>Allocate Crew Earnings</h3>
+        <h3>Allocate Crew Earnings</h3>
 
-              <p class="crew-detail-empty">
-                Allocate available Crew earnings to active members.
-                A different Captain or Treasurer must approve before
-                actual wallet payments are made.
-              </p>
+        <p class="crew-detail-empty">
+          Allocate available Crew earnings to active members.
+          A different Captain or Treasurer must approve before
+          actual wallet payments are made.
+        </p>
 
-              <label class="input-label">Settlement currency</label>
-              <select class="input" name="currency_code" required>
-                ${currencyOptions}
-              </select>
+        <label class="input-label">Settlement currency</label>
 
-              <label class="input-label">Distribution reason</label>
-              <textarea class="input"
-                name="reason"
-                maxlength="1000"
-                rows="3"
-                placeholder="Describe the earnings being distributed"
-                required></textarea>
+        <select class="input" name="currency_code" required>
+          ${currencyOptions}
+        </select>
 
-              <h4>Member allocations</h4>
+        <label class="input-label">Distribution reason</label>
 
-              ${crewMembers.map(person => `
-                <div class="input-group">
-                  <label class="input-label">
-                    ${this.escape(person.username || 'Crew member')}
-                  </label>
-                  <input class="input"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    data-distribution-recipient="${this.escape(person.user_id || person.id)}"
-                    placeholder="Enter allocation (optional)" />
-                </div>
-              `).join('')}
+        <textarea class="input"
+          name="reason"
+          maxlength="1000"
+          rows="3"
+          placeholder="Describe the earnings being distributed"
+          required></textarea>
 
-              <p id="crew-distribution-total" class="crew-detail-empty">
-                Total allocation: 0
-              </p>
+        <h4>Member allocations</h4>
 
-              <button class="btn btn-primary" type="submit">
-                Submit for Independent Approval
-              </button>
-            </form>
-          `
-          : '';
+        ${crewMembers.map(person => `
+          <div class="input-group">
+            <label class="input-label">
+              ${this.escape(person.username || 'Crew member')}
+            </label>
+
+            <input class="input"
+              type="number"
+              min="0"
+              step="0.01"
+              data-distribution-recipient="${this.escape(person.user_id || person.id)}"
+              placeholder="Enter allocation (optional)" />
+          </div>
+        `).join('')}
+
+        <div class="crew-detail-section">
+          <p id="crew-distribution-total">
+            Total allocation: 0
+          </p>
+
+          <p id="crew-distribution-remaining">
+            Remaining Treasury balance: 0
+          </p>
+
+          <p id="crew-distribution-balance-warning"
+            class="crew-detail-empty"
+            role="alert"
+            aria-live="polite">
+          </p>
+        </div>
+
+        <button class="btn btn-primary" type="submit">
+          Submit for Independent Approval
+        </button>
+
+      </form>
+    `
+    : '';
 
       const legacyHTML = treasury.legacy_reconciliation
         ? `
@@ -4054,10 +4074,167 @@ document.getElementById('crew-native-chat-pinned')
         '#crew-earnings-distribution-form'
       );
 
+		      const distributionCurrencySelect =
+        distributionForm?.querySelector('[name="currency_code"]');
+
+      const distributionInputs =
+        distributionForm?.querySelectorAll(
+          '[data-distribution-recipient]'
+        );
+
+      const distributionTotalElement =
+        distributionForm?.querySelector('#crew-distribution-total');
+
+      const distributionRemainingElement =
+        distributionForm?.querySelector('#crew-distribution-remaining');
+
+      const distributionWarningElement =
+        distributionForm?.querySelector('#crew-distribution-balance-warning');
+
+      const getDistributionCurrencyDetails = () => {
+        const option = distributionCurrencySelect
+          ?.selectedOptions?.[0];
+
+        return {
+          currencyCode: option?.value || '',
+          exponent: Number(option?.dataset.exponent || 0),
+          availableMinor: BigInt(
+            option?.dataset.availableMinor || '0'
+          ),
+        };
+      };
+
+      const parseDistributionAmount = (value, exponent) => {
+        const normalized = String(value || '').trim();
+
+        if (!normalized) return 0n;
+
+        if (!/^\d+(\.\d+)?$/.test(normalized)) {
+          throw new Error('Enter a valid positive amount.');
+        }
+
+        const [whole, fraction = ''] = normalized.split('.');
+
+        if (fraction.length > exponent) {
+          throw new Error(
+            `This currency allows only ${exponent} decimal places.`
+          );
+        }
+
+        const multiplier = 10n ** BigInt(exponent);
+
+        const paddedFraction = fraction.padEnd(exponent, '0');
+
+        return (
+          BigInt(whole) * multiplier +
+          BigInt(paddedFraction || '0')
+        );
+      };
+
+      const formatDistributionAmount = (
+        minorUnits,
+        currencyCode,
+        exponent
+      ) => {
+        const amount =
+          Number(minorUnits) / (10 ** exponent);
+
+        return new Intl.NumberFormat(undefined, {
+          style: 'currency',
+          currency: currencyCode,
+          minimumFractionDigits: exponent,
+          maximumFractionDigits: exponent,
+        }).format(amount);
+      };
+
+      const updateDistributionSummary = () => {
+        if (!distributionForm) return true;
+
+        const {
+          currencyCode,
+          exponent,
+          availableMinor,
+        } = getDistributionCurrencyDetails();
+
+        let totalMinor = 0n;
+        let invalid = false;
+        let errorMessage = '';
+
+        distributionInputs.forEach(input => {
+          input.step = String(1 / (10 ** exponent));
+
+          try {
+            const amountMinor = parseDistributionAmount(
+              input.value,
+              exponent
+            );
+
+            totalMinor += amountMinor;
+          } catch (error) {
+            invalid = true;
+            errorMessage = error.message;
+          }
+        });
+
+        const remainingMinor = availableMinor - totalMinor;
+
+        distributionTotalElement.textContent =
+          `Total allocation: ${formatDistributionAmount(
+            totalMinor,
+            currencyCode,
+            exponent
+          )}`;
+
+        distributionRemainingElement.textContent =
+          `Remaining Treasury balance: ${
+            formatDistributionAmount(
+              remainingMinor < 0n ? 0n : remainingMinor,
+              currencyCode,
+              exponent
+            )
+          }`;
+
+        if (invalid) {
+          distributionWarningElement.textContent = errorMessage;
+          return false;
+        }
+
+        if (totalMinor > availableMinor) {
+          distributionWarningElement.textContent =
+            'Your total allocation exceeds the available Treasury balance.';
+          return false;
+        }
+
+        distributionWarningElement.textContent = '';
+
+        return true;
+      };
+
+      distributionInputs?.forEach(input => {
+        input.addEventListener(
+          'input',
+          updateDistributionSummary
+        );
+      });
+
+      distributionCurrencySelect?.addEventListener(
+        'change',
+        updateDistributionSummary
+      );
+
+      updateDistributionSummary();
+
       distributionForm?.addEventListener('submit', async event => {
         event.preventDefault();
 
         const form = event.currentTarget;
+	 if (!updateDistributionSummary()) {
+          AURUM.showToast(
+            'Correct the allocation amounts before submitting.',
+            'error'
+          );
+          return;
+				  }
         const currencyCode = form.querySelector(
           '[name="currency_code"]'
         ).value;
