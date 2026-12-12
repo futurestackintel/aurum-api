@@ -36,7 +36,7 @@ import { finaliseExpiredAppeals, canViewPost } from './services/proofOfStake.js'
 import { expireChallenges }             from './services/dropCircle.js';
 import { processDuelCron }              from './services/duel.js';
 import { processCrewBattleCron }        from './services/crew.js';
-import { requireAuth }                   from './middleware/auth.js';
+import { requireAuth, optionalAuth } from './middleware/auth.js';
 import { addScoreEvent }                from './services/aurumScore.js';
 import { publishNotification } from './services/notificationPublisher.js';
 
@@ -421,66 +421,103 @@ async function handleAuthenticatedLeaderboard(type, env, clerkUserId) {
 }
 
 // ── Wealth Passport ───────────────────────────────────────────
-async function handlePassport(username, env) {
+async function handlePassport(username, env, request) {
   const db = env.DB;
 
-  const user = await db
-    .prepare(`
-      SELECT id, username, league, aurum_score, streak_current, created_at,
-             is_verified, total_challenges_won, total_tips_sent_cents,
-             hide_aurum_score, hide_league, avatar_url, is_suspended
-      FROM users
-      WHERE username = ?
-        AND account_deleted = 0
-        AND deleted_at IS NULL
-    `)
-    .bind(username)
-    .first();
+  const session = await optionalAuth(request, env);
+
+  const viewer = session.id
+    ? await db.prepare(`
+        SELECT id, is_suspended
+        FROM users
+        WHERE clerk_id = ?
+          AND account_deleted = 0
+          AND deleted_at IS NULL
+      `).bind(session.id).first()
+    : null;
+
+  const activeViewer = viewer && !viewer.is_suspended
+    ? viewer
+    : null;
+
+  const user = await db.prepare(`
+    SELECT
+      id,
+      username,
+      league,
+      aurum_score,
+      streak_current,
+      created_at,
+      is_verified,
+      total_challenges_won,
+      total_tips_sent_cents,
+      hide_aurum_score,
+      hide_league,
+      avatar_url,
+      is_suspended,
+      profile_visibility,
+      stealth_mode
+    FROM users
+    WHERE username = ?
+      AND account_deleted = 0
+      AND deleted_at IS NULL
+  `).bind(username).first();
 
   if (!user || user.is_suspended) {
     return jsonResponse({ error: 'User not found' }, 404);
   }
 
-  const { results: badgeRows } = await db
-    .prepare(`
-      SELECT badge_type, verified_at AS awarded_at
-      FROM badges
-      WHERE user_id = ?
-        AND is_public = 1
-        AND revoked_at IS NULL
-      ORDER BY awarded_at ASC
-    `)
-    .bind(user.id)
-    .all();
+  const isOwner = activeViewer?.id === user.id;
+  const visibility = user.profile_visibility || 'members';
+
+  // Stealth profiles are unavailable to everyone except their owner.
+  if (user.stealth_mode && !isOwner) {
+    return jsonResponse({ error: 'User not found' }, 404);
+  }
+
+  // Private profiles are owner-only.
+  if (visibility === 'private' && !isOwner) {
+    return jsonResponse({ error: 'User not found' }, 404);
+  }
+
+  // Members-only profiles require a valid signed-in member.
+  if (visibility === 'members' && !activeViewer && !isOwner) {
+    return jsonResponse({ error: 'User not found' }, 404);
+  }
+
+  const { results: badgeRows } = await db.prepare(`
+    SELECT badge_type, verified_at AS awarded_at
+    FROM badges
+    WHERE user_id = ?
+      AND is_public = 1
+      AND revoked_at IS NULL
+    ORDER BY awarded_at ASC
+  `).bind(user.id).all();
 
   const today = new Date().toISOString().slice(0, 10);
 
   let rankRow = null;
 
   if (!user.hide_aurum_score) {
-    rankRow = await db
-      .prepare(`
-        SELECT rank FROM leaderboard_snapshots
-        WHERE board_type = 'aurum_score'
-          AND period = 'daily'
-          AND period_key = ?
-          AND user_id = ?
-      `)
-      .bind(today, user.id)
-      .first();
+    rankRow = await db.prepare(`
+      SELECT rank
+      FROM leaderboard_snapshots
+      WHERE board_type = 'aurum_score'
+        AND period = 'daily'
+        AND period_key = ?
+        AND user_id = ?
+    `).bind(today, user.id).first();
 
     if (!rankRow) {
-      rankRow = await db
-        .prepare(`
-          SELECT rank FROM leaderboard_snapshots
-          WHERE board_type = 'aurum_score'
-            AND period = 'daily'
-            AND user_id = ?
-          ORDER BY period_key DESC
-          LIMIT 1
-        `)
-        .bind(user.id)
-        .first();
+      rankRow = await db.prepare(`
+        SELECT rank
+        FROM leaderboard_snapshots
+        WHERE board_type = 'aurum_score'
+          AND period = 'daily'
+          AND user_id = ?
+        ORDER BY period_key DESC
+        LIMIT 1
+      `).bind(user.id).first();
     }
   }
 
@@ -498,6 +535,7 @@ async function handlePassport(username, env) {
     rank_on_leaderboard: rankRow?.rank ?? null,
   });
 }
+
 // ── Settings: PATCH /api/users/me ────────────────────────────
 
 async function handleUpdateProfile(request, env) {
@@ -525,13 +563,15 @@ async function handleUpdateProfile(request, env) {
     }
 
     const {
-      username,
-      display_name,
-      bio,
-      hide_aurum_score,
-      hide_league,
-      avatar_url,
-    } = body;
+  username,
+  display_name,
+  bio,
+  hide_aurum_score,
+  hide_league,
+  avatar_url,
+  profile_visibility,
+  stealth_mode,
+} = body;
 
     if (username !== undefined) {
       if (
@@ -573,9 +613,25 @@ async function handleUpdateProfile(request, env) {
     }
 
     for (const [field, value] of Object.entries({
-      hide_aurum_score,
-      hide_league,
-    })) {
+  hide_aurum_score,
+  hide_league,
+  stealth_mode,
+})) {
+  if (value !== undefined && typeof value !== 'boolean') {
+    return jsonResponse({
+      error: `${field} must be a boolean`
+    }, 400);
+  }
+}
+
+if (
+  profile_visibility !== undefined &&
+  !['public', 'members', 'private'].includes(profile_visibility)
+) {
+  return jsonResponse({
+    error: 'Invalid profile visibility setting'
+  }, 400);
+  }
       if (value !== undefined && typeof value !== 'boolean') {
         return jsonResponse({ error: `${field} must be a boolean` }, 400);
       }
@@ -617,6 +673,16 @@ async function handleUpdateProfile(request, env) {
       values.push(hide_league ? 1 : 0);
     }
 
+	if (profile_visibility !== undefined) {
+  fields.push('profile_visibility = ?');
+  values.push(profile_visibility);
+}
+
+if (stealth_mode !== undefined) {
+  fields.push('stealth_mode = ?');
+  values.push(stealth_mode ? 1 : 0);
+}
+
     if (avatar_url !== undefined) {
       fields.push('avatar_url = ?');
       values.push(avatar_url);
@@ -637,9 +703,17 @@ async function handleUpdateProfile(request, env) {
 
     const updated = await db
       .prepare(`
-        SELECT username, display_name, bio, avatar_url,
-               hide_aurum_score, hide_league
-        FROM users WHERE id = ?
+        SELECT
+  username,
+  display_name,
+  bio,
+  avatar_url,
+  hide_aurum_score,
+  hide_league,
+  profile_visibility,
+  stealth_mode
+FROM users
+WHERE id = ?
       `)
       .bind(dbUser.id)
       .first();
