@@ -1463,7 +1463,9 @@ const BackNav = {
 
   init() {
     history.replaceState({ aurumRoot: true }, '');
-    window.addEventListener('popstate', () => this.handlePopState());
+    window.addEventListener('popstate', (event) => {
+  this.handlePopState(event);
+});
 
     const observer = new MutationObserver((mutations) => {
       mutations.forEach(m => {
@@ -1506,18 +1508,39 @@ const BackNav = {
     history.pushState({ aurumDepth: this.stack.length }, '');
   },
 
-  handlePopState() {
-    if (this.suppressPop) return;
-    const top = this.stack.pop();
-    if (!top) return; /* nothing tracked open — let the browser do its normal thing */
-    this.suppressPop = true;
-    if (top.type === 'modal') {
-      top.el.style.display = 'none';
-    } else if (top.type === 'view') {
-      window.App?.navigate('ledger');
-    }
-    setTimeout(() => { this.suppressPop = false; }, 0);
-  },
+  handlePopState(event) {
+if (this.suppressPop) return;
+
+/*
+ * Ledger post-detail navigation owns its own browser-history
+ * entries. Do not consume AURUM's page/modal navigation stack
+ * while entering or leaving a Ledger discussion.
+ */
+if (
+  event?.state?.aurumPostDetail ||
+  window.LedgerPage?.currentDetailPostId
+) {
+  return;
+}
+
+const top = this.stack.pop();
+
+if (!top) return;
+
+this.suppressPop = true;
+
+if (top.type === 'modal') {
+  top.el.style.display = 'none';
+
+} else if (top.type === 'view') {
+  window.App?.navigate('ledger');
+}
+
+setTimeout(() => {
+  this.suppressPop = false;
+}, 0);
+
+},
 };
 
 /* ============================================================
