@@ -624,6 +624,9 @@ try {
     );
   });
 
+	  // Load private published media using authenticated requests.
+  window.LedgerMediaStudio?.hydrate(feed);
+	
   this.offset += posts.length;
   this.hasMore = posts.length >= this.pageSize;
 
@@ -1101,6 +1104,9 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
       );
     }
 
+		    // The pinned post has its own media elements.
+    window.LedgerMediaStudio?.hydrate(pinnedWrap);
+		
     /* Bind actions on the pinned post. */
     this.bindPostEvents();
 
@@ -1611,28 +1617,82 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
     username !== 'Anonymous' &&
     Boolean(post.username);
 
-  /* Safely resolve the existing single-media field.
-     Multiple media and video support are handled in Batch 7.3. */
-  const mediaCandidate = post.media_urls || post.media_url || null;
-  let mediaUrl = null;
+    /* Published media:
+     Supports multiple images, videos and legacy external URLs.
+     Protected API media is hydrated separately using Clerk auth. */
 
-  if (typeof mediaCandidate === 'string' && mediaCandidate.trim()) {
-    try {
-      const parsed = new URL(
-        mediaCandidate.trim(),
-        window.location.origin
-      );
+  const mediaItems = window.LedgerMediaStudio
+    ? LedgerMediaStudio.parsePostMedia(post)
+    : [];
 
-      if (
-        parsed.protocol === 'https:' ||
-        parsed.protocol === 'http:'
-      ) {
-        mediaUrl = parsed.href;
-      }
-    } catch (_) {
-      mediaUrl = null;
-    }
-  }
+  const mediaHTML = mediaItems.length
+    ? `
+      <div
+        class="post-media-gallery post-media-count-${mediaItems.length}"
+        data-media-gallery
+      >
+
+        ${mediaItems.map((item, index) => {
+
+          if (item.protected) {
+            return `
+              <div
+                class="post-media-slot post-media-loading"
+                data-protected-media
+                data-media-url="${escape(item.url)}"
+                data-media-alt="${escape(post.title || 'Post attachment')}"
+                aria-label="Loading attachment"
+              >
+                <div class="post-media-loader">
+                  <span></span>
+                  <small>Loading media</small>
+                </div>
+              </div>
+            `;
+          }
+
+          const extension = item.url
+            .split('?')[0]
+            .split('.')
+            .pop()
+            .toLowerCase();
+
+          const isVideo = [
+            'mp4',
+            'webm'
+          ].includes(extension);
+
+          if (isVideo) {
+            return `
+              <div class="post-media-slot">
+                <video
+                  class="post-media post-video"
+                  src="${escape(item.url)}"
+                  controls
+                  playsinline
+                  preload="metadata"
+                ></video>
+              </div>
+            `;
+          }
+
+          return `
+            <div class="post-media-slot">
+              <img
+                class="post-media post-image"
+                src="${escape(item.url)}"
+                alt="${escape(post.title || 'Post attachment')}"
+                loading="lazy"
+                decoding="async"
+              />
+            </div>
+          `;
+
+        }).join('')}
+
+      </div>
+    `
+    : '';
 
   const stakeExponent = Number(post.stake_currency_exponent ?? 2);
 
