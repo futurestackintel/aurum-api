@@ -21,9 +21,12 @@ export async function handleSearchRoutes(path, method, request, env) {
           SELECT id, username, league, aurum_score, hide_aurum_score, hide_league, avatar_url
           FROM users
           WHERE username LIKE ? || '%'
-            AND account_deleted = 0
-            AND is_suspended = 0
-            AND deleted_at IS NULL
+  AND account_deleted = 0
+  AND is_suspended = 0
+  AND deleted_at IS NULL
+  AND COALESCE(profile_visibility, 'members')
+      IN ('public', 'members')
+  AND stealth_mode = 0
           ORDER BY username ASC
           LIMIT 10
         `).bind(q).all(),
@@ -47,6 +50,9 @@ export async function handleSearchRoutes(path, method, request, env) {
             AND u.account_deleted = 0
             AND u.is_suspended = 0
             AND u.deleted_at IS NULL
+			AND COALESCE(u.profile_visibility, 'members')
+    IN ('public', 'members')
+AND u.stealth_mode = 0
           ORDER BY p.created_at DESC
           LIMIT 10
         `).bind(q).all(),
