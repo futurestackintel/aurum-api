@@ -215,3 +215,238 @@ window.LedgerMediaStudio = {
   },
 
 };
+
+/* ============================================================
+   PUBLISHED LEDGER MEDIA RENDERER
+
+   Securely retrieves private media through authenticated API
+   requests, identifies its actual MIME type and creates
+   temporary object URLs for browser rendering.
+============================================================ */
+
+Object.assign(window.LedgerMediaStudio, {
+
+  renderedUrls: new Map(),
+
+  mediaObserver: null,
+
+  mediaLoadSequence: 0,
+
+  initRenderer() {
+    if (this.mediaObserver) return;
+
+    this.mediaObserver = new MutationObserver(() => {
+      this.releaseDetachedMedia();
+    });
+
+    this.mediaObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+    });
+  },
+
+  parsePostMedia(post) {
+    let source = post?.media_urls || post?.media_url || [];
+
+    if (typeof source === 'string') {
+      try {
+        const parsed = JSON.parse(source);
+
+        source = Array.isArray(parsed)
+          ? parsed
+          : [source];
+
+      } catch (_) {
+        source = [source];
+      }
+    }
+
+    if (!Array.isArray(source)) {
+      source = [];
+    }
+
+    return source
+      .filter(value => typeof value === 'string')
+      .map(value => value.trim())
+      .filter(Boolean)
+      .slice(0, 4)
+      .map(value => {
+        try {
+          const url = new URL(
+            value,
+            window.location.origin
+          );
+
+          if (
+            url.protocol !== 'https:' &&
+            url.protocol !== 'http:'
+          ) {
+            return null;
+          }
+
+          return {
+            url: url.href,
+            protected:
+              url.pathname.startsWith('/api/media/'),
+          };
+
+        } catch (_) {
+          return null;
+        }
+      })
+      .filter(Boolean);
+  },
+
+  releaseElement(element) {
+    const record = this.renderedUrls.get(element);
+
+    if (!record) return;
+
+    if (record.url) {
+      URL.revokeObjectURL(record.url);
+    }
+
+    this.renderedUrls.delete(element);
+  },
+
+  releaseDetachedMedia() {
+    for (const [element] of this.renderedUrls) {
+      if (!element.isConnected) {
+        this.releaseElement(element);
+      }
+    }
+  },
+
+  async hydrate(root = document) {
+    if (!root) return;
+
+    this.initRenderer();
+
+    const nodes = [];
+
+    if (root.matches?.('[data-protected-media]')) {
+      nodes.push(root);
+    }
+
+    root.querySelectorAll?.('[data-protected-media]')
+      .forEach(node => nodes.push(node));
+
+    for (const node of nodes) {
+      this.loadProtectedElement(node);
+    }
+  },
+
+  async loadProtectedElement(node) {
+    if (
+      !node ||
+      node.dataset.mediaLoading === 'true' ||
+      node.dataset.mediaLoaded === 'true'
+    ) {
+      return;
+    }
+
+    const mediaUrl = node.dataset.mediaUrl;
+
+    if (!mediaUrl) return;
+
+    node.dataset.mediaLoading = 'true';
+
+    const sequence = ++this.mediaLoadSequence;
+
+    node.dataset.mediaSequence = String(sequence);
+
+    try {
+      const result = await AURUM.LedgerMediaAPI.fetchMedia(
+        mediaUrl
+      );
+
+      if (
+        !node.isConnected ||
+        node.dataset.mediaSequence !== String(sequence)
+      ) {
+        return;
+      }
+
+      const contentType = String(
+        result.contentType || result.blob.type || ''
+      ).toLowerCase();
+
+      const isImage = [
+        'image/jpeg',
+        'image/png',
+        'image/webp'
+      ].includes(contentType);
+
+      const isVideo = [
+        'video/mp4',
+        'video/webm'
+      ].includes(contentType);
+
+      if (!isImage && !isVideo) {
+        throw new Error('Unsupported media format.');
+      }
+
+      const objectUrl = URL.createObjectURL(result.blob);
+
+      const element = isVideo
+        ? document.createElement('video')
+        : document.createElement('img');
+
+      element.className = isVideo
+        ? 'post-media post-video'
+        : 'post-media post-image';
+
+      if (isVideo) {
+        element.controls = true;
+        element.playsInline = true;
+        element.preload = 'metadata';
+        element.setAttribute(
+          'aria-label',
+          'Published video'
+        );
+      } else {
+        element.alt = node.dataset.mediaAlt || 'Post attachment';
+        element.loading = 'lazy';
+        element.decoding = 'async';
+      }
+
+      element.src = objectUrl;
+
+      this.renderedUrls.set(element, {
+        url: objectUrl,
+        type: contentType,
+      });
+
+      node.replaceChildren(element);
+
+      node.classList.add('is-loaded');
+
+      node.dataset.mediaLoaded = 'true';
+
+      node.dataset.mediaLoading = 'false';
+
+    } catch (error) {
+      if (!node.isConnected) return;
+
+      node.dataset.mediaLoading = 'false';
+
+      node.classList.add('is-unavailable');
+
+      node.innerHTML = `
+        <div class="post-media-unavailable">
+          <span>✦</span>
+          <strong>Media unavailable</strong>
+          <small>
+            This attachment could not be loaded.
+          </small>
+        </div>
+      `;
+
+      console.warn(
+        '[AURUM Ledger] Protected media failed:',
+        error.message
+      );
+    }
+  },
+
+});
