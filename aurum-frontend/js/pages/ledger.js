@@ -1310,166 +1310,350 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
   /* opts.inDetail = true renders the pinned copy at the top of
      the detail view — visually the same card, but its comment
      icon is inert (you're already viewing the thread). */
-  postHTML(post, opts = {}) {
-    const initials    = this.escapeHTML(post.username?.charAt(0).toUpperCase() || '?');
-    const league      = post.league || null;
-    const isSocial = post.post_type === 'social';
-    const stakeStatus = post.stake_status || 'locked';
+ postHTML(post, opts = {}) {
+  const escape = value => this.escapeHTML(String(value ?? ''));
 
-    const stakeColor  = {
-      locked:         'var(--color-gold)',
-      returned:       'var(--color-success)',
-      appeal_pending: 'var(--color-danger)',
-      slashed:        'var(--color-danger)',
-    }[stakeStatus] || 'var(--color-text-muted)';
+  const username = post.username || 'Anonymous';
+  const initials = escape(username.charAt(0).toUpperCase() || '?');
+  const league = post.league || null;
+  const isSocial = post.post_type === 'social';
+  const stakeStatus = post.stake_status || 'locked';
 
-    const stakeStatusLabel = {
-      locked:         'Staked — Live',
-      returned:       'Verified',
-      appeal_pending: 'Disputed — Appeal Open',
-      slashed:        'Removed — Fake Claim',
-    }[stakeStatus] || stakeStatus;
+  const stakeColor = {
+    locked: 'var(--color-gold)',
+    returned: 'var(--color-success)',
+    appeal_pending: 'var(--color-danger)',
+    slashed: 'var(--color-danger)',
+  }[stakeStatus] || 'var(--color-text-muted)';
 
-    const tipsEnabled = stakeStatus !== 'slashed';
+  const stakeStatusLabel = {
+    locked: 'Stake locked',
+    returned: 'Verified',
+    appeal_pending: 'Under appeal',
+    slashed: 'Claim ruled fake',
+  }[stakeStatus] || stakeStatus;
 
-    const cheers       = post.cheers || 0;
-    const commentCount = post.comment_count ?? post.comments ?? 0;
+  const tipsEnabled = stakeStatus !== 'slashed';
+  const cheers = Number(post.cheers || 0);
+  const commentCount = Number(post.comment_count ?? post.comments ?? 0);
 
-    const mediaCandidate = post.media_urls || post.media_url || null;
-    let mediaUrl = null;
-    if (mediaCandidate) {
-      try {
-        const parsed = new URL(mediaCandidate, window.location.origin);
-        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') mediaUrl = parsed.href;
-      } catch (_) { /* Ignore malformed evidence URLs. */ }
+  const canOpenProfile =
+    !post.stealth_mode &&
+    username !== 'Anonymous' &&
+    Boolean(post.username);
+
+  /* Safely resolve the existing single-media field.
+     Multiple media and video support are handled in Batch 7.3. */
+  const mediaCandidate = post.media_urls || post.media_url || null;
+  let mediaUrl = null;
+
+  if (typeof mediaCandidate === 'string' && mediaCandidate.trim()) {
+    try {
+      const parsed = new URL(
+        mediaCandidate.trim(),
+        window.location.origin
+      );
+
+      if (
+        parsed.protocol === 'https:' ||
+        parsed.protocol === 'http:'
+      ) {
+        mediaUrl = parsed.href;
+      }
+    } catch (_) {
+      mediaUrl = null;
     }
-    const canOpenProfile = !post.stealth_mode && post.username && post.username !== 'Anonymous';
+  }
 
-    const commentBtnHTML = opts.inDetail
-      ? `
-        <div class="post-action-btn" style="cursor:default;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" stroke-width="2">
-            <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>
-          </svg>
-          <span class="post-action-value mono" data-comment-count="${this.escapeHTML(post.id)}">${commentCount}</span>
-        </div>
-      `
-      : `
-        <button class="post-action-btn btn-comment-toggle" data-post-id="${this.escapeHTML(post.id)}">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" stroke-width="2">
-            <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>
-          </svg>
-          <span class="post-action-value mono" data-comment-count="${this.escapeHTML(post.id)}">${commentCount}</span>
-        </button>
-      `;
-const stakeExponent = Number(post.stake_currency_exponent ?? 2);
+  const stakeExponent = Number(post.stake_currency_exponent ?? 2);
 
-const stakeDisplay = post.legacy_usd_record === 1
-  ? `$${Number(post.stake_amount_usd ?? 0).toFixed(2)}`
-  : `${this.escapeHTML(post.stake_currency_code || 'USD')} ${
-      (Number(post.stake_amount_minor || 0) / (10 ** stakeExponent))
-        .toFixed(stakeExponent)
-    }`;
-	  
-    return `
-      <div class="post-card card fade-in">
-        <div class="post-header">
-          <div class="avatar avatar-sm ${league === 'sovereign' ? 'avatar-gold' : ''}">
-            ${canOpenProfile ? `<button class="btn-post-profile" data-username="${this.escapeHTML(post.username)}" aria-label="View ${this.escapeHTML(post.username)}'s profile">${AURUM.avatarInnerHTML(post.avatar_url, initials)}</button>` : AURUM.avatarInnerHTML(post.avatar_url, initials)}
-          </div>
-          <div class="post-meta">
-            <div class="post-username">
-              ${canOpenProfile ? `<button class="post-username-link btn-post-profile" data-username="${this.escapeHTML(post.username)}">${this.escapeHTML(post.username)}</button>` : this.escapeHTML(post.username || 'Anonymous')}
-              ${post.verified
-                ? '<span style="color:var(--color-gold);font-size:10px;">✦</span>'
-                : ''}
-            </div>
-            <div class="post-sub">
-              ${league ? `<span class="badge ${AURUM.getLeagueBadge(league)}" style="font-size:9px;">${this.escapeHTML(league)}</span>` : ''}
-              <span class="post-time">
-                ${AURUM.timeAgo(post.created_at || new Date())}
-              </span>
-            </div>
-          </div>
-          ${isSocial ? '<div class="post-stake" style="border-color:var(--color-text-muted);"><span class="post-stake-label">Social post · no stake</span></div>' : `<div class="post-stake" style="border-color:${stakeColor};">
-            <span class="post-stake-amount mono" style="color:${stakeColor};">
-              ${stakeDisplay}
-            </span>
-            <span class="post-stake-label">stake</span>
-          </div>`}
-        </div>
+  const stakeDisplay = post.legacy_usd_record === 1
+    ? `$${Number(post.stake_amount_usd ?? 0).toFixed(2)}`
+    : `${escape(post.stake_currency_code || 'USD')} ${
+        (
+          Number(post.stake_amount_minor || 0) /
+          (10 ** stakeExponent)
+        ).toFixed(stakeExponent)
+      }`;
 
-        ${post.title ? `<p style="font-weight:var(--weight-semi);font-size:var(--text-base);color:var(--color-text);">${this.escapeHTML(post.title)}</p>` : ''}
-        ${post.achievement_category ? `<span class="badge badge-gold" style="font-size:9px;align-self:flex-start;">${this.escapeHTML(post.achievement_category)}</span>` : ''}
-        <p class="post-content">${this.escapeHTML(post.content || '')}</p>
-        ${mediaUrl ? `
-          <img src="${this.escapeHTML(mediaUrl)}" class="post-media" alt="Achievement proof" loading="lazy" />
-        ` : ''}
+  const authorHTML = canOpenProfile
+    ? `
+      <button
+        class="post-identity-link btn-post-profile"
+        data-username="${escape(username)}"
+        aria-label="View ${escape(username)}'s profile"
+      >
+        ${escape(username)}
+      </button>
+    `
+    : `<span class="post-identity-name">${escape(username)}</span>`;
 
-        <div class="post-actions">
-
-          <button class="btn-tip post-action-btn"
-  data-post-id="${this.escapeHTML(post.id)}"
-  data-receiver-id="${this.escapeHTML(post.user_id || '')}"
-  data-currency="${this.escapeHTML(post.tip_currency_code || 'USD')}"
-  ${tipsEnabled ? '' : 'disabled'}
-  title="${tipsEnabled ? 'Send a tip in ' + this.escapeHTML(post.tip_currency_code || 'USD') : 'This post was ruled fake — tipping disabled'}">
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-    stroke="currentColor" stroke-width="2">
-    <path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>
-  </svg>
-  <span class="post-action-value">
-    Tip · ${this.escapeHTML(post.tip_currency_code || 'USD')}
-  </span>
-</button>
-          <button class="btn-cheer post-action-btn ${post.user_cheered ? 'cheered' : ''}"
-            data-post-id="${this.escapeHTML(post.id)}"
-            ${post.user_cheered ? 'disabled' : ''}>
-            <svg width="14" height="14" viewBox="0 0 24 24"
-              fill="${post.user_cheered ? 'var(--color-gold)' : 'none'}"
-              stroke="var(--color-gold)" stroke-width="2">
-              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02
-                12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-            </svg>
-            <span class="cheer-count post-action-value mono">${cheers}</span>
-          </button>
-
-          ${commentBtnHTML}
-
-          ${window.App?.user?.id && post.user_id === window.App.user.id ? `
-            <button class="btn-delete-post post-action-btn" data-post-id="${this.escapeHTML(post.id)}"
-              title="Delete post">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-                stroke="currentColor" stroke-width="2">
-                <path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14z"/>
-              </svg>
-            </button>
-          ` : ''}
-
-          ${window.App?.user?.id && post.user_id !== window.App.user.id ? `
-            <button class="btn-flag-post post-action-btn" data-post-id="${this.escapeHTML(post.id)}"
-              title="Report this post">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-                stroke="currentColor" stroke-width="2">
-                <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/>
-                <line x1="4" y1="22" x2="4" y2="15"/>
-              </svg>
-            </button>
-          ` : ''}
-
-          ${!isSocial ? `<div class="post-stake-status" style="margin-left:auto;">
-            <span style="font-size:9px;letter-spacing:0.08em;text-transform:uppercase;
-              color:${stakeColor};">
-              ${stakeStatusLabel}
-            </span>
-          </div>` : ''}
-
-        </div>
+  const commentButton = opts.inDetail
+    ? `
+      <div class="post-action-btn post-action-comment">
+        <span class="post-action-icon">◯</span>
+        <span data-comment-count="${escape(post.id)}">
+          ${commentCount}
+        </span>
       </div>
+    `
+    : `
+      <button
+        class="post-action-btn btn-comment-toggle"
+        data-post-id="${escape(post.id)}"
+        aria-label="Open discussion"
+      >
+        <span class="post-action-icon">◯</span>
+        <span data-comment-count="${escape(post.id)}">
+          ${commentCount}
+        </span>
+        <span class="post-action-label">Discuss</span>
+      </button>
     `;
-  },
+
+  const titleHTML = post.title
+    ? `<h3 class="post-card-title">${escape(post.title)}</h3>`
+    : '';
+
+  const categoryHTML = post.achievement_category
+    ? `
+      <span class="post-category-tag">
+        ${escape(post.achievement_category)}
+      </span>
+    `
+    : '';
+
+  const mediaHTML = mediaUrl
+    ? `
+      <div class="post-media-frame">
+        <img
+          src="${escape(mediaUrl)}"
+          class="post-media"
+          alt="${post.title ? escape(post.title) : 'Post attachment'}"
+          loading="lazy"
+          decoding="async"
+        />
+      </div>
+    `
+    : '';
+
+  return `
+    <article
+      class="post-card card fade-in ${isSocial ? 'post-card-social' : 'post-card-proof'}"
+      data-post-id="${escape(post.id)}"
+    >
+
+      <!-- AUTHOR IDENTITY -->
+      <header class="post-header">
+
+        <div class="post-avatar-wrap ${league === 'sovereign' ? 'post-avatar-premium' : ''}">
+          ${
+            canOpenProfile
+              ? `
+                <button
+                  class="btn-post-profile post-avatar-button"
+                  data-username="${escape(username)}"
+                  aria-label="View profile"
+                >
+                  ${AURUM.avatarInnerHTML(post.avatar_url, initials)}
+                </button>
+              `
+              : AURUM.avatarInnerHTML(post.avatar_url, initials)
+          }
+        </div>
+
+        <div class="post-meta">
+
+          <div class="post-author-line">
+            ${authorHTML}
+
+            ${
+              post.verified
+                ? '<span class="post-verified-mark" title="Verified">✦</span>'
+                : ''
+            }
+          </div>
+
+          <div class="post-sub">
+
+            ${
+              league
+                ? `
+                  <span class="badge ${AURUM.getLeagueBadge(league)}">
+                    ${escape(league)}
+                  </span>
+                `
+                : ''
+            }
+
+            <span class="post-time">
+              ${AURUM.timeAgo(post.created_at || new Date())}
+            </span>
+
+          </div>
+
+        </div>
+
+        <div class="post-type-indicator ${isSocial ? 'social' : 'proof'}">
+
+          ${
+            isSocial
+              ? `
+                <span class="post-type-dot"></span>
+                <span>Social</span>
+              `
+              : `
+                <span>✦</span>
+                <span>Proof</span>
+              `
+          }
+
+        </div>
+
+      </header>
+
+      <!-- POST CONTENT -->
+      <div class="post-card-body">
+
+        ${titleHTML}
+
+        ${categoryHTML}
+
+        <div class="post-content">
+          ${escape(post.content || '')}
+        </div>
+
+      </div>
+
+      <!-- MEDIA -->
+      ${mediaHTML}
+
+      <!-- PROOF INFORMATION -->
+      ${
+        !isSocial
+          ? `
+            <div class="post-proof-information">
+
+              <div class="post-proof-amount">
+                <span class="post-proof-label">Proof stake</span>
+
+                <strong>${stakeDisplay}</strong>
+              </div>
+
+              <div
+                class="post-proof-status"
+                style="color:${stakeColor};"
+              >
+                <span class="post-proof-status-dot"></span>
+                ${escape(stakeStatusLabel)}
+              </div>
+
+            </div>
+          `
+          : ''
+      }
+
+      <!-- ENGAGEMENT -->
+      <footer class="post-actions">
+
+        <button
+          class="btn-cheer post-action-btn ${post.user_cheered ? 'cheered' : ''}"
+          data-post-id="${escape(post.id)}"
+          ${post.user_cheered ? 'disabled' : ''}
+          aria-label="Celebrate this post"
+        >
+
+          <svg
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="${post.user_cheered ? 'var(--color-gold)' : 'none'}"
+            stroke="var(--color-gold)"
+            stroke-width="1.8"
+          >
+            <polygon points="
+              12 2 15.09 8.26 22 9.27
+              17 14.14 18.18 21.02
+              12 17.77 5.82 21.02
+              7 14.14 2 9.27 8.91 8.26 12 2
+            "/>
+          </svg>
+
+          <span class="cheer-count post-action-value">
+            ${cheers}
+          </span>
+
+          <span class="post-action-label">Celebrate</span>
+
+        </button>
+
+        ${commentButton}
+
+        <button
+          class="btn-tip post-action-btn"
+          data-post-id="${escape(post.id)}"
+          data-receiver-id="${escape(post.user_id || '')}"
+          data-currency="${escape(post.tip_currency_code || 'USD')}"
+          ${tipsEnabled ? '' : 'disabled'}
+          title="${
+            tipsEnabled
+              ? 'Send a tip'
+              : 'Tipping disabled for this post'
+          }"
+        >
+
+          <svg
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+          >
+            <path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>
+          </svg>
+
+          <span class="post-action-label">Tip</span>
+
+        </button>
+
+        ${
+          window.App?.user?.id &&
+          post.user_id === window.App.user.id
+            ? `
+              <button
+                class="btn-delete-post post-action-btn"
+                data-post-id="${escape(post.id)}"
+                title="Delete post"
+              >
+                <span class="post-action-label">Delete</span>
+              </button>
+            `
+            : ''
+        }
+
+        ${
+          window.App?.user?.id &&
+          post.user_id !== window.App.user.id
+            ? `
+              <button
+                class="btn-flag-post post-action-btn"
+                data-post-id="${escape(post.id)}"
+                title="Report post"
+              >
+                <span class="post-action-label">Report</span>
+              </button>
+            `
+            : ''
+        }
+
+      </footer>
+
+      <div class="post-card-bottom-line"></div>
+
+    </article>
+  `;
+},
 
   skeletons(count) {
     return Array(count).fill(`
