@@ -586,6 +586,24 @@ export async function handlePostRoutes(path, method, request, env) {
           }, 409);
         }
       }
+		      return jsonResponse({
+        post: {
+          id,
+          user_id: author.id,
+          username: author.username,
+          display_name: author.display_name,
+          avatar_url: author.avatar_url,
+          title,
+          content: body.content.trim(),
+          media_urls: mediaUrls,
+          post_type: 'social',
+          stake_amount_usd: null,
+          stake_status: 'none',
+          visibility: body.visibility || 'public',
+          tip_currency_code: tipCurrencyCode,
+          created_at: now,
+        },
+      }, 201);
 		
     } catch (err) {
       console.error('Create social post error:', err);
