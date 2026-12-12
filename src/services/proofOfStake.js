@@ -54,7 +54,6 @@ AND (
   viewerId,
   viewerId,
   viewerId
-)
   ).first();
 
   return !!row;
@@ -1093,7 +1092,7 @@ stake_amount_usd,
   viewerId,
   viewerId,
   viewerId
-)    ).first();
+  ).first();
   if (!row) return null;
   return { ...row, tips_received: (row.tips_received_cents ?? 0) / 100, tips_received_cents: undefined };
 }
