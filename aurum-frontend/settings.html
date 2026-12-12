@@ -491,64 +491,100 @@
       <p class="settings-section-title">Privacy &amp; Visibility</p>
     </div>
 	  
-    <div class="settings-row" style="border-radius:var(--radius-lg)
-      var(--radius-lg) 0 0;">
-      <div class="settings-row-left">
-        <span class="settings-row-label">Public Profile</span>
-        <span class="settings-row-sub">
-          Allow others to view your profile and Wealth Passport
-        </span>
-      </div>
-    </div>
+    <!-- ==========================================
+     SECTION 2 — PRIVACY & VISIBILITY
+=========================================== -->
 
-    <!-- Hide Aurum Score -->
-    <div class="settings-row">
-      <div class="settings-row-left">
-        <span class="settings-row-label">Hide Aurum Score</span>
-        <span class="settings-row-sub">
-          Show — instead of your score on the leaderboard
-        </span>
-      </div>
-      <div class="settings-row-right">
-        <label class="toggle-wrap">
-          <input type="checkbox" class="toggle-input" id="toggle-hide-score" />
-          <span class="toggle-slider"></span>
-        </label>
-      </div>
-    </div>
+<div class="settings-section-header">
+  <p class="settings-section-title">Privacy &amp; Visibility</p>
+</div>
 
-    <!-- Hide League -->
-    <div class="settings-row">
-      <div class="settings-row-left">
-        <span class="settings-row-label">Hide League Badge</span>
-        <span class="settings-row-sub">
-          Don't show your league on posts and profile
-        </span>
-      </div>
-      <div class="settings-row-right">
-        <label class="toggle-wrap">
-          <input type="checkbox" class="toggle-input" id="toggle-hide-league" />
-          <span class="toggle-slider"></span>
-        </label>
-      </div>
-    </div>
-	  
-    <div class="settings-row" style="border-radius:0 0 var(--radius-lg)
-      var(--radius-lg);">
-      <div class="settings-row-left">
-        <span class="settings-row-label">
-          Stealth Mode
-          <span id="stealth-sovereign-badge" style="display:none;">
-            <span class="badge badge-sovereign" style="font-size:9px;
-              margin-left:6px;">Sovereign</span>
-          </span>
-        </span>
-        <span class="settings-row-sub" id="stealth-sub">
-          Appear as Anonymous on leaderboards and posts
-        </span>
-      </div>
-    </div>
+<!-- Profile visibility -->
+<div class="settings-edit-row"
+  style="border-radius:var(--radius-lg) var(--radius-lg) 0 0;">
 
+  <div class="settings-row-left">
+    <span class="settings-row-label">Profile Visibility</span>
+    <span class="settings-row-sub">
+      Control who can view your profile and Wealth Passport.
+    </span>
+  </div>
+
+  <select class="input" id="profile-visibility"
+    style="margin-top:var(--space-3);">
+
+    <option value="public">Public — Everyone</option>
+    <option value="members">Members-only — Signed-in members</option>
+    <option value="private">Private — Only me</option>
+
+  </select>
+
+  <p class="settings-row-sub" style="margin-top:var(--space-2);">
+    This setting controls access to your profile. Stealth Mode
+    is a separate additional privacy control.
+  </p>
+</div>
+
+<!-- Hide Aurum Score -->
+<div class="settings-row">
+  <div class="settings-row-left">
+    <span class="settings-row-label">Hide Aurum Score</span>
+    <span class="settings-row-sub">
+      Hide your score on the leaderboard and public profile surfaces.
+    </span>
+  </div>
+
+  <div class="settings-row-right">
+    <label class="toggle-wrap">
+      <input type="checkbox"
+        class="toggle-input"
+        id="toggle-hide-score" />
+      <span class="toggle-slider"></span>
+    </label>
+  </div>
+</div>
+
+<!-- Hide League -->
+<div class="settings-row">
+  <div class="settings-row-left">
+    <span class="settings-row-label">Hide League Badge</span>
+    <span class="settings-row-sub">
+      Hide your league badge on posts and profile surfaces.
+    </span>
+  </div>
+
+  <div class="settings-row-right">
+    <label class="toggle-wrap">
+      <input type="checkbox"
+        class="toggle-input"
+        id="toggle-hide-league" />
+      <span class="toggle-slider"></span>
+    </label>
+  </div>
+</div>
+
+<!-- Stealth Mode -->
+<div class="settings-row"
+  style="border-radius:0 0 var(--radius-lg) var(--radius-lg);">
+
+  <div class="settings-row-left">
+    <span class="settings-row-label">Stealth Mode</span>
+
+    <span class="settings-row-sub">
+      Hide your profile from other members and conceal your identity
+      on supported public activity surfaces.
+    </span>
+  </div>
+
+  <div class="settings-row-right">
+    <label class="toggle-wrap">
+      <input type="checkbox"
+        class="toggle-input"
+        id="toggle-stealth" />
+      <span class="toggle-slider"></span>
+    </label>
+  </div>
+</div>
     <!-- ==========================================
          SECTION 3 — WALLET & PAYMENTS
     =========================================== -->
@@ -970,13 +1006,26 @@
     }
     renderStickerGrid(stickerId);
 
-    /* Privacy toggles */
-       FIX: read the real backend field names now that GET /api/auth/me
-       actually returns them — profile_visibility (enum) and
-       hide_aurum_score, not profile_public / hide_score. */
-    setToggle('toggle-hide-score', !!user.hide_aurum_score);
-    setToggle('toggle-hide-league', !!user.hide_league);
+    /* Privacy settings */
+setVal(
+  'profile-visibility',
+  user.profile_visibility || 'members'
+);
 
+setToggle(
+  'toggle-hide-score',
+  !!user.hide_aurum_score
+);
+
+setToggle(
+  'toggle-hide-league',
+  !!user.hide_league
+);
+
+setToggle(
+  'toggle-stealth',
+  !!user.stealth_mode
+);
     /* Notification preferences come from the existing persisted
        notification_preferences contract included by /api/auth/me. */
     const notifs = user.notifications || {};
@@ -1201,26 +1250,49 @@
     });
 
   /* --------------------------------------------------
-     PRIVACY — auto-save on toggle change
-     FIX: send profile_visibility (enum) and hide_aurum_score,
-     matching the backend contract in handleUpdateProfile.
-  -------------------------------------------------- */
-  const savePrivacy = debounce(async () => {
+  /* --------------------------------------------------
+   PRIVACY — auto-save all privacy settings
+-------------------------------------------------- */
+
+const savePrivacy = debounce(async () => {
   try {
     await AURUM.SettingsAPI.updateProfile({
-      hide_aurum_score: getToggle('toggle-hide-score'),
-      hide_league: getToggle('toggle-hide-league'),
+      profile_visibility:
+        document.getElementById('profile-visibility')?.value || 'members',
+
+      hide_aurum_score:
+        getToggle('toggle-hide-score'),
+
+      hide_league:
+        getToggle('toggle-hide-league'),
+
+      stealth_mode:
+        getToggle('toggle-stealth'),
     });
 
     AURUM.ProfileCache.clear();
-    AURUM.showToast('Privacy settings saved.', 'gold');
+
+    AURUM.showToast(
+      'Privacy settings saved.',
+      'gold'
+    );
+
   } catch (err) {
-    AURUM.showToast('Could not save settings.', 'error');
+    AURUM.showToast(
+      'Could not save privacy settings. Please try again.',
+      'error'
+    );
   }
 }, 800);
 
-['toggle-hide-score', 'toggle-hide-league'].forEach(id => {
-  document.getElementById(id)?.addEventListener('change', savePrivacy);
+[
+  'profile-visibility',
+  'toggle-hide-score',
+  'toggle-hide-league',
+  'toggle-stealth'
+].forEach(id => {
+  document.getElementById(id)
+    ?.addEventListener('change', savePrivacy);
 });
 
   /* --------------------------------------------------
