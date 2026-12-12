@@ -123,43 +123,27 @@ window.LedgerPage = {
             </div>
           </section>
 
-          <!-- QUICK COMPOSER -->
-          <section class="ledger-composer">
+          <!-- LEDGER COMPOSER ENTRY -->
+<section class="ledger-composer">
 
-            <div class="ledger-composer-heading">
-              <div class="ledger-composer-mark">✦</div>
+  <button
+    type="button"
+    class="ledger-composer-entry"
+    id="ledger-open-composer"
+  >
 
-              <div>
-                <strong>Share something meaningful</strong>
-                <small>
-                  Your ideas, updates and discussions belong here.
-                </small>
-              </div>
-            </div>
+    <span class="ledger-composer-entry-mark">✦</span>
 
-            <textarea
-              id="social-post-content"
-              maxlength="5000"
-              rows="3"
-              placeholder="What's happening in your world?"
-            ></textarea>
+    <span class="ledger-composer-entry-copy">
+      <strong>Share something meaningful</strong>
+      <small>Your ideas, updates, photos and videos belong here.</small>
+    </span>
 
-            <div class="ledger-composer-footer">
+    <span class="ledger-composer-entry-arrow">→</span>
 
-              <span class="ledger-composer-hint">
-                Ordinary posts are free. No stake required.
-              </span>
+  </button>
 
-              <button
-                class="btn btn-primary ledger-publish-btn"
-                id="social-post-submit"
-              >
-                Publish
-              </button>
-
-            </div>
-
-          </section>
+</section>
 
           <!-- FEED HEADING -->
           <div class="ledger-feed-heading">
@@ -510,7 +494,14 @@ window.LedgerPage = {
   bindEvents() {
     /* Create Post action belongs to Ledger. */
     document.getElementById('ledger-create-post')
-      ?.addEventListener('click', () => this.openFullPostSheet());
+  ?.addEventListener('click', () => {
+    window.LedgerComposer?.open();
+  });
+
+document.getElementById('ledger-open-composer')
+  ?.addEventListener('click', () => {
+    window.LedgerComposer?.open();
+  });
 	  /* Load more */
     document.getElementById('btn-load-more')
       ?.addEventListener('click', () => {
@@ -611,19 +602,10 @@ try {
     `;
 
     document
-      .getElementById('ledger-empty-create')
-      ?.addEventListener('click', () => {
-        const composer = document.getElementById(
-          'social-post-content'
-        );
-
-        composer?.focus();
-
-        composer?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'center'
-        });
-      });
+  .getElementById('ledger-empty-create')
+  ?.addEventListener('click', () => {
+    window.LedgerComposer?.open();
+  });
 
     if (loadMoreWrap) {
       loadMoreWrap.style.display = 'none';
