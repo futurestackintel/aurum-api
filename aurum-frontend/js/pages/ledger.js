@@ -1753,20 +1753,6 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
     `
     : '';
 
-  const mediaHTML = mediaUrl
-    ? `
-      <div class="post-media-frame">
-        <img
-          src="${escape(mediaUrl)}"
-          class="post-media"
-          alt="${post.title ? escape(post.title) : 'Post attachment'}"
-          loading="lazy"
-          decoding="async"
-        />
-      </div>
-    `
-    : '';
-
   return `
     <article
       class="post-card card fade-in ${isSocial ? 'post-card-social' : 'post-card-proof'}"
