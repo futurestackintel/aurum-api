@@ -49,6 +49,10 @@
   {
     "binding": "SPONSOR_MEDIA",
     "bucket_name": "aurum-sponsor-media"
+  },
+  {
+    "binding": "AURUM_MEDIA",
+    "bucket_name": "aurum-social-media"
   }
 ],
         "migrations": [
