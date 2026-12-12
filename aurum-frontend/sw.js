@@ -49,11 +49,16 @@ self.addEventListener('activate', event => {
 
 /* --- Fetch: network first, cache fallback --- */
 self.addEventListener('fetch', event => {
-  /* Skip non-GET and API requests — always live */
+  const requestUrl = new URL(event.request.url);
+
+  // Only cache normal HTTP/HTTPS GET requests.
+  // Ignore browser extensions, unsupported schemes and API requests.
   if (
     event.request.method !== 'GET' ||
-    event.request.url.includes('api.tryaurum.store') ||
-    event.request.url.includes('clerk')
+    !['http:', 'https:'].includes(requestUrl.protocol) ||
+    requestUrl.hostname === 'aurum-api.futurestack001.workers.dev' ||
+    requestUrl.hostname === 'api.tryaurum.store' ||
+    requestUrl.hostname.includes('clerk')
   ) {
     return;
   }
@@ -61,10 +66,16 @@ self.addEventListener('fetch', event => {
   event.respondWith(
     fetch(event.request)
       .then(response => {
-        const clone = response.clone();
-        caches.open(CACHE_NAME).then(cache => {
-          cache.put(event.request, clone);
-        });
+        if (response && response.ok && response.type === 'basic') {
+          const clone = response.clone();
+
+          caches.open(CACHE_NAME)
+            .then(cache => cache.put(event.request, clone))
+            .catch(error => {
+              console.warn('Cache update skipped:', error);
+            });
+        }
+
         return response;
       })
       .catch(() => caches.match(event.request))
