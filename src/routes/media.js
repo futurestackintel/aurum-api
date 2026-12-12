@@ -297,93 +297,149 @@ export async function handleMediaRoutes(
 
   const mediaMatch = path.match(/^\/api\/media\/([^/]+)$/);
 
-  if (mediaMatch && method === 'GET') {
-    if (!bucket) {
-      return mediaResponse({
-        error: 'Media storage is not configured.'
-      }, 503);
+  if (mediaMatch && (method === 'GET' || method === 'HEAD')) {
+  if (!bucket) {
+    return mediaResponse({
+      error: 'Media storage is not configured.'
+    }, 503);
+  }
+
+  const assetId = decodeURIComponent(mediaMatch[1]);
+
+  const asset = await db.prepare(`
+    SELECT
+      id,
+      owner_id,
+      post_id,
+      object_key,
+      mime_type,
+      media_type,
+      size_bytes,
+      status
+    FROM post_media_assets
+    WHERE id = ?
+  `).bind(assetId).first();
+
+  if (!asset || asset.status !== 'attached' || !asset.post_id) {
+    return mediaResponse({
+      error: 'Media not found.'
+    }, 404);
+  }
+
+  const session = await optionalAuth(request, env);
+
+  const viewer = session.id
+    ? await resolveActiveUser(session.id, db)
+    : null;
+
+  const canView = await canViewPost(
+    asset.post_id,
+    db,
+    viewer
+  );
+
+  if (!canView) {
+    return mediaResponse({
+      error: 'Media not found.'
+    }, 404);
+  }
+
+  // If-Range means the client should receive the full
+  // representation when its validator no longer matches.
+  const rangeHeaders = request.headers.has('If-Range')
+    ? undefined
+    : request.headers;
+
+  let object;
+
+  try {
+    object = await bucket.get(asset.object_key, {
+      range: rangeHeaders,
+    });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message.endsWith('(10039)')
+    ) {
+      const head = await bucket.head(asset.object_key);
+
+      if (!head) {
+        return mediaResponse({
+          error: 'Media not found.'
+        }, 404);
+      }
+
+      return new Response(null, {
+        status: 416,
+        headers: {
+          'Content-Range': `bytes */${head.size}`,
+          'Accept-Ranges': 'bytes',
+          'Cache-Control': 'private, no-store',
+        },
+      });
     }
 
-    const assetId = decodeURIComponent(mediaMatch[1]);
+    throw error;
+  }
 
-    const asset = await db.prepare(`
-      SELECT
-        id,
-        owner_id,
-        post_id,
-        object_key,
-        mime_type,
-        media_type,
-        size_bytes,
-        status
-      FROM post_media_assets
-      WHERE id = ?
-    `).bind(assetId).first();
+  if (!object) {
+    return mediaResponse({
+      error: 'Media not found.'
+    }, 404);
+  }
 
-    if (!asset || asset.status !== 'attached' || !asset.post_id) {
-      return mediaResponse({
-        error: 'Media not found.'
-      }, 404);
-    }
+  const headers = new Headers();
 
-    const session = await optionalAuth(request, env);
+  object.writeHttpMetadata(headers);
 
-    const viewer = session.id
-      ? await resolveActiveUser(session.id, db)
-      : null;
+  headers.set('Content-Type', asset.mime_type);
+  headers.set('Cache-Control', 'private, no-store');
+  headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('Content-Disposition', 'inline');
+  headers.set('Accept-Ranges', 'bytes');
+  headers.set('Vary', 'Authorization, Cookie');
 
-    const canView = await canViewPost(
-      asset.post_id,
-      db,
-      viewer
+  if (object.httpEtag) {
+    headers.set('ETag', object.httpEtag);
+  }
+
+  const range = object.range;
+
+  const isPartialResponse = Boolean(
+    range &&
+    typeof range.offset === 'number' &&
+    typeof range.length === 'number' &&
+    range.length > 0 &&
+    range.length < object.size
+  );
+
+  if (isPartialResponse) {
+    const end = range.offset + range.length - 1;
+
+    headers.set(
+      'Content-Range',
+      `bytes ${range.offset}-${end}/${object.size}`
     );
 
-    if (!canView) {
-      return mediaResponse({
-        error: 'Media not found.'
-      }, 404);
-    }
-
-    const object = await bucket.get(asset.object_key, {
-      range: request.headers,
-    });
-
-    if (!object) {
-      return mediaResponse({
-        error: 'Media not found.'
-      }, 404);
-    }
-
-    const headers = new Headers();
-
-    object.writeHttpMetadata(headers);
-
-    headers.set('Content-Type', asset.mime_type);
-    headers.set('Content-Length', String(object.size));
-    headers.set('Cache-Control', 'private, no-store');
-    headers.set('X-Content-Type-Options', 'nosniff');
-    headers.set('Content-Disposition', 'inline');
-    headers.set('Accept-Ranges', 'bytes');
-    headers.set('Vary', 'Authorization, Cookie');
-
-    if (object.httpEtag) {
-      headers.set('ETag', object.httpEtag);
-    }
-
-    const status = object.range ? 206 : 200;
-
-    if (object.range) {
-      headers.set(
-        'Content-Range',
-        `bytes ${object.range.offset}-${object.range.offset + object.range.length - 1}/${object.size}`
-      );
-    }
-
-    return new Response(request.method === 'HEAD' ? null : object.body, {
-      status,
-      headers,
-    });
+    headers.set(
+      'Content-Length',
+      String(range.length)
+    );
+  } else {
+    headers.set(
+      'Content-Length',
+      String(object.size)
+    );
   }
+
+  return new Response(
+    request.method === 'HEAD' ? null : object.body,
+    {
+      status: isPartialResponse ? 206 : 200,
+      headers,
+    }
+  );
+}
 
   // ----------------------------------------------------------
   // DELETE /api/media/:id
