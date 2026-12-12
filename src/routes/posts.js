@@ -403,9 +403,211 @@ export async function handlePostRoutes(path, method, request, env) {
             : 'The default tipping currency is currently unavailable.'
         }, 400);
 	  }
-      const author = await db.prepare(`SELECT id, username, display_name, avatar_url FROM users
-        WHERE clerk_id = ? AND account_deleted = 0 AND deleted_at IS NULL AND is_suspended = 0`).bind(user.id).first();
-      if (!author) return jsonResponse({ error: 'User not found' }, 404);
+            const author = await db.prepare(`
+        SELECT id, username, display_name, avatar_url
+        FROM users
+        WHERE clerk_id = ?
+          AND account_deleted = 0
+          AND deleted_at IS NULL
+          AND is_suspended = 0
+      `).bind(user.id).first();
+
+      if (!author) {
+        return jsonResponse({
+          error: 'User not found'
+        }, 404);
+      }
+
+      // Media IDs must belong to this author and must still
+      // be unattached uploads.
+      const mediaIds = Array.isArray(body.media_ids)
+        ? body.media_ids
+        : [];
+
+      if (
+        mediaIds.length > 4 ||
+        mediaIds.some(id => typeof id !== 'string' || id.length > 100) ||
+        new Set(mediaIds).size !== mediaIds.length
+      ) {
+        return jsonResponse({
+          error: 'Invalid media attachments.'
+        }, 400);
+      }
+
+      let mediaAssets = [];
+
+      if (mediaIds.length) {
+        const placeholders = mediaIds.map(() => '?').join(',');
+
+        const result = await db.prepare(`
+          SELECT
+            id,
+            media_type,
+            mime_type,
+            size_bytes,
+            status,
+            post_id
+          FROM post_media_assets
+          WHERE owner_id = ?
+            AND id IN (${placeholders})
+        `).bind(
+          author.id,
+          ...mediaIds
+        ).all();
+
+        mediaAssets = result.results || [];
+
+        if (
+          mediaAssets.length !== mediaIds.length ||
+          mediaAssets.some(asset =>
+            asset.status !== 'uploaded' ||
+            asset.post_id !== null
+          )
+        ) {
+          return jsonResponse({
+            error: 'One or more media attachments are no longer available.'
+          }, 409);
+        }
+
+        const hasVideo = mediaAssets.some(
+          asset => asset.media_type === 'video'
+        );
+
+        if (
+          (hasVideo && mediaAssets.length !== 1) ||
+          (!hasVideo && mediaAssets.some(
+            asset => asset.media_type !== 'image'
+          ))
+        ) {
+          return jsonResponse({
+            error: 'Attach up to four images or one video.'
+          }, 400);
+        }
+      }
+
+      const id = crypto.randomUUID();
+      const now = new Date().toISOString();
+
+      const title = typeof body.title === 'string'
+        ? body.title.trim().slice(0, 200) || null
+        : null;
+
+      const mediaUrls = mediaAssets.map(asset =>
+        `/api/media/${encodeURIComponent(asset.id)}`
+      );
+
+      // Insert the post and attach the media in one D1 batch.
+      const statements = [
+        db.prepare(`
+          INSERT INTO posts (
+            id,
+            user_id,
+            title,
+            content,
+            media_urls,
+            post_type,
+            visibility,
+            moderation_status,
+            tip_currency_code,
+            created_at,
+            updated_at
+          )
+          VALUES (?, ?, ?, ?, ?, 'social', ?, 'active', ?, ?, ?)
+        `).bind(
+          id,
+          author.id,
+          title,
+          body.content.trim(),
+          mediaUrls.length ? JSON.stringify(mediaUrls) : null,
+          body.visibility || 'public',
+          tipCurrencyCode,
+          now,
+          now
+        )
+      ];
+
+      if (mediaIds.length) {
+        const placeholders = mediaIds.map(() => '?').join(',');
+
+        statements.push(
+          db.prepare(`
+            UPDATE post_media_assets
+            SET post_id = ?,
+                status = 'attached',
+                updated_at = ?
+            WHERE owner_id = ?
+              AND status = 'uploaded'
+              AND post_id IS NULL
+              AND id IN (${placeholders})
+          `).bind(
+            id,
+            now,
+            author.id,
+            ...mediaIds
+          )
+        );
+      }
+
+      await db.batch(statements);
+
+      // Verify every requested asset was attached to this post.
+      if (mediaIds.length) {
+        const attached = await db.prepare(`
+          SELECT COUNT(*) AS total
+          FROM post_media_assets
+          WHERE post_id = ?
+            AND owner_id = ?
+            AND status = 'attached'
+        `).bind(id, author.id).first();
+
+        if (Number(attached?.total || 0) !== mediaIds.length) {
+          // Do not leave a post containing only some attachments.
+          await db.prepare(`
+            UPDATE post_media_assets
+            SET post_id = NULL,
+                status = 'uploaded',
+                updated_at = ?
+            WHERE post_id = ?
+              AND owner_id = ?
+          `).bind(
+            new Date().toISOString(),
+            id,
+            author.id
+          ).run();
+
+          await db.prepare(`
+            DELETE FROM posts
+            WHERE id = ?
+              AND user_id = ?
+          `).bind(id, author.id).run();
+
+          return jsonResponse({
+            error: 'Your media could not be attached. Please try publishing again.'
+          }, 409);
+        }
+      }
+
+      return jsonResponse({
+        post: {
+          id,
+          user_id: author.id,
+          username: author.username,
+          display_name: author.display_name,
+          avatar_url: author.avatar_url,
+          title,
+          content: body.content.trim(),
+          media_urls: mediaUrls.length
+            ? JSON.stringify(mediaUrls)
+            : null,
+          post_type: 'social',
+          stake_amount_usd: null,
+          stake_status: 'none',
+          visibility: body.visibility || 'public',
+          tip_currency_code: tipCurrencyCode,
+          created_at: now,
+        }
+      }, 201);
+		
       const id = crypto.randomUUID();
       const now = new Date().toISOString();
       const title = typeof body.title === 'string' ? body.title.trim().slice(0, 200) || null : null;
