@@ -67,102 +67,259 @@ window.LedgerPage = {
     }
   },
 
-  render() {
+    render() {
     this.container.innerHTML = `
       <div class="ledger-wrap">
 
-        <!-- Main feed view -->
         <div id="ledger-main">
 
-  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
-    <div>
-      <p class="section-eyebrow">YOUR NETWORK</p>
-      <h2 style="font-size:22px;font-weight:800;margin:3px 0;">Ledger</h2>
-    </div>
-    <button class="btn btn-primary btn-sm" id="ledger-create-post">
-      + Create Post
-    </button>
-  </div>
+          <!-- LEDGER HERO -->
+          <section class="ledger-hero">
+            <div class="ledger-hero-content">
 
-  <section class="social-composer card" style="padding:16px;margin-bottom:16px;">
-            <textarea id="social-post-content" class="input" maxlength="5000" rows="3" placeholder="Share an update or start a discussion…"></textarea>
-            <div class="input-group" style="margin-top:10px;">
-			  <label class="input-label" for="social-tip-currency">
-			    Currency accepted for tips
-			  </label>
-			  <select class="input" id="social-tip-currency">
-			    <option value="">Loading supported currencies...</option>
-			  </select>
-			  <small style="color:var(--color-text-muted);">
-			    People can tip this post only in the currency you select.
-			  </small>
-			</div>
-			<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
-              <button class="btn btn-primary btn-sm" id="social-post-submit">Post</button>
+              <div class="ledger-eyebrow">
+                AURUM · THE SOCIAL NETWORK
+              </div>
+
+              <h1 class="ledger-title">
+                The <span>Ledger.</span>
+              </h1>
+
+              <p class="ledger-description">
+                Discover ideas, share your journey, celebrate
+                achievements and connect with people building
+                meaningful things across AURUM.
+              </p>
+
+              <div class="ledger-hero-actions">
+                <button
+                  class="btn btn-primary ledger-create-btn"
+                  id="ledger-create-post"
+                >
+                  + Share a Win
+                </button>
+              </div>
+
             </div>
           </section>
-          <nav class="feed-modes" aria-label="Feed filters" style="display:flex;gap:8px;overflow:auto;margin-bottom:12px;">
-            <button class="btn btn-outline btn-sm" data-feed-mode="all">For You</button>
-            <button class="btn btn-outline btn-sm" data-feed-mode="following">Following</button>
-            <button class="btn btn-outline btn-sm" data-feed-mode="community">Community</button>
-            <button class="btn btn-outline btn-sm" data-feed-mode="proof">Proof</button>
+
+          <!-- QUICK COMPOSER -->
+          <section class="ledger-composer">
+
+            <div class="ledger-composer-heading">
+              <div class="ledger-composer-mark">✦</div>
+
+              <div>
+                <strong>Share something meaningful</strong>
+                <small>
+                  Your ideas, updates and discussions belong here.
+                </small>
+              </div>
+            </div>
+
+            <textarea
+              id="social-post-content"
+              maxlength="5000"
+              rows="3"
+              placeholder="What's happening in your world?"
+            ></textarea>
+
+            <div class="ledger-composer-footer">
+
+              <span class="ledger-composer-hint">
+                Ordinary posts are free. No stake required.
+              </span>
+
+              <button
+                class="btn btn-primary ledger-publish-btn"
+                id="social-post-submit"
+              >
+                Publish
+              </button>
+
+            </div>
+
+          </section>
+
+          <!-- FEED HEADING -->
+          <div class="ledger-feed-heading">
+            <h3>Explore the Ledger</h3>
+            <span>Your AURUM community</span>
+          </div>
+
+          <!-- FEED FILTERS -->
+          <nav class="feed-modes" aria-label="Feed filters">
+
+            <button
+              class="btn btn-primary"
+              data-feed-mode="all"
+              aria-pressed="true"
+            >
+              For You
+            </button>
+
+            <button
+              class="btn btn-outline"
+              data-feed-mode="following"
+              aria-pressed="false"
+            >
+              Following
+            </button>
+
+            <button
+              class="btn btn-outline"
+              data-feed-mode="community"
+              aria-pressed="false"
+            >
+              Community
+            </button>
+
+            <button
+              class="btn btn-outline"
+              data-feed-mode="proof"
+              aria-pressed="false"
+            >
+              Proof & Wins
+            </button>
+
           </nav>
 
-          <!-- Feed -->
+          <!-- FEED -->
           <div class="feed" id="ledger-feed"></div>
 
-          <!-- Load more -->
-          <div style="padding:var(--space-6);text-align:center;" id="load-more-wrap">
-            <button class="btn btn-ghost btn-sm" id="btn-load-more">Load More</button>
+          <!-- LOAD MORE -->
+          <div
+            style="padding:24px;text-align:center;"
+            id="load-more-wrap"
+          >
+            <button
+              class="btn btn-ghost btn-sm"
+              id="btn-load-more"
+            >
+              Load More
+            </button>
           </div>
 
         </div>
 
-        <!-- Full-screen post detail view — hidden until opened -->
+        <!-- POST DETAIL -->
         <div id="post-detail-view" style="display:none;">
+
           <div class="detail-header">
+
             <button class="detail-back-btn" id="btn-detail-back">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
-                stroke="currentColor" stroke-width="2">
+
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
                 <path d="M19 12H5M12 19l-7-7 7-7"/>
               </svg>
+
               <span>Back</span>
+
             </button>
-            <span class="detail-header-title">Post</span>
+
+            <span class="detail-header-title">
+              Discussion
+            </span>
+
           </div>
 
           <div class="detail-scroll">
+
             <div id="detail-pinned-post"></div>
-            <div class="detail-comments-divider">Comments</div>
-            <div class="detail-comments-list" id="detail-comments-list"></div>
+
+            <div class="detail-comments-divider">
+              Comments & Discussion
+            </div>
+
+            <div
+              class="detail-comments-list"
+              id="detail-comments-list"
+            ></div>
+
           </div>
 
           <div class="detail-composer" id="detail-composer">
-            <textarea class="comment-input" id="detail-comment-input"
-              maxlength="${COMMENT_MAX_LENGTH}" placeholder="Add a comment..." rows="1"></textarea>
+
+            <textarea
+              class="comment-input"
+              id="detail-comment-input"
+              maxlength="${COMMENT_MAX_LENGTH}"
+              placeholder="Add to the discussion..."
+              rows="1"
+            ></textarea>
+
             <div class="comment-input-footer">
-              <span class="comment-char-count" data-max="${COMMENT_MAX_LENGTH}">0/${COMMENT_MAX_LENGTH}</span>
-              <button class="btn btn-primary btn-sm" id="btn-detail-comment-submit">Post</button>
+
+              <span
+                class="comment-char-count"
+                data-max="${COMMENT_MAX_LENGTH}"
+              >
+                0/${COMMENT_MAX_LENGTH}
+              </span>
+
+              <button
+                class="btn btn-primary btn-sm"
+                id="btn-detail-comment-submit"
+              >
+                Reply
+              </button>
+
             </div>
+
           </div>
+
         </div>
 
-        <!-- Full "Post a Win" sheet — richer alternative to the
-             quick inline composer above. Triggered by the bottom
-             nav's "+" button. Quick composer stays untouched. -->
-        <div class="modal-overlay" id="full-post-modal" style="display:none;">
+        <!-- PROOF-OF-STAKE WIN MODAL -->
+        <div
+          class="modal-overlay"
+          id="full-post-modal"
+          style="display:none;"
+        >
+
           <div class="modal">
+
             <div class="modal-handle"></div>
-            <h3 class="modal-title">Post a Win</h3>
+
+            <h3 class="modal-title">
+              Publish a Verified Win
+            </h3>
+
+            <p class="input-hint">
+              Share an achievement and optionally stake on its
+              authenticity.
+            </p>
 
             <div class="input-group">
-              <label class="input-label">Title</label>
-              <input class="input" type="text" id="fp-title" placeholder="What did you achieve?" />
+
+              <label class="input-label">
+                Title
+              </label>
+
+              <input
+                class="input"
+                type="text"
+                id="fp-title"
+                placeholder="What did you achieve?"
+              />
+
             </div>
 
             <div class="input-group">
-              <label class="input-label">Category</label>
+
+              <label class="input-label">
+                Category
+              </label>
+
               <select class="input" id="fp-category">
+
                 <option value="">Select category</option>
                 <option value="cybersecurity">Cybersecurity</option>
                 <option value="gaming">Gaming</option>
@@ -171,54 +328,115 @@ window.LedgerPage = {
                 <option value="fitness">Fitness</option>
                 <option value="creativity">Creativity</option>
                 <option value="education">Education</option>
+
               </select>
+
             </div>
 
             <div class="input-group">
-              <label class="input-label">Description</label>
-              <textarea class="input" id="fp-description" rows="3" placeholder="Tell the story behind this win..."></textarea>
+
+              <label class="input-label">
+                Description
+              </label>
+
+              <textarea
+                class="input"
+                id="fp-description"
+                rows="4"
+                placeholder="Tell the story behind this achievement..."
+              ></textarea>
+
             </div>
 
             <div class="input-group">
-              <label class="input-label">Evidence (link)</label>
-              <input class="input" type="url" id="fp-evidence" placeholder="https://... (certificate, screenshot, proof)" />
-			  <div class="input-group">
-  <label class="input-label" for="fp-tip-currency">
-    Proof stake and tip currency
-  </label>
-  <select class="input" id="fp-tip-currency">
-    <option value="">Loading supported currencies...</option>
-				  </select>
-				  <small style="color:var(--color-text-muted);">
-  Your proof stake and all tips on this post will use this currency.
-</small>
-				</div>
-              <p class="input-hint">Optional — a link to proof of your achievement.</p>
+
+              <label class="input-label">
+                Evidence link
+              </label>
+
+              <input
+                class="input"
+                type="url"
+                id="fp-evidence"
+                placeholder="https://..."
+              />
+
+              <p class="input-hint">
+                Optional evidence supporting your achievement.
+              </p>
+
             </div>
 
             <div class="input-group">
-  <label class="input-label" for="fp-stake">
-    Proof stake amount
-  </label>
-  <input
-    class="input"
-    id="fp-stake"
-    type="number"
-    min="5"
-    step="any"
-    value="5"
-    placeholder="Enter stake amount"
-  />
-  <small style="color:var(--color-text-muted);">
-    Minimum 5 units of the selected currency. Your stake and post tips use the same currency.
-  </small>
-</div>
 
-            <div style="display:flex;gap:var(--space-3);margin-top:var(--space-2);">
-              <button class="btn btn-ghost btn-full" id="btn-fp-cancel">Cancel</button>
-              <button class="btn btn-primary btn-full" id="btn-fp-submit">Post Win</button>
+              <label
+                class="input-label"
+                for="fp-tip-currency"
+              >
+                Stake and tip currency
+              </label>
+
+              <select
+                class="input"
+                id="fp-tip-currency"
+              >
+                <option value="">
+                  Loading supported currencies...
+                </option>
+              </select>
+
             </div>
+
+            <div class="input-group">
+
+              <label
+                class="input-label"
+                for="fp-stake"
+              >
+                Proof stake amount
+              </label>
+
+              <input
+                class="input"
+                id="fp-stake"
+                type="number"
+                min="5"
+                step="any"
+                value="5"
+              />
+
+              <small class="input-hint">
+                Minimum 5 units of the selected currency.
+              </small>
+
+            </div>
+
+            <div
+              style="
+                display:flex;
+                gap:12px;
+                margin-top:20px;
+              "
+            >
+
+              <button
+                class="btn btn-ghost btn-full"
+                id="btn-fp-cancel"
+              >
+                Cancel
+              </button>
+
+              <button
+                class="btn btn-primary btn-full"
+                id="btn-fp-submit"
+              >
+                Publish Win
+              </button>
+
+            </div>
+
           </div>
+
         </div>
 
       </div>
@@ -226,13 +444,46 @@ window.LedgerPage = {
 
     this.applyStyles();
     this.bindEvents();
-    this.container.querySelectorAll('[data-feed-mode]').forEach(button => button.addEventListener('click', () => {
-      this.feedMode = button.dataset.feedMode;
-      this.container.querySelectorAll('[data-feed-mode]').forEach(item => item.classList.toggle('btn-primary', item === button));
-      this.loadPosts(false);
-    }));
-    this.container.querySelector('#social-post-submit')?.addEventListener('click', () => this.submitSocialPost());
-	  this.loadTipCurrencies();
+
+    this.container
+      .querySelectorAll('[data-feed-mode]')
+      .forEach(button => {
+
+        button.addEventListener('click', () => {
+
+          this.feedMode = button.dataset.feedMode;
+
+          this.container
+            .querySelectorAll('[data-feed-mode]')
+            .forEach(item => {
+
+              const active = item === button;
+
+              item.classList.toggle('btn-primary', active);
+              item.classList.toggle('btn-outline', !active);
+
+              item.setAttribute(
+                'aria-pressed',
+                String(active)
+              );
+
+            });
+
+          this.loadPosts(false);
+
+        });
+
+      });
+
+    this.container
+      .querySelector('#social-post-submit')
+      ?.addEventListener(
+        'click',
+        () => this.submitSocialPost()
+      );
+
+    // Currency loading is needed only for proof-staked wins.
+    this.loadTipCurrencies();
   },
 
   bindEvents() {
@@ -324,13 +575,67 @@ window.LedgerPage = {
     } catch (err) {
       document.getElementById('append-skeleton')?.remove();
 
-      if (!append) {
-        feed.innerHTML = '';
-        getMockPosts().forEach(post => {
-          this.postsCache.set(String(post.id), post);
-          feed.insertAdjacentHTML('beforeend', this.postHTML(post));
-        });
-        if (loadMoreWrap) loadMoreWrap.style.display = 'none';
+            if (!append) {
+        feed.innerHTML = `
+          <div class="ledger-error-state">
+
+            <div class="ledger-empty-icon">
+              !
+            </div>
+
+            <h4>Unable to load the Ledger</h4>
+
+            <p>
+              We couldn't retrieve the latest AURUM activity.
+              Your posts are safe. Please try again.
+            </p>
+
+            <button
+              class="btn btn-primary btn-sm"
+              id="ledger-retry-feed"
+            >
+              Try Again
+            </button>
+
+          </div>
+        `;
+
+        if (loadMoreWrap) {
+          loadMoreWrap.style.display = 'none';
+        }
+
+        document
+          .getElementById('ledger-retry-feed')
+          ?.addEventListener('click', () => {
+            this.loadPosts(false);
+          });
+
+      } else {
+        feed.insertAdjacentHTML(
+          'beforeend',
+          `
+            <div class="ledger-error-state">
+              <p>Couldn't load more posts.</p>
+              <button
+                class="btn btn-ghost btn-sm"
+                id="ledger-retry-more"
+              >
+                Retry
+              </button>
+            </div>
+          `
+        );
+
+        document
+          .getElementById('ledger-retry-more')
+          ?.addEventListener('click', () => {
+            document
+              .getElementById('ledger-retry-more')
+              ?.closest('.ledger-error-state')
+              ?.remove();
+
+            this.loadPosts(true);
+          });
       }
     } finally {
       this.loading = false;
@@ -399,37 +704,84 @@ window.LedgerPage = {
 },
 
   async submitSocialPost() {
-  const input = document.getElementById('social-post-content');
-  const button = document.getElementById('social-post-submit');
-  const currency = document.getElementById('social-tip-currency')?.value;
-  const content = input?.value.trim();
 
-  if (!content) {
-    return AURUM.showToast('Write something before posting.', 'error');
-  }
+    const input = document.getElementById(
+      'social-post-content'
+    );
 
-  if (!currency || !this.tipCurrencyMap?.has(currency)) {
-    return AURUM.showToast('Choose a supported tip currency.', 'error');
-  }
+    const button = document.getElementById(
+      'social-post-submit'
+    );
 
-  button.disabled = true;
+    const content = input?.value.trim();
 
-  try {
-    await AURUM.LedgerAPI.createSocialPost({
-      content,
-      tip_currency_code: currency,
-    });
+    if (!content) {
+      return AURUM.showToast(
+        'Write something before posting.',
+        'error'
+      );
+    }
 
-    input.value = '';
-    AURUM.showToast('Your update is live.', 'gold');
-    this.feedMode = 'all';
-    this.loadPosts(false);
-  } catch (error) {
-    AURUM.showToast(error.message || 'Could not publish your post.', 'error');
-  } finally {
-    button.disabled = false;
-  }
-},
+    if (content.length > 5000) {
+      return AURUM.showToast(
+        'Your post must be 5000 characters or fewer.',
+        'error'
+      );
+    }
+
+    if (!button || button.disabled) return;
+
+    button.disabled = true;
+    button.textContent = 'Publishing...';
+
+    try {
+
+      await AURUM.LedgerAPI.createSocialPost({
+        content,
+      });
+
+      input.value = '';
+
+      AURUM.showToast(
+        'Your update is now live.',
+        'gold'
+      );
+
+      this.feedMode = 'all';
+
+      this.container
+        .querySelectorAll('[data-feed-mode]')
+        .forEach(item => {
+
+          const active = item.dataset.feedMode === 'all';
+
+          item.classList.toggle('btn-primary', active);
+          item.classList.toggle('btn-outline', !active);
+
+          item.setAttribute(
+            'aria-pressed',
+            String(active)
+          );
+
+        });
+
+      this.loadPosts(false);
+
+    } catch (error) {
+
+      AURUM.showToast(
+        error.message || 'Could not publish your post.',
+        'error'
+      );
+
+    } finally {
+
+      button.disabled = false;
+      button.textContent = 'Publish';
+
+    }
+
+  },
 
   async submitFullPost() {
   const title = document.getElementById('fp-title')?.value.trim();
