@@ -5163,89 +5163,6 @@ document.getElementById('btn-submit-arena-evidence')
       });
   },
 
-  (' · '))}
-          </p>
-        </div>
-      ` : ''}
-    `;
-
-    if (intermission) {
-      const videos = assets.filter(asset =>
-        asset.media_type === 'video' &&
-        asset.placements?.includes('intermission')
-      );
-
-      intermission.innerHTML = videos.length && panel._sponsorChallenge?.is_creator
-        ? `
-          <button type="button"
-            class="btn btn-outline btn-full"
-            id="btn-arena-sponsor-intermission">
-            Preview intermission sponsor video
-          </button>
-          <div id="arena-sponsor-intermission-player"
-            style="margin-top:10px;"></div>
-        `
-        : '';
-      
-      intermission.querySelector('#btn-arena-sponsor-intermission')
-        ?.addEventListener('click', () => {
-          const player = intermission.querySelector(
-            '#arena-sponsor-intermission-player'
-          );
-
-          const asset = videos[0];
-
-          player.innerHTML = `
-            <video
-              src="${AURUM.ArenaAPI.getSponsorMediaUrl(asset.id)}"
-              controls
-              autoplay
-              playsinline
-              style="width:100%;border-radius:8px;">
-            </video>
-          `;
-        });
-    }
-
-    if (openingAssets.length) {
-      const target = showcase.querySelector('#arena-sponsor-opening');
-
-      let index = 0;
-
-      const showOpening = () => {
-        if (!target || !target.isConnected) return;
-
-        const asset = openingAssets[index % openingAssets.length];
-        index++;
-
-        target.innerHTML = asset.media_type === 'video'
-          ? `
-            <video
-              src="${AURUM.ArenaAPI.getSponsorMediaUrl(asset.id)}"
-              muted
-              autoplay
-              playsinline
-              controls
-              style="width:100%;max-height:180px;
-                object-fit:contain;border-radius:8px;">
-            </video>
-            <p style="font-size:var(--text-xs);margin-top:6px;">
-              ${this.escapeHTML(asset.sponsor_username || 'AURUM Sponsor')}
-            </p>
-          `
-          : `
-            <img
-              src="${AURUM.ArenaAPI.getSponsorMediaUrl(asset.id)}"
-              alt="Sponsor"
-              style="width:100%;max-height:180px;
-                object-fit:contain;border-radius:8px;">
-            <p style="font-size:var(--text-xs);margin-top:6px;">
-              ${this.escapeHTML(asset.sponsor_username || 'AURUM Sponsor')}
-            </p>
-          `;
-
-        this.trackSponsorDisplay(asset, target);
-      };
   renderSponsorPlacements(panel) {
     if (!panel) return;
 
@@ -5538,7 +5455,8 @@ document.getElementById('btn-submit-arena-evidence')
           </div>
         `;
 
-        this.trackSponsorDisplay(asset, target);
+                this.trackSponsorDisplay(asset, target);
+      };
 
       showOpening();
 
@@ -5549,9 +5467,11 @@ document.getElementById('btn-submit-arena-evidence')
       clearInterval(panel._sponsorOpeningTimer);
       panel._sponsorOpeningTimer = null;
       panel._sponsorOpeningSignature = '';
-      panel._sponsorOpeningIndex = 0;
+            panel._sponsorOpeningIndex = 0;
     }
-    attachSponsorLivePlacements(panel, livePanel) {
+  },
+
+  attachSponsorLivePlacements(panel, livePanel) {
     if (!panel || !livePanel) return;
 
     clearInterval(panel._sponsorSideTimer);
@@ -5746,7 +5666,8 @@ document.getElementById('btn-submit-arena-evidence')
         }
       `;
 
-      this.trackSponsorDisplay(asset, target);
+            this.trackSponsorDisplay(asset, target);
+    };
 
     const renderLower = () => {
       if (!lowerOverlay || !lowerAssets.length) {
