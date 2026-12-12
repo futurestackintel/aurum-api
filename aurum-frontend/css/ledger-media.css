@@ -1,0 +1,118 @@
+/* ============================================================
+   AURUM — LEDGER MEDIA STUDIO
+============================================================ */
+
+.lc-media-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.lc-media-item {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.11);
+  border-radius: 16px;
+  background: #151513;
+}
+
+.lc-media-preview {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: #080808;
+}
+
+.lc-media-preview img,
+.lc-media-preview video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.lc-media-type {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 5px 8px;
+  border: 1px solid rgba(255,255,255,.15);
+  border-radius: 7px;
+  background: rgba(0,0,0,.65);
+  color: #e4cf9d;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .13em;
+}
+
+.lc-media-item-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px;
+}
+
+.lc-media-item-footer > span {
+  min-width: 0;
+  overflow: hidden;
+  color: #bcb7ac;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lc-media-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.lc-media-actions button {
+  width: 27px;
+  height: 27px;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 8px;
+  background: rgba(255,255,255,.04);
+  color: #e8dfcb;
+  cursor: pointer;
+}
+
+.lc-media-actions button:last-child {
+  color: #e68c83;
+}
+
+.lc-media-actions button:disabled {
+  opacity: .25;
+  cursor: not-allowed;
+}
+
+.lc-upload-track {
+  height: 3px;
+  background: rgba(255,255,255,.07);
+}
+
+.lc-upload-track span {
+  display: block;
+  height: 100%;
+  background: #d5b66d;
+  transition: width .2s ease;
+}
+
+.lc-upload-status {
+  display: block;
+  padding: 8px 10px 10px;
+  color: #99948a;
+  font-size: 10px;
+}
+
+@media (max-width: 420px) {
+  .lc-media-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .lc-media-preview {
+    aspect-ratio: 16 / 10;
+  }
+}
