@@ -45,7 +45,7 @@ AND (
   OR ? IS NOT NULL
   OR u.id = ?
 )
-  .bind(
+`).bind(
   postId,
   viewerId,
   viewerId,
@@ -55,7 +55,10 @@ AND (
   viewerId,
   viewerId
 )
+  ).first();
 
+  return !!row;
+}
 
 // Stake tiers — minimum stake based on claim size
 export const STAKE_TIERS = {
@@ -1013,7 +1016,7 @@ stake_amount_usd,
 
   limit ?? 20,
   offset ?? 0
-)
+)    .all();
   // Convert cents to USD for tips
   return results.map(row => ({
     ...row,
@@ -1075,7 +1078,7 @@ stake_amount_usd,
       is_verified AS verified,
       CASE WHEN identity_hidden = 1 THEN 0 ELSE stealth_mode END AS stealth_mode
     FROM post_row
-  .bind(
+      `).bind(
   viewerId,
   viewerId,
   viewerId,
@@ -1090,7 +1093,7 @@ stake_amount_usd,
   viewerId,
   viewerId,
   viewerId
-)
+)    ).first();
   if (!row) return null;
   return { ...row, tips_received: (row.tips_received_cents ?? 0) / 100, tips_received_cents: undefined };
 }
