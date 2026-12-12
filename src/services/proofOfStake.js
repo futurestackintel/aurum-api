@@ -32,10 +32,30 @@ export async function canViewPost(postId, db, viewer = null) {
     JOIN users u ON u.id = p.user_id
     LEFT JOIN post_stakes ps ON ps.post_id = p.id
     WHERE p.id = ? AND ${POST_ELIGIBILITY_SQL}
-      AND (COALESCE(u.profile_visibility, 'members') != 'private' OR u.id = ?)
-  `).bind(postId, viewerId, viewerId, viewerLeague, viewerId).first();
-  return !!row;
-}
+      AND (
+  COALESCE(u.profile_visibility, 'members') != 'private'
+  OR u.id = ?
+)
+AND (
+  u.stealth_mode = 0
+  OR u.id = ?
+)
+AND (
+  COALESCE(u.profile_visibility, 'members') != 'members'
+  OR ? IS NOT NULL
+  OR u.id = ?
+)
+  .bind(
+  postId,
+  viewerId,
+  viewerId,
+  viewerLeague,
+  viewerId,
+  viewerId,
+  viewerId,
+  viewerId
+)
+
 
 // Stake tiers — minimum stake based on claim size
 export const STAKE_TIERS = {
@@ -935,7 +955,19 @@ END AS stake_amount_usd,
 		LEFT JOIN financial_currencies stake_currency
   ON stake_currency.currency_code = ps.currency_code
         WHERE ${POST_ELIGIBILITY_SQL}
-          AND (COALESCE(u.profile_visibility, 'members') != 'private' OR u.id = ?)
+          AND (
+  COALESCE(u.profile_visibility, 'members') != 'private'
+  OR u.id = ?
+)
+AND (
+  u.stealth_mode = 0
+  OR u.id = ?
+)
+AND (
+  COALESCE(u.profile_visibility, 'members') != 'members'
+  OR ? IS NOT NULL
+  OR u.id = ?
+)
           AND (? != 'proof' OR p.post_type = 'proof')
           AND (? != 'community' OR p.post_type = 'social')
           AND (? != 'following' OR p.user_id = ? OR EXISTS (
@@ -958,10 +990,30 @@ stake_amount_usd,
       FROM ledger_rows
       ORDER BY created_at DESC
       LIMIT ? OFFSET ?
-    `)
-    .bind(viewerId, viewerId, viewerId, viewerId, viewerId, viewerLeague, viewerId, mode, mode, mode, viewerId, viewerId, limit ?? 20, offset ?? 0)
-    .all();
+    `).bind(
+  viewerId,
+  viewerId,
+  viewerId,
 
+  viewerId,
+  viewerId,
+  viewerLeague,
+
+  viewerId,
+  viewerId,
+  viewerId,
+  viewerId,
+
+  mode,
+  mode,
+  mode,
+
+  viewerId,
+  viewerId,
+
+  limit ?? 20,
+  offset ?? 0
+)
   // Convert cents to USD for tips
   return results.map(row => ({
     ...row,
@@ -995,7 +1047,19 @@ END AS stake_amount_usd,
 	  LEFT JOIN financial_currencies stake_currency
   ON stake_currency.currency_code = ps.currency_code
       WHERE p.id = ? AND ${POST_ELIGIBILITY_SQL}
-        AND (COALESCE(u.profile_visibility, 'members') != 'private' OR u.id = ?)
+        AND (
+  COALESCE(u.profile_visibility, 'members') != 'private'
+  OR u.id = ?
+)
+AND (
+  u.stealth_mode = 0
+  OR u.id = ?
+)
+AND (
+  COALESCE(u.profile_visibility, 'members') != 'members'
+  OR ? IS NOT NULL
+  OR u.id = ?
+)
     )
     SELECT id, CASE WHEN identity_hidden = 1 THEN NULL ELSE user_id END AS user_id,
       title, post_type, tip_currency_code, achievement_category, content, media_urls,
@@ -1011,7 +1075,22 @@ stake_amount_usd,
       is_verified AS verified,
       CASE WHEN identity_hidden = 1 THEN 0 ELSE stealth_mode END AS stealth_mode
     FROM post_row
-  `).bind(viewerId, viewerId, viewerId, postId, viewerId, viewerId, viewerLeague, viewerId).first();
+  .bind(
+  viewerId,
+  viewerId,
+  viewerId,
+
+  postId,
+
+  viewerId,
+  viewerId,
+  viewerLeague,
+
+  viewerId,
+  viewerId,
+  viewerId,
+  viewerId
+)
   if (!row) return null;
   return { ...row, tips_received: (row.tips_received_cents ?? 0) / 100, tips_received_cents: undefined };
 }
