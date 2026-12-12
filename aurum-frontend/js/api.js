@@ -1516,12 +1516,20 @@ if (this.suppressPop) return;
  * entries. Do not consume AURUM's page/modal navigation stack
  * while entering or leaving a Ledger discussion.
  */
+if (event?.state?.aurumPostDetail) {
+  if (window.App?.currentView !== 'ledger') {
+    window.App?.navigate('ledger');
+  }
+
+  return;
+}
+
 if (
-  event?.state?.aurumPostDetail ||
+  window.App?.currentView === 'ledger' &&
   window.LedgerPage?.currentDetailPostId
 ) {
   return;
-}
+	}
 
 const top = this.stack.pop();
 
