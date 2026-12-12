@@ -544,164 +544,186 @@ window.LedgerPage = {
       ?.addEventListener('click', (e) => this.submitComment(null, e.target));
   },
 
-  async loadPosts(append = false) {
-    if (this.loading) return;
-    this.loading = true;
+  
+async loadPosts(append = false) {
+if (this.loading) return;
 
-    const feed       = document.getElementById('ledger-feed');
-    const loadMoreWrap = document.getElementById('load-more-wrap');
-    if (!feed) { this.loading = false; return; }
+this.loading = true;
 
-    if (!append) {
-      this.offset = 0;
-      this.hasMore = true;
-      feed.innerHTML = this.skeletons(3);
-    } else {
-      feed.insertAdjacentHTML('beforeend',
-        `<div id="append-skeleton">${this.skeletons(2)}</div>`);
-    }
+const feed = document.getElementById('ledger-feed');
+const loadMoreWrap = document.getElementById('load-more-wrap');
 
-    try {
-      const data  = await AURUM.LedgerAPI.getFeed(this.offset, this.feedMode);
-      const posts = data.posts || [];
+if (!feed) {
+  this.loading = false;
+  return;
+}
 
-      document.getElementById('append-skeleton')?.remove();
+if (!append) {
+  this.offset = 0;
+  this.hasMore = true;
+  feed.innerHTML = this.skeletons(3);
+} else {
+  feed.insertAdjacentHTML(
+    'beforeend',
+    `<div id="append-skeleton">${this.skeletons(2)}</div>`
+  );
+}
 
-      if (!append) feed.innerHTML = '';
+try {
+  const data = await AURUM.LedgerAPI.getFeed(
+    this.offset,
+    this.feedMode
+  );
 
-      if (!posts.length && !append) {
-  feed.innerHTML = `
-    <div class="ledger-empty-state">
+  const posts = Array.isArray(data.posts)
+    ? data.posts
+    : [];
 
-      <div class="ledger-empty-icon">✦</div>
+  document.getElementById('append-skeleton')?.remove();
 
-      <h4>Your community starts here.</h4>
+  if (!append) {
+    feed.innerHTML = '';
+  }
 
-      <p>
-        Share an idea, start a discussion, publish an update
-        or celebrate something you've achieved.
-        Your contribution could be the first.
-      </p>
+  // Beautiful first-visit experience.
+  if (!posts.length && !append) {
+    feed.innerHTML = `
+      <div class="ledger-empty-state">
 
-      <button
-        class="btn btn-primary btn-sm"
-        id="ledger-empty-create"
-      >
-        Create a post
-      </button>
+        <div class="ledger-empty-icon">✦</div>
 
-    </div>
-  `;
+        <h4>Your community starts here.</h4>
 
-  document
-    .getElementById('ledger-empty-create')
-    ?.addEventListener('click', () => {
-      document
-        .getElementById('social-post-content')
-        ?.focus();
+        <p>
+          Share an idea, start a discussion, publish an update
+          or celebrate something you've achieved.
+          Your contribution could be the first.
+        </p>
 
-      document
-        .getElementById('social-post-content')
-        ?.scrollIntoView({
+        <button
+          class="btn btn-primary btn-sm"
+          id="ledger-empty-create"
+        >
+          Create a post
+        </button>
+
+      </div>
+    `;
+
+    document
+      .getElementById('ledger-empty-create')
+      ?.addEventListener('click', () => {
+        const composer = document.getElementById(
+          'social-post-content'
+        );
+
+        composer?.focus();
+
+        composer?.scrollIntoView({
           behavior: 'smooth',
           block: 'center'
         });
-    });
-
-  if (loadMoreWrap) {
-    loadMoreWrap.style.display = 'none';
-  }
-
-  this.loading = false;
-  return;
-	  }
-        if (loadMoreWrap) loadMoreWrap.style.display = 'none';
-        this.loading = false;
-        return;
-      }
-
-      posts.forEach(post => {
-        this.postsCache.set(String(post.id), post);
-        feed.insertAdjacentHTML('beforeend', this.postHTML(post));
       });
 
-      this.offset  += posts.length;
-      this.hasMore  = posts.length >= this.pageSize;
+    if (loadMoreWrap) {
+      loadMoreWrap.style.display = 'none';
+    }
 
-      if (loadMoreWrap) {
-        loadMoreWrap.style.display = this.hasMore ? 'block' : 'none';
-      }
+    return;
+  }
 
-    } catch (err) {
-      document.getElementById('append-skeleton')?.remove();
+  // Render actual posts.
+  posts.forEach(post => {
+    this.postsCache.set(String(post.id), post);
 
-            if (!append) {
-        feed.innerHTML = `
-          <div class="ledger-error-state">
+    feed.insertAdjacentHTML(
+      'beforeend',
+      this.postHTML(post)
+    );
+  });
 
-            <div class="ledger-empty-icon">
-              !
-            </div>
+  this.offset += posts.length;
+  this.hasMore = posts.length >= this.pageSize;
 
-            <h4>Unable to load the Ledger</h4>
+  if (loadMoreWrap) {
+    loadMoreWrap.style.display = this.hasMore
+      ? 'block'
+      : 'none';
+  }
 
-            <p>
-              We couldn't retrieve the latest AURUM activity.
-              Your posts are safe. Please try again.
-            </p>
+} catch (err) {
+  document.getElementById('append-skeleton')?.remove();
 
-            <button
-              class="btn btn-primary btn-sm"
-              id="ledger-retry-feed"
-            >
-              Try Again
-            </button>
+  console.error('[AURUM Ledger] Feed loading failed:', err);
 
-          </div>
-        `;
+  if (!append) {
+    feed.innerHTML = `
+      <div class="ledger-error-state">
 
-        if (loadMoreWrap) {
-          loadMoreWrap.style.display = 'none';
-        }
+        <div class="ledger-empty-icon">!</div>
 
-        document
-          .getElementById('ledger-retry-feed')
-          ?.addEventListener('click', () => {
-            this.loadPosts(false);
-          });
+        <h4>Unable to load the Ledger</h4>
 
-      } else {
-        feed.insertAdjacentHTML(
-          'beforeend',
-          `
-            <div class="ledger-error-state">
-              <p>Couldn't load more posts.</p>
-              <button
-                class="btn btn-ghost btn-sm"
-                id="ledger-retry-more"
-              >
-                Retry
-              </button>
-            </div>
-          `
-        );
+        <p>
+          We couldn't retrieve the latest AURUM activity.
+          Your posts are safe. Please try again.
+        </p>
 
+        <button
+          class="btn btn-primary btn-sm"
+          id="ledger-retry-feed"
+        >
+          Try Again
+        </button>
+
+      </div>
+    `;
+
+    if (loadMoreWrap) {
+      loadMoreWrap.style.display = 'none';
+    }
+
+    document
+      .getElementById('ledger-retry-feed')
+      ?.addEventListener('click', () => {
+        this.loadPosts(false);
+      });
+
+  } else {
+    feed.insertAdjacentHTML(
+      'beforeend',
+      `
+        <div class="ledger-error-state">
+          <p>Couldn't load more posts.</p>
+
+          <button
+            class="btn btn-ghost btn-sm"
+            id="ledger-retry-more"
+          >
+            Retry
+          </button>
+        </div>
+      `
+    );
+
+    document
+      .getElementById('ledger-retry-more')
+      ?.addEventListener('click', () => {
         document
           .getElementById('ledger-retry-more')
-          ?.addEventListener('click', () => {
-            document
-              .getElementById('ledger-retry-more')
-              ?.closest('.ledger-error-state')
-              ?.remove();
+          ?.closest('.ledger-error-state')
+          ?.remove();
 
-            this.loadPosts(true);
-          });
-      }
-    } finally {
-      this.loading = false;
-      this.bindPostEvents();
-    }
-  },
+        this.loadPosts(true);
+      });
+  }
+
+} finally {
+  this.loading = false;
+  this.bindPostEvents();
+}
+
+},
 
   openFullPostSheet() {
   const modal = document.getElementById('full-post-modal');
