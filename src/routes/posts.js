@@ -587,38 +587,6 @@ export async function handlePostRoutes(path, method, request, env) {
         }
       }
 		
-      const id = crypto.randomUUID();
-      const now = new Date().toISOString();
-      const title = typeof body.title === 'string' ? body.title.trim().slice(0, 200) || null : null;
-      await db.prepare(`
-  INSERT INTO posts (
-    id,
-    user_id,
-    title,
-    content,
-    post_type,
-    visibility,
-    moderation_status,
-    tip_currency_code,
-    created_at,
-    updated_at
-  )
-  VALUES (?, ?, ?, ?, 'social', ?, 'active', ?, ?, ?)
-`)
-.bind(
-  id,
-  author.id,
-  title,
-  body.content.trim(),
-  body.visibility || 'public',
-  tipCurrencyCode,
-  now,
-  now
-)
-.run();
-      return jsonResponse({ post: { id, user_id: author.id, username: author.username, display_name: author.display_name,
-        avatar_url: author.avatar_url, title, content: body.content.trim(), post_type: 'social', stake_amount_usd: null,
-        stake_status: 'none', visibility: body.visibility || 'public', tip_currency_code: tipCurrencyCode, created_at: now } }, 201);
     } catch (err) {
       console.error('Create social post error:', err);
       return jsonResponse({ error: 'Unable to create post. Please try again.' }, 500);
