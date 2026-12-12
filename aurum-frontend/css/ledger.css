@@ -1613,3 +1613,193 @@ transition-duration: .01ms !important;
   font-size: 22px;
 }
 }
+/* ============================================================
+   AURUM — PUBLISHED MEDIA EXPERIENCE
+   Gallery layouts, secure loading and video presentation.
+============================================================ */
+
+.post-media-gallery {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin: 15px 0 4px;
+  overflow: hidden;
+  border-radius: 17px;
+  background: #080808;
+}
+
+.post-media-slot {
+  position: relative;
+  min-width: 0;
+  min-height: 160px;
+  overflow: hidden;
+  background:
+    linear-gradient(
+      145deg,
+      #1c1b18,
+      #090909
+    );
+}
+
+.post-media-count-1 {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.post-media-count-1 .post-media-slot {
+  min-height: 220px;
+  max-height: 560px;
+}
+
+.post-media-count-2 .post-media-slot {
+  aspect-ratio: 1 / 1;
+}
+
+.post-media-count-3 .post-media-slot:first-child {
+  grid-row: span 2;
+}
+
+.post-media-count-3 .post-media-slot {
+  min-height: 140px;
+}
+
+.post-media-count-4 .post-media-slot {
+  aspect-ratio: 1 / 1;
+}
+
+.post-media {
+  width: 100%;
+  height: 100%;
+  display: block;
+  background: #080808;
+}
+
+.post-media-gallery .post-image {
+  object-fit: cover;
+  cursor: zoom-in;
+  transition: transform .35s ease;
+}
+
+.post-media-gallery .post-image:hover {
+  transform: scale(1.025);
+}
+
+.post-media-gallery .post-video {
+  object-fit: contain;
+}
+
+.post-media-count-1 .post-image,
+.post-media-count-1 .post-video {
+  max-height: 560px;
+  object-fit: contain;
+}
+
+.post-media-loading {
+  display: grid;
+  place-items: center;
+  min-height: 200px;
+}
+
+.post-media-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: #a69b82;
+  font-size: 11px;
+}
+
+.post-media-loader > span {
+  width: 25px;
+  height: 25px;
+  border: 2px solid rgba(216,189,123,.2);
+  border-top-color: #d8bd7b;
+  border-radius: 50%;
+  animation: post-media-spin .8s linear infinite;
+}
+
+@keyframes post-media-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.post-media-unavailable {
+  min-height: 190px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px;
+  text-align: center;
+  color: #b9b0a0;
+}
+
+.post-media-unavailable > span {
+  color: #d8bd7b;
+  font-size: 24px;
+}
+
+.post-media-unavailable strong {
+  font-size: 12px;
+}
+
+.post-media-unavailable small {
+  color: #88847c;
+  font-size: 10px;
+}
+
+.post-media-slot video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  background: #000;
+}
+
+.post-media-count-1 .post-media-slot:has(video) {
+  min-height: 230px;
+}
+
+.post-media-slot video:focus-visible,
+.post-media-slot img:focus-visible {
+  outline: 2px solid #d8bd7b;
+  outline-offset: -3px;
+}
+
+@media (max-width: 520px) {
+  .post-media-gallery {
+    border-radius: 13px;
+    gap: 3px;
+  }
+
+  .post-media-count-1 .post-media-slot {
+    min-height: 190px;
+  }
+
+  .post-media-count-2 .post-media-slot {
+    min-height: 125px;
+  }
+
+  .post-media-count-3 .post-media-slot {
+    min-height: 105px;
+  }
+
+  .post-media-count-3 .post-media-slot:first-child {
+    min-height: 213px;
+  }
+
+  .post-media-count-4 .post-media-slot {
+    min-height: 120px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .post-media-loader > span {
+    animation: none;
+  }
+
+  .post-media-gallery .post-image {
+    transition: none;
+  }
+	}
