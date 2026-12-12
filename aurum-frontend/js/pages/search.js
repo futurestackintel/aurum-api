@@ -209,3 +209,4 @@ if (challenge) {
             `).join('');
     }
   },
+};
