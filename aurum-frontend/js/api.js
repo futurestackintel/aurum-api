@@ -75,6 +75,127 @@ async function apiRequest(method, path, body = null, requiresAuth = true, extraH
 }
 
 /* ============================================================
+   AUTHENTICATED SOCIAL MEDIA API
+
+   Multipart uploads must not pass through apiRequest(),
+   because that helper JSON-serializes its request body.
+============================================================ */
+
+const LedgerMediaAPI = {
+
+  upload(file, onProgress) {
+    return new Promise(async (resolve, reject) => {
+
+      try {
+        const token = await getFreshToken();
+
+        if (!token) {
+          throw new Error('NOT_AUTHENTICATED');
+        }
+
+        const form = new FormData();
+
+        form.append('file', file, file.name);
+
+        const xhr = new XMLHttpRequest();
+
+        xhr.open(
+          'POST',
+          `${API_BASE}/api/media/uploads`
+        );
+
+        xhr.setRequestHeader(
+          'Authorization',
+          `Bearer ${token}`
+        );
+
+        xhr.upload.addEventListener('progress', event => {
+          if (event.lengthComputable && onProgress) {
+            onProgress(
+              Math.round(
+                (event.loaded / event.total) * 100
+              )
+            );
+          }
+        });
+
+        xhr.onload = () => {
+          let data = {};
+
+          try {
+            data = JSON.parse(xhr.responseText || '{}');
+          } catch (_) {}
+
+          if (xhr.status < 200 || xhr.status >= 300) {
+            reject(
+              new Error(
+                data.error || 'Media upload failed.'
+              )
+            );
+
+            return;
+          }
+
+          resolve(data);
+        };
+
+        xhr.onerror = () => {
+          reject(new Error('Network error during media upload.'));
+        };
+
+        xhr.onabort = () => {
+          reject(new Error('Media upload was cancelled.'));
+        };
+
+        // Do not manually set Content-Type.
+        // The browser must generate the multipart boundary.
+        xhr.send(form);
+
+      } catch (error) {
+        reject(error);
+      }
+
+    });
+  },
+
+  async remove(assetId) {
+    return apiRequest(
+      'DELETE',
+      `/api/media/${encodeURIComponent(assetId)}`
+    );
+  },
+
+  async fetchBlob(mediaUrl) {
+    const token = await getFreshToken();
+
+    if (!token) {
+      throw new Error('NOT_AUTHENTICATED');
+    }
+
+    const response = await fetch(
+      `${API_BASE}${mediaUrl}`,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error(
+        response.status === 404
+          ? 'This media is unavailable or private.'
+          : 'Unable to load this media.'
+      );
+    }
+
+    return response.blob();
+  },
+
+};
+
+/* ============================================================
    API METHODS
 ============================================================ */
 
@@ -1563,6 +1684,7 @@ window.AURUM = {
   SkillRankingAPI,
   StatsAPI,
   LedgerAPI,
+  LedgerMediaAPI,
   ArenaAPI,
   DuelAPI,
   TipsAPI,
