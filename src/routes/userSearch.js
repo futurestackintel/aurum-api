@@ -24,6 +24,9 @@ export async function handleUserSearchRoutes(path, method, request, env) {
             AND account_deleted = 0
             AND is_suspended = 0
             AND deleted_at IS NULL
+						AND COALESCE(profile_visibility, 'members')
+    IN ('public', 'members')
+AND stealth_mode = 0
           ORDER BY username ASC
           LIMIT 20
         `)
