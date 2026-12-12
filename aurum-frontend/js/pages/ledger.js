@@ -44,9 +44,13 @@ window.LedgerPage = {
      without a dedicated "get single post" endpoint. */
   postsCache: new Map(),
 
-  /* Which post's detail view is currently open, if any. */
+   /* Which post's detail view is currently open, if any. */
   currentDetailPostId: null,
 
+  /* Prevents older comment requests from overwriting a newer
+     post's discussion after rapid navigation. */
+  commentLoadToken: 0,
+	
   init(containerId) {
     this.container = document.getElementById(containerId);
     if (!this.container) return;
@@ -59,10 +63,26 @@ window.LedgerPage = {
          while viewing post detail, since opening it never pushed a
          history entry. Now popping our own history entry (pushed in
          openPostDetail) just closes the detail view instead. */
-      window.addEventListener('popstate', (e) => {
+           window.addEventListener('popstate', (event) => {
+
+        const detailState = event.state;
+
+        /* Browser Forward can return the user to a previously
+           opened post. Restore it without creating another
+           browser-history entry. */
+        if (
+          detailState?.aurumPostDetail &&
+          detailState.postId
+        ) {
+          this.restorePostDetail(detailState.postId);
+          return;
+        }
+
+        /* Browser Back has left the post-detail history entry. */
         if (this.currentDetailPostId) {
           this.closePostDetail(true);
         }
+
       });
     }
   },
@@ -1020,82 +1040,283 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
   /* -----------------------------------------
      POST DETAIL VIEW — full-screen swap
   ----------------------------------------- */
-  openPostDetail(postId, suppliedPost = null) {
-    const post = suppliedPost || this.postsCache.get(String(postId));
+    openPostDetail(
+    postId,
+    suppliedPost = null,
+    { pushHistory = true } = {}
+  ) {
+
+    const post = suppliedPost ||
+      this.postsCache.get(String(postId));
+
     if (!post) {
-      AURUM.showToast('Could not open this post.', 'error');
+      AURUM.showToast(
+        'Could not open this post.',
+        'error'
+      );
       return;
     }
 
-    this.currentDetailPostId = String(postId);
-    history.pushState({ aurumPostDetail: true, postId }, '', `/app.html?post=${encodeURIComponent(postId)}`);
+    const normalizedPostId = String(postId);
 
-    document.getElementById('ledger-main').style.display      = 'none';
-    document.getElementById('post-detail-view').style.display  = 'flex';
+    this.currentDetailPostId = normalizedPostId;
 
-    const pinnedWrap = document.getElementById('detail-pinned-post');
-    if (pinnedWrap) {
-      pinnedWrap.innerHTML = this.postHTML(post, { inDetail: true });
+    if (pushHistory) {
+
+      const query = new URLSearchParams(location.search);
+      query.set('post', normalizedPostId);
+
+      history.pushState(
+        {
+          ...(history.state || {}),
+          aurumPostDetail: true,
+          postId: normalizedPostId
+        },
+        '',
+        `${location.pathname}?${query.toString()}${location.hash}`
+      );
+
     }
 
-    /* Re-bind tip/cheer for the pinned copy of the post */
+    const mainView = document.getElementById('ledger-main');
+    const detailView = document.getElementById('post-detail-view');
+
+    if (!mainView || !detailView) return;
+
+    mainView.style.display = 'none';
+    detailView.style.display = 'flex';
+
+    const pinnedWrap = document.getElementById(
+      'detail-pinned-post'
+    );
+
+    if (pinnedWrap) {
+      pinnedWrap.innerHTML = this.postHTML(
+        post,
+        { inDetail: true }
+      );
+    }
+
+    /* Bind actions on the pinned post. */
     this.bindPostEvents();
 
-    /* Reset composer */
-    const input = document.getElementById('detail-comment-input');
-    if (input) { input.value = ''; this.updateCharCount(input); }
+    /* Reset the discussion composer. */
+    const input = document.getElementById(
+      'detail-comment-input'
+    );
 
-    this.loadComments(postId);
+    if (input) {
+      input.value = '';
+      this.updateCharCount(input);
+    }
 
-    /* Scroll detail view to top */
-    document.querySelector('.detail-scroll')?.scrollTo(0, 0);
+    this.loadComments(normalizedPostId);
+
+    document.querySelector('.detail-scroll')?.scrollTo({
+      top: 0,
+      behavior: 'instant'
+    });
+
   },
+
+
+  async restorePostDetail(postId) {
+
+    const normalizedPostId = String(postId);
+
+    let post = this.postsCache.get(normalizedPostId);
+
+    if (!post) {
+
+      try {
+
+        const result = await AURUM.LedgerAPI.getPost(
+          normalizedPostId
+        );
+
+        post = result.post;
+
+        /* Do not restore a stale request if the user has
+           already navigated somewhere else. */
+        if (
+          !history.state?.aurumPostDetail ||
+          String(history.state.postId) !== normalizedPostId
+        ) {
+          return;
+        }
+
+        if (!post) {
+          throw new Error('This post is no longer available.');
+        }
+
+        this.postsCache.set(normalizedPostId, post);
+
+      } catch (error) {
+
+        if (
+          history.state?.aurumPostDetail &&
+          String(history.state.postId) === normalizedPostId
+        ) {
+          this.closePostDetail(true);
+
+          AURUM.showToast(
+            error.message || 'This post is no longer available.',
+            'error'
+          );
+        }
+
+        return;
+      }
+
+    }
+
+    this.openPostDetail(
+      normalizedPostId,
+      post,
+      { pushHistory: false }
+    );
+
+  },
+
 
   async openPostById(postId) {
+
     try {
-      const { post } = await AURUM.LedgerAPI.getPost(postId);
-      App.navigate('ledger');
-      setTimeout(() => {
-        this.postsCache.set(String(post.id), post);
+
+      const result = await AURUM.LedgerAPI.getPost(postId);
+      const post = result.post;
+
+      if (!post) {
+        throw new Error('This post is no longer available.');
+      }
+
+      /* Avoid pushing a redundant Ledger navigation entry
+         when the user is already viewing the Ledger. */
+      if (App.currentView !== 'ledger') {
+        App.navigate('ledger');
+      }
+
+      this.postsCache.set(String(post.id), post);
+
+      requestAnimationFrame(() => {
         this.openPostDetail(post.id, post);
-      }, 120);
+      });
+
     } catch (error) {
-      AURUM.showToast(error.message || 'This post is no longer available.', 'error');
+
+      AURUM.showToast(
+        error.message || 'This post is no longer available.',
+        'error'
+      );
+
     }
+
   },
 
-  closePostDetail(fromPopstate = false) {
-    this.currentDetailPostId = null;
-    document.getElementById('post-detail-view').style.display = 'none';
-    document.getElementById('ledger-main').style.display       = 'block';
+    closePostDetail(fromPopstate = false) {
 
-    /* Only call history.back() if we're closing via some other
-       trigger (there isn't one right now, but this keeps the
-       function safe to call from anywhere later). If we got here
-       BECAUSE of a popstate event, the history entry is already
-       gone — calling back() again would skip an extra page. */
-    if (!fromPopstate && history.state?.aurumPostDetail) {
+    this.currentDetailPostId = null;
+
+    /* Invalidate any comment request still in progress. */
+    this.commentLoadToken++;
+
+    const detailView = document.getElementById(
+      'post-detail-view'
+    );
+
+    const mainView = document.getElementById('ledger-main');
+
+    if (detailView) {
+      detailView.style.display = 'none';
+    }
+
+    if (mainView) {
+      mainView.style.display = 'block';
+    }
+
+    /* When called by popstate, history has already moved.
+       Otherwise, return to the previous history entry. */
+    if (
+      !fromPopstate &&
+      history.state?.aurumPostDetail
+    ) {
       history.back();
     }
+
   },
 
-  async loadComments(postId) {
-    const listEl = document.getElementById('detail-comments-list');
+    async loadComments(postId) {
+
+    const listEl = document.getElementById(
+      'detail-comments-list'
+    );
+
     if (!listEl) return;
 
+    const normalizedPostId = String(postId);
+    const requestToken = ++this.commentLoadToken;
+
     listEl.innerHTML = `
-      <div class="skeleton" style="height:40px;border-radius:8px;margin-bottom:8px;"></div>
-      <div class="skeleton" style="height:40px;border-radius:8px;"></div>
+      <div class="comment-loading-state">
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+      </div>
     `;
 
     try {
-      const data = await AURUM.CommentsAPI.getForPost(postId);
+
+      const data = await AURUM.CommentsAPI.getForPost(
+        normalizedPostId
+      );
+
+      /* Ignore responses belonging to an older post or
+         an already-closed detail view. */
+      if (
+        requestToken !== this.commentLoadToken ||
+        this.currentDetailPostId !== normalizedPostId
+      ) {
+        return;
+      }
+
       const comments = data.comments || [];
+
       this.renderCommentList(comments);
-    } catch (err) {
-      listEl.innerHTML = `<p style="font-size:var(--text-sm);color:var(--color-text-muted);
-        padding:var(--space-3) 0;">Could not load comments.</p>`;
+
+    } catch (error) {
+
+      if (
+        requestToken !== this.commentLoadToken ||
+        this.currentDetailPostId !== normalizedPostId
+      ) {
+        return;
+      }
+
+      listEl.innerHTML = `
+        <div class="comment-error-state">
+
+          <p>
+            We couldn't load this discussion.
+          </p>
+
+          <button
+            class="btn btn-outline btn-sm"
+            id="ledger-retry-comments"
+          >
+            Try Again
+          </button>
+
+        </div>
+      `;
+
+      document
+        .getElementById('ledger-retry-comments')
+        ?.addEventListener('click', () => {
+          this.loadComments(normalizedPostId);
+        });
+
     }
+
   },
 
   renderCommentList(comments) {
