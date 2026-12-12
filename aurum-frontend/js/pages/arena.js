@@ -6285,11 +6285,7 @@ document.getElementById('btn-submit-arena-evidence')
       await this.loadLiveParticipantControls(panel);
 		      this.startLiveRosterSync(panel);
 
-      const sponsorPanel = document.getElementById(
-        'arena-sponsor-media-management'
-      );
-
-      if (sponsorPanel?._sponsorChallenge?.id === contextId) {
+            if (sponsorPanel?._sponsorChallenge?.id === contextId) {
         this.renderSponsorPlacements(sponsorPanel);
         this.attachSponsorLivePlacements(sponsorPanel, panel);
       }
