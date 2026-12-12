@@ -1522,6 +1522,23 @@
       this.walletBalance = selected.available_minor;
     },
 
+updateWalletInBar() {
+  const walletElement = document.getElementById('user-wallet');
+  const walletWrap = document.getElementById('appbar-wallet-wrap');
+
+  if (!walletElement || !walletWrap) return;
+
+  const selected = this.walletBalanceFor(this.walletCurrency);
+
+  walletElement.textContent = this.walletMoney(
+    selected.available_minor,
+    selected.minor_unit_exponent,
+    selected.currency_code
+  );
+
+  walletWrap.style.display = '';
+},
+
     populateWalletCurrencySelectors() {
   const currencies = this.supportedWalletCurrencies || [];
 
