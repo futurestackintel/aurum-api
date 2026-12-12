@@ -165,7 +165,7 @@ const LedgerMediaAPI = {
     );
   },
 
-  async fetchBlob(mediaUrl) {
+    async fetchMedia(mediaUrl) {
     const token = await getFreshToken();
 
     if (!token) {
@@ -185,12 +185,15 @@ const LedgerMediaAPI = {
     if (!response.ok) {
       throw new Error(
         response.status === 404
-          ? 'This media is unavailable or private.'
+          ? 'This media is unavailable or you do not have permission to view it.'
           : 'Unable to load this media.'
       );
     }
 
-    return response.blob();
+    return {
+      blob: await response.blob(),
+      contentType: response.headers.get('Content-Type') || '',
+    };
   },
 
 };
