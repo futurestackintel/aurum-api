@@ -632,10 +632,6 @@ if (
     error: 'Invalid profile visibility setting'
   }, 400);
   }
-      if (value !== undefined && typeof value !== 'boolean') {
-        return jsonResponse({ error: `${field} must be a boolean` }, 400);
-      }
-    }
 
     if (
       avatar_url !== undefined &&
