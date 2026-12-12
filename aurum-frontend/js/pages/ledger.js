@@ -483,7 +483,8 @@ window.LedgerPage = {
       );
 
     // Currency loading is needed only for proof-staked wins.
-    this.loadTipCurrencies();
+    // Wallet currencies are loaded only when the proof-stake
+// creation experience is opened.
   },
 
   bindEvents() {
@@ -549,12 +550,51 @@ window.LedgerPage = {
       if (!append) feed.innerHTML = '';
 
       if (!posts.length && !append) {
-        feed.innerHTML = `
-          <div class="empty-state">
-            <div class="empty-state-icon">📋</div>
-            <h4>No posts yet</h4>
-            <p>Be the first to post a verified win.</p>
-          </div>`;
+  feed.innerHTML = `
+    <div class="ledger-empty-state">
+
+      <div class="ledger-empty-icon">✦</div>
+
+      <h4>Your community starts here.</h4>
+
+      <p>
+        Share an idea, start a discussion, publish an update
+        or celebrate something you've achieved.
+        Your contribution could be the first.
+      </p>
+
+      <button
+        class="btn btn-primary btn-sm"
+        id="ledger-empty-create"
+      >
+        Create a post
+      </button>
+
+    </div>
+  `;
+
+  document
+    .getElementById('ledger-empty-create')
+    ?.addEventListener('click', () => {
+      document
+        .getElementById('social-post-content')
+        ?.focus();
+
+      document
+        .getElementById('social-post-content')
+        ?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center'
+        });
+    });
+
+  if (loadMoreWrap) {
+    loadMoreWrap.style.display = 'none';
+  }
+
+  this.loading = false;
+  return;
+	  }
         if (loadMoreWrap) loadMoreWrap.style.display = 'none';
         this.loading = false;
         return;
@@ -644,9 +684,13 @@ window.LedgerPage = {
   },
 
   openFullPostSheet() {
-    const modal = document.getElementById('full-post-modal');
-    if (modal) modal.style.display = 'flex';
-  },
+  const modal = document.getElementById('full-post-modal');
+
+  if (modal) {
+    modal.style.display = 'flex';
+    this.loadTipCurrencies();
+  }
+},
 
 	async loadTipCurrencies() {
   const socialSelect = document.getElementById('social-tip-currency');
