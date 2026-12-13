@@ -471,7 +471,7 @@ export async function handleMediaRoutes(
 
     const assetId = decodeURIComponent(mediaMatch[1]);
 
-    const asset = await db.prepare(`
+        const asset = await db.prepare(`
       SELECT id, object_key
       FROM post_media_assets
       WHERE id = ?
@@ -486,22 +486,77 @@ export async function handleMediaRoutes(
       }, 404);
     }
 
-    try {
-      await bucket.delete(asset.object_key);
+    const now = new Date();
+    const nowIso = now.toISOString();
 
-      await db.prepare(`
+    const expiredClaimBefore = new Date(
+      now.getTime() - 15 * 60 * 1000
+    ).toISOString();
+
+    let claimed = false;
+
+    try {
+      // Claim the asset before touching R2.
+      const claim = await db.prepare(`
         UPDATE post_media_assets
-        SET status = 'removed',
-            updated_at = ?
+        SET cleanup_claimed_at = ?
         WHERE id = ?
           AND owner_id = ?
           AND status = 'uploaded'
           AND post_id IS NULL
+          AND storage_deleted_at IS NULL
+          AND (
+            cleanup_claimed_at IS NULL
+            OR cleanup_claimed_at <= ?
+          )
       `).bind(
-        new Date().toISOString(),
+        nowIso,
         assetId,
-        user.id
+        user.id,
+        expiredClaimBefore
       ).run();
+
+      if (Number(claim.meta?.changes || 0) !== 1) {
+        return mediaResponse({
+          error: 'This media is currently being processed. Please try again.'
+        }, 409);
+      }
+
+      claimed = true;
+
+      // The post attachment route now cannot attach this asset.
+      await bucket.delete(asset.object_key);
+
+      const finalized = await db.prepare(`
+        UPDATE post_media_assets
+        SET
+          status = 'removed',
+          post_id = NULL,
+          storage_deleted_at = ?,
+          cleanup_after = NULL,
+          cleanup_claimed_at = NULL,
+          updated_at = ?
+        WHERE id = ?
+          AND owner_id = ?
+          AND status = 'uploaded'
+          AND post_id IS NULL
+          AND cleanup_claimed_at = ?
+          AND storage_deleted_at IS NULL
+      `).bind(
+        nowIso,
+        nowIso,
+        assetId,
+        user.id,
+        nowIso
+      ).run();
+
+      if (Number(finalized.meta?.changes || 0) !== 1) {
+        throw new Error(
+          'Unable to finalize media deletion.'
+        );
+      }
+
+      claimed = false;
 
       return mediaResponse({
         deleted: true,
@@ -509,6 +564,37 @@ export async function handleMediaRoutes(
       });
 
     } catch (error) {
+      // Release our claim so the user or cleanup worker
+      // can safely retry the deletion.
+      if (claimed) {
+        try {
+          await db.prepare(`
+            UPDATE post_media_assets
+            SET
+              cleanup_attempts = cleanup_attempts + 1,
+              cleanup_after = ?,
+              cleanup_claimed_at = NULL
+            WHERE id = ?
+              AND owner_id = ?
+              AND cleanup_claimed_at = ?
+              AND storage_deleted_at IS NULL
+          `).bind(
+            new Date(
+              Date.now() + 5 * 60 * 1000
+            ).toISOString(),
+            assetId,
+            user.id,
+            nowIso
+          ).run();
+
+        } catch (trackingError) {
+          console.error(
+            'Social media deletion retry tracking failed:',
+            trackingError?.name
+          );
+        }
+      }
+
       console.error(
         'Social media deletion failed:',
         error?.name
@@ -517,7 +603,7 @@ export async function handleMediaRoutes(
       return mediaResponse({
         error: 'Unable to remove this upload. Please try again.'
       }, 500);
-    }
+		}
   }
 
   return null;
