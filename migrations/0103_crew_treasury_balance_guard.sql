@@ -35,10 +35,10 @@ BEGIN
         0
       )
       FROM ledger_entries entry
-      JOIN ledger_transactions transaction
-        ON transaction.id = entry.transaction_id
+      JOIN ledger_transactions tx
+  ON tx.id = entry.transaction_id
       WHERE entry.account_id = NEW.account_id
-        AND transaction.status = 'posted'
+        AND tx.status = 'posted'
     ) < NEW.amount_minor
 
     THEN RAISE(
@@ -78,10 +78,10 @@ BEGIN
         0
       )
       FROM ledger_entries entry
-      JOIN ledger_transactions transaction
-        ON transaction.id = entry.transaction_id
+      JOIN ledger_transactions tx
+  ON tx.id = entry.transaction_id
       WHERE entry.account_id = NEW.account_id
-        AND transaction.status = 'posted'
+        AND tx.status = 'posted'
     ) < NEW.amount_minor
 
     THEN RAISE(
