@@ -166,36 +166,55 @@ const LedgerMediaAPI = {
   },
 
     async fetchMedia(mediaUrl) {
-    const token = await getFreshToken();
+  const token = await getFreshToken();
 
-    if (!token) {
-      throw new Error('NOT_AUTHENTICATED');
+  if (!token) {
+    throw new Error('NOT_AUTHENTICATED');
+  }
+
+  let mediaEndpoint;
+
+  try {
+    const apiOrigin = new URL(API_BASE).origin;
+
+    mediaEndpoint = new URL(mediaUrl, API_BASE);
+
+    if (
+      mediaEndpoint.origin !== apiOrigin ||
+      !/^\/api\/media\/[A-Za-z0-9-]+$/.test(
+        mediaEndpoint.pathname
+      )
+    ) {
+      throw new Error('Invalid media endpoint.');
     }
 
-    const response = await fetch(
-      `${API_BASE}${mediaUrl}`,
-      {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      }
+  } catch (_) {
+    throw new Error('Invalid media attachment URL.');
+  }
+
+  const response = await fetch(
+    mediaEndpoint.href,
+    {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      response.status === 404
+        ? 'This media is unavailable or you do not have permission to view it.'
+        : 'Unable to load this media.'
     );
+  }
 
-    if (!response.ok) {
-      throw new Error(
-        response.status === 404
-          ? 'This media is unavailable or you do not have permission to view it.'
-          : 'Unable to load this media.'
-      );
-    }
-
-    return {
-      blob: await response.blob(),
-      contentType: response.headers.get('Content-Type') || '',
-    };
-  },
-
+  return {
+    blob: await response.blob(),
+    contentType: response.headers.get('Content-Type') || '',
+  };
+},
 };
 
 /* ============================================================
