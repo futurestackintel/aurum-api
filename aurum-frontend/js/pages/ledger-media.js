@@ -10,6 +10,38 @@ onChange: null,
 
 // Tracks uploaded assets whose deletion needs retrying.
 orphanedAssetIds: new Set(),
+	ORPHAN_STORAGE_KEY: 'aurum_ledger_media_cleanup_v1',
+
+persistOrphanedAssets() {
+  try {
+    localStorage.setItem(
+      this.ORPHAN_STORAGE_KEY,
+      JSON.stringify([...this.orphanedAssetIds])
+    );
+  } catch (error) {
+    console.warn(
+      '[Ledger Media] Could not persist cleanup queue:',
+      error.message
+    );
+  }
+},
+
+restoreOrphanedAssets() {
+  try {
+    const saved = JSON.parse(
+      localStorage.getItem(this.ORPHAN_STORAGE_KEY) || '[]'
+    );
+
+    if (!Array.isArray(saved)) return;
+
+    saved
+      .filter(id => typeof id === 'string' && id.length <= 100)
+      .forEach(id => this.orphanedAssetIds.add(id));
+
+  } catch (_) {
+    this.orphanedAssetIds.clear();
+  }
+},
 
   maxImages: 4,
   maxImageBytes: 8 * 1024 * 1024,
@@ -17,7 +49,10 @@ orphanedAssetIds: new Set(),
 
   create(onChange) {
     this.clear(false);
-    this.onChange = onChange;
+this.onChange = onChange;
+
+this.restoreOrphanedAssets();
+this.retryOrphanedAssets();
     return this;
   },
 
@@ -112,11 +147,13 @@ async deletePendingAsset(assetId) {
   if (!assetId) return;
 
   this.orphanedAssetIds.add(assetId);
+	this.persistOrphanedAssets();
 
   try {
     await AURUM.LedgerMediaAPI.remove(assetId);
 
     this.orphanedAssetIds.delete(assetId);
+	  this.persistOrphanedAssets();
 
   } catch (error) {
     console.warn(
@@ -125,6 +162,25 @@ async deletePendingAsset(assetId) {
     );
   }
 },
+	async retryOrphanedAssets() {
+  this.restoreOrphanedAssets();
+
+  for (const id of [...this.orphanedAssetIds]) {
+    try {
+      await AURUM.LedgerMediaAPI.remove(id);
+
+      this.orphanedAssetIds.delete(id);
+      this.persistOrphanedAssets();
+
+    } catch (error) {
+      console.warn(
+        '[Ledger Media] Cleanup retry failed:',
+        error.message
+      );
+    }
+  }
+},
+	
   move(index, direction) {
     const target = index + direction;
 
@@ -214,7 +270,7 @@ async deletePendingAsset(assetId) {
       );
     }
   }
-
+this.persistOrphanedAssets();
   this.clear();
 },
   clear(notify = true) {
