@@ -2,6 +2,9 @@
 // CREW PROFESSIONAL PROFILE SERVICE
 // Public identity, portfolio and verified Work reputation.
 // ============================================================
+import {
+  publishGeneralLedgerActivity,
+} from './generalLedgerActivityPublisher.js';
 
 function nowISO() {
   return new Date().toISOString();
@@ -378,6 +381,30 @@ export async function createCrewPortfolioProject(
     now,
     now
   ).run();
+
+    // Stage 7.4: share newly added projects from public Crew portfolios.
+  const crewProfile = await db.prepare(`
+    SELECT COALESCE(p.is_public, 1) AS is_public
+    FROM crews c
+    LEFT JOIN crew_professional_profiles p
+      ON p.crew_id = c.id
+    WHERE c.id = ?
+  `).bind(crewId).first();
+
+  if (crewProfile?.is_public === 1) {
+    await publishGeneralLedgerActivity(db, {
+      eventId: `gl:crew-project:${id}`,
+      actorId: access.user.id,
+      resourceType: 'crew_project',
+      resourceId: id,
+      activityType: 'crew',
+      title: `New Crew Project: ${title}`,
+      summary: description,
+      metadata: {
+        crewId,
+      },
+    });
+  }
 
   return {
     success: true,
