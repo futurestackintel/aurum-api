@@ -2193,3 +2193,426 @@ transition-duration: .01ms !important;
     font-size: 7px;
   }
 }
+
+/* ============================================================
+   STAGE 7.5 — PUBLIC PROFILE RELATIONSHIPS
+============================================================ */
+
+.public-profile-view #public-profile-social-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.public-profile-view #public-profile-social-counts > button {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 11px 15px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 11px;
+  transition: .2s ease;
+}
+
+.public-profile-view #public-profile-social-counts > button:hover {
+  border-color: var(--color-gold);
+  background: rgba(201,168,76,.07);
+}
+
+.public-profile-view #public-profile-social-counts > button strong {
+  color: var(--color-gold);
+  font-size: 16px;
+}
+
+.relationship-panel {
+  flex: 0 0 100%;
+  width: 100%;
+  margin-top: 8px;
+  padding: 18px;
+  border: 1px solid rgba(201,168,76,.2);
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 100% 0, rgba(201,168,76,.08), transparent 45%),
+    var(--color-surface);
+}
+
+.relationship-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.relationship-panel-eyebrow {
+  color: var(--color-gold);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .14em;
+}
+
+.relationship-panel-header h4 {
+  margin: 5px 0 0;
+  font-size: 19px;
+}
+
+.relationship-close {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: rgba(255,255,255,.035);
+  color: var(--color-text);
+  font-size: 22px;
+  cursor: pointer;
+}
+
+.relationship-users {
+  display: grid;
+  gap: 9px;
+  padding-top: 14px;
+}
+
+.relationship-user-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 11px;
+  border: 1px solid var(--color-border);
+  border-radius: 13px;
+  background: rgba(255,255,255,.02);
+  transition: border-color .2s ease, background .2s ease;
+}
+
+.relationship-user-card:hover {
+  border-color: rgba(201,168,76,.35);
+  background: rgba(201,168,76,.035);
+}
+
+.relationship-user-identity {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  flex: 1;
+  min-width: 0;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.relationship-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 43px;
+  width: 43px;
+  height: 43px;
+  overflow: hidden;
+  border: 1px solid rgba(201,168,76,.25);
+  border-radius: 50%;
+  background: rgba(201,168,76,.08);
+}
+
+.relationship-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.relationship-user-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.relationship-user-copy strong {
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.relationship-user-copy small {
+  color: var(--color-text-muted);
+  font-size: 10px;
+}
+
+.relationship-user-copy .relationship-league {
+  color: var(--color-gold);
+  font-size: 9px;
+}
+
+.relationship-verified {
+  color: var(--color-gold);
+  margin-left: 3px;
+}
+
+.relationship-follow-btn {
+  flex-shrink: 0;
+  min-width: 88px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-gold);
+  border-radius: 999px;
+  background: var(--color-gold);
+  color: #17130a;
+  font-size: 10px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.relationship-follow-btn.is-following {
+  border-color: var(--color-border);
+  background: transparent;
+  color: var(--color-text);
+}
+
+.relationship-follow-btn:disabled,
+.relationship-load-more:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+
+.relationship-pagination {
+  display: flex;
+  justify-content: center;
+  padding-top: 14px;
+}
+
+.relationship-load-more {
+  padding: 9px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-gold);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.relationship-loading,
+.relationship-empty {
+  padding: 25px 12px;
+  color: var(--color-text-muted);
+  text-align: center;
+  font-size: 12px;
+}
+
+.relationship-empty span {
+  display: block;
+  color: var(--color-gold);
+  font-size: 27px;
+}
+
+.relationship-empty strong {
+  display: block;
+  margin: 8px 0;
+  color: var(--color-text);
+}
+
+.relationship-empty p {
+  margin: 0 0 12px;
+}
+
+/* ============================================================
+   STAGE 7.5 — DISCUSSION EXPERIENCE
+============================================================ */
+
+.detail-comments-list {
+  gap: 13px;
+}
+
+.comment-item {
+  position: relative;
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid rgba(201,168,76,.13);
+  border-radius: 16px;
+  background:
+    linear-gradient(145deg, rgba(255,255,255,.035), transparent 75%),
+    var(--color-surface);
+}
+
+.comment-item.comment-reply {
+  margin-top: 9px;
+  padding: 12px;
+  border-color: rgba(255,255,255,.07);
+  border-left: 2px solid rgba(201,168,76,.35);
+  border-radius: 0 13px 13px 0;
+  background: rgba(255,255,255,.018);
+}
+
+.comment-row {
+  gap: 11px;
+}
+
+.comment-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid rgba(201,168,76,.28);
+  border-radius: 50%;
+  background: rgba(201,168,76,.08);
+  cursor: pointer;
+}
+
+.comment-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.comment-avatar:disabled {
+  cursor: default;
+}
+
+.comment-meta {
+  gap: 9px;
+  margin-bottom: 8px;
+}
+
+.comment-username {
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.comment-time {
+  font-size: 10px;
+}
+
+.comment-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.comment-actions {
+  gap: 12px;
+  margin-top: 9px;
+}
+
+.comment-action-link {
+  min-height: 28px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  font-size: 10px;
+}
+
+.comment-action-danger {
+  color: var(--color-danger);
+}
+
+.reply-input-wrap {
+  margin-top: 12px;
+  padding: 11px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: rgba(0,0,0,.12);
+}
+
+.reply-input {
+  width: 100%;
+  min-height: 65px;
+  resize: vertical;
+}
+
+.comment-loading-state {
+  display: grid;
+  gap: 12px;
+}
+
+.comment-loading-state .skeleton {
+  min-height: 75px;
+  border-radius: 14px;
+}
+
+.comment-error-state {
+  padding: 30px 15px;
+  border: 1px solid var(--color-border);
+  border-radius: 15px;
+  text-align: center;
+}
+
+.comment-error-state p {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+@media (max-width: 560px) {
+  .relationship-panel {
+    padding: 13px;
+  }
+
+  .relationship-user-card {
+    gap: 8px;
+    padding: 9px;
+  }
+
+  .relationship-avatar {
+    flex-basis: 38px;
+    width: 38px;
+    height: 38px;
+  }
+
+  .relationship-follow-btn {
+    min-width: 76px;
+    padding: 8px 9px;
+    font-size: 9px;
+  }
+
+  .comment-item {
+    padding: 12px;
+    border-radius: 13px;
+  }
+
+  .comment-avatar {
+    flex-basis: 34px;
+    width: 34px;
+    height: 34px;
+  }
+}
+
+/* ============================================================
+   STAGE 7.5 — CELEBRATE FEEDBACK
+============================================================ */
+
+.btn-cheer {
+  transition:
+    color .2s ease,
+    background .2s ease,
+    border-color .2s ease,
+    transform .2s ease;
+}
+
+.btn-cheer:hover:not(:disabled) {
+  color: var(--color-gold);
+  background: rgba(201,168,76,.08);
+  transform: translateY(-1px);
+}
+
+.btn-cheer.cheered {
+  color: var(--color-gold);
+  border-color: rgba(201,168,76,.3);
+  background: rgba(201,168,76,.09);
+}
+
+.btn-cheer.cheered svg {
+  filter: drop-shadow(0 0 5px rgba(201,168,76,.25));
+}
+
+.btn-cheer:focus-visible,
+.relationship-follow-btn:focus-visible,
+.relationship-load-more:focus-visible,
+.comment-action-link:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 3px;
+	}
