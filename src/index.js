@@ -45,6 +45,7 @@ import './services/notificationEventConsumer.js';
 import './services/generalLedgerActivity.js';
 
 import { processRegisteredEventDeliveries } from './services/eventConsumerRegistry.js';
+import { cleanupSocialMedia } from './services/socialMediaCleanup.js';
 export { CrewChatRoom } from './durableObjects/CrewChatRoom.js';
 export { DmRoom } from './durableObjects/DmRoom.js';
 
@@ -1187,6 +1188,15 @@ export default {
     );
 
     if (event.cron === '*/15 * * * *') {
+		      ctx.waitUntil(
+        runCronTask(
+          'social-media-cleanup',
+          () => cleanupSocialMedia(
+            env.DB,
+            env.AURUM_MEDIA
+          )
+        ),
+      );
       ctx.waitUntil(
         runCronTask('duel', () => processDuelCron(env.DB)),
       );
