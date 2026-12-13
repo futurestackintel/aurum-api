@@ -81,28 +81,201 @@ window.PublicProfilePage = {
       this.container.querySelector('#public-profile-back')?.addEventListener('click', () => this.close());
     }
   },
-  setFollowButton(following) {
+    setFollowButton(following) {
     const button = this.container?.querySelector('#public-profile-follow');
     if (!button) return;
-    button.dataset.following = String(following);
+
+    button.dataset.following = String(!!following);
     button.textContent = following ? 'Following' : 'Follow';
-    button.classList.toggle('btn-outline', following);
+
+    button.classList.toggle('btn-primary', !following);
+    button.classList.toggle('btn-outline', !!following);
+
+    button.setAttribute('aria-pressed', String(!!following));
   },
+
   renderRelationship(data) {
     const section = this.container?.querySelector('#public-profile-social-counts');
     if (!section) return;
-    section.querySelector('[data-relationship-list="followers"]').textContent = `Followers ${data.followers_count}`;
-    section.querySelector('[data-relationship-list="following"]').textContent = `Following ${data.following_count}`;
+
+    const followers = section.querySelector('[data-relationship-list="followers"]');
+    const following = section.querySelector('[data-relationship-list="following"]');
+
+    if (followers) {
+      followers.innerHTML = `
+        <strong>${Number(data.followers_count || 0).toLocaleString()}</strong>
+        <span>Followers</span>
+      `;
+    }
+
+    if (following) {
+      following.innerHTML = `
+        <strong>${Number(data.following_count || 0).toLocaleString()}</strong>
+        <span>Following</span>
+      `;
+    }
   },
-  async showRelationshipList(kind) {
+
+  async showRelationshipList(kind, offset = 0) {
+    if (!['followers', 'following'].includes(kind)) return;
+
+    const section = this.container?.querySelector('#public-profile-social-counts');
+    if (!section) return;
+
+    let panel = section.querySelector('.relationship-panel');
+
+    if (!panel || offset === 0) {
+      panel?.remove();
+
+      panel = document.createElement('div');
+      panel.className = 'relationship-panel';
+      panel.dataset.kind = kind;
+
+      panel.innerHTML = `
+        <div class="relationship-panel-header">
+          <div>
+            <span class="relationship-panel-eyebrow">AURUM COMMUNITY</span>
+            <h4>${kind === 'followers' ? 'Followers' : 'Following'}</h4>
+          </div>
+          <button type="button" class="relationship-close" aria-label="Close list">×</button>
+        </div>
+        <div class="relationship-users">
+          <div class="relationship-loading">Loading members…</div>
+        </div>
+        <div class="relationship-pagination"></div>
+      `;
+
+      section.appendChild(panel);
+
+      panel.querySelector('.relationship-close')?.addEventListener('click', () => panel.remove());
+    }
+
+    if (panel.dataset.kind !== kind) return;
+
+    const list = panel.querySelector('.relationship-users');
+    const pagination = panel.querySelector('.relationship-pagination');
+
+    if (offset === 0) {
+      list.innerHTML = '<div class="relationship-loading">Loading members…</div>';
+      pagination.innerHTML = '';
+    }
+
     try {
-      const { users = [] } = await AURUM.ProfileAPI.listRelationships(this.username, kind, 20, 0);
-      const section = this.container?.querySelector('#public-profile-social-counts');
-      if (!section) return;
-      let list = section.querySelector('.relationship-users');
-      if (!list) { list = document.createElement('div'); list.className = 'relationship-users'; section.appendChild(list); }
-      list.innerHTML = users.map(user => `<a class="btn btn-ghost btn-sm" href="/app.html?profile=${encodeURIComponent(user.username)}">${this.escape(user.display_name || user.username)} (@${this.escape(user.username)})</a>`).join('') || '<p>No users to show.</p>';
-    } catch (error) { AURUM.showToast(error.message || 'Could not load users.', 'error'); }
+      const { users = [] } = await AURUM.ProfileAPI.listRelationships(
+        this.username,
+        kind,
+        20,
+        offset
+      );
+
+      if (!panel.isConnected || panel.dataset.kind !== kind) return;
+
+      if (offset === 0) list.innerHTML = '';
+
+      if (!users.length && offset === 0) {
+        list.innerHTML = `
+          <div class="relationship-empty">
+            <span>◎</span>
+            <strong>No members yet</strong>
+            <p>There is nobody to display here yet.</p>
+          </div>
+        `;
+        return;
+      }
+
+      users.forEach(user => {
+        const card = document.createElement('div');
+        card.className = 'relationship-user-card';
+
+        const avatar = AURUM.avatarInnerHTML(
+          user.avatar_url,
+          this.escape(user.username).charAt(0).toUpperCase()
+        );
+
+        card.innerHTML = `
+          <a class="relationship-user-identity"
+             href="/app.html?profile=${encodeURIComponent(user.username)}">
+            <span class="relationship-avatar">${avatar}</span>
+            <span class="relationship-user-copy">
+              <strong>
+                ${this.escape(user.display_name || user.username)}
+                ${user.is_verified ? '<span class="relationship-verified">✓</span>' : ''}
+              </strong>
+              <small>@${this.escape(user.username)}</small>
+              ${user.league ? `<small class="relationship-league">${this.escape(user.league)} League</small>` : ''}
+            </span>
+          </a>
+
+          ${
+            user.is_self
+              ? ''
+              : `<button
+                  type="button"
+                  class="relationship-follow-btn ${user.is_following ? 'is-following' : ''}"
+                  data-username="${this.escape(user.username)}"
+                  data-following="${!!user.is_following}"
+                >${user.is_following ? 'Following' : 'Follow'}</button>`
+          }
+        `;
+
+        list.appendChild(card);
+      });
+
+      panel.querySelectorAll('.relationship-follow-btn').forEach(button => {
+        if (button.dataset.bound) return;
+        button.dataset.bound = '1';
+
+        button.addEventListener('click', async () => {
+          const username = button.dataset.username;
+          const wasFollowing = button.dataset.following === 'true';
+
+          button.disabled = true;
+
+          try {
+            if (wasFollowing) {
+              await AURUM.ProfileAPI.unfollow(username);
+            } else {
+              await AURUM.ProfileAPI.follow(username);
+            }
+
+            button.dataset.following = String(!wasFollowing);
+            button.textContent = wasFollowing ? 'Follow' : 'Following';
+            button.classList.toggle('is-following', !wasFollowing);
+
+            AURUM.showToast(
+              wasFollowing ? 'You unfollowed this member.' : 'You are now following this member.',
+              'gold'
+            );
+          } catch (error) {
+            AURUM.showToast(error.message || 'Could not update follow.', 'error');
+          } finally {
+            button.disabled = false;
+          }
+        });
+      });
+
+      pagination.innerHTML = users.length === 20
+        ? `<button type="button" class="relationship-load-more">Load more members</button>`
+        : '';
+
+      pagination.querySelector('.relationship-load-more')?.addEventListener('click', event => {
+        event.currentTarget.disabled = true;
+        this.showRelationshipList(kind, offset + 20);
+      });
+
+    } catch (error) {
+      list.innerHTML = `
+        <div class="relationship-empty">
+          <strong>Unable to load members</strong>
+          <p>${this.escape(error.message || 'Please try again.')}</p>
+          <button type="button" class="btn btn-outline btn-sm relationship-retry">Retry</button>
+        </div>
+      `;
+
+      list.querySelector('.relationship-retry')?.addEventListener('click', () => {
+        this.showRelationshipList(kind, offset);
+      });
+    }
   },
   async startMessage(profile) {
     if (!window.App) {
