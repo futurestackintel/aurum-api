@@ -1,5 +1,8 @@
 import { hasCrewPermission } from './crew.js';
 import { FinancialService } from './financialService.js';
+import {
+  publishGeneralLedgerActivity,
+} from './generalLedgerActivityPublisher.js';
 
 const MAX_TITLE_LENGTH = 160;
 const MAX_DESCRIPTION_LENGTH = 12000;
@@ -1924,11 +1927,15 @@ export async function reviewWorkSubmission(
   }
 
   const submission = await db.prepare(`
-    SELECT
+        SELECT
       s.*,
       e.client_user_id,
       e.id AS engagement_id,
-      e.status AS engagement_status
+      e.status AS engagement_status,
+      e.provider_type,
+      e.provider_user_id,
+      e.provider_crew_id,
+      e.completed_at
     FROM work_submissions s
     JOIN work_engagements e ON e.id = s.engagement_id
     WHERE s.id = ?
@@ -2081,11 +2088,81 @@ export async function reviewWorkSubmission(
     ));
   }
 
-  await db.batch(statements);
+    await db.batch(statements);
+
+  // Stage 7.4: publish only fully completed Work engagements.
+  // Never expose the opportunity, client, deliverables or payment.
+  if (decision === 'approve') {
+    const completed = await db.prepare(`
+      SELECT
+        id,
+        status,
+        provider_type,
+        provider_user_id,
+        provider_crew_id
+      FROM work_engagements
+      WHERE id = ?
+        AND status = 'completed'
+    `).bind(submission.engagement_id).first();
+
+    if (completed) {
+      let activityActorId = null;
+      let publicProvider = false;
+
+      if (
+        completed.provider_type === 'individual' &&
+        completed.provider_user_id
+      ) {
+        activityActorId = completed.provider_user_id;
+        publicProvider = true;
+      }
+
+      if (
+        completed.provider_type === 'crew' &&
+        completed.provider_crew_id
+      ) {
+        const crew = await db.prepare(`
+          SELECT
+            c.id,
+            COALESCE(p.is_public, 1) AS is_public,
+            cm.user_id AS captain_id
+          FROM crews c
+          LEFT JOIN crew_professional_profiles p
+            ON p.crew_id = c.id
+          LEFT JOIN crew_members cm
+            ON cm.crew_id = c.id
+            AND cm.role = 'captain'
+          WHERE c.id = ?
+        `).bind(completed.provider_crew_id).first();
+
+        if (crew?.is_public === 1 && crew.captain_id) {
+          activityActorId = crew.captain_id;
+          publicProvider = true;
+        }
+      }
+
+      if (publicProvider && activityActorId) {
+        await publishGeneralLedgerActivity(db, {
+          eventId: `gl:work:${completed.id}`,
+          actorId: activityActorId,
+          resourceType: 'work_engagement',
+          resourceId: completed.id,
+          activityType: 'work',
+          title: 'Work Engagement Completed',
+          summary: 'Completed a professional Work engagement on AURUM.',
+          metadata: {
+            providerType: completed.provider_type,
+          },
+        });
+      }
+    }
+  }
 
   return {
     success: true,
     submission_id: submissionId,
+    status: submissionStatus,
+  };
     status: submissionStatus,
   };
 }
