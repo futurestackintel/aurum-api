@@ -27,6 +27,10 @@ import {
   recordSkillCompetitionResults,
 } from './skillRankings.js';
 
+import {
+  publishGeneralLedgerActivity,
+} from './generalLedgerActivityPublisher.js';
+
 const PLATFORM_FEE_PERCENT = 5;
 
 // ── HELPERS ──────────────────────────────────────────────────
@@ -5789,6 +5793,40 @@ export async function resolveChallenge(challengeId, moderatorId, db) {
         entry.user_id,
         error
       );
+    }
+  }
+
+	  // Stage 7.4: publish official Arena placements.
+  // Only approved, non-deleted challenges enter the public Ledger.
+  // Financial information and submitted proof are never included.
+  if (
+    challenge.moderation_status === 'approved' &&
+    !challenge.deleted_at
+  ) {
+    for (const prizeWinner of rankedWinners) {
+      const placement = placementRecognition[prizeWinner.place];
+
+      if (!placement) continue;
+
+      const placeLabel = prizeWinner.place === 1
+        ? '1st'
+        : prizeWinner.place === 2
+          ? '2nd'
+          : '3rd';
+
+      await publishGeneralLedgerActivity(db, {
+        eventId:
+          `gl:challenge:${challengeId}:${prizeWinner.userId}:${prizeWinner.place}`,
+        actorId: prizeWinner.userId,
+        resourceType: 'challenge',
+        resourceId: challengeId,
+        activityType: 'challenge',
+        title: placement.title,
+        summary: `Achieved ${placeLabel} place in ${challenge.title}.`,
+        metadata: {
+          place: prizeWinner.place,
+        },
+      });
     }
   }
 
