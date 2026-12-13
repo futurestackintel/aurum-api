@@ -318,23 +318,50 @@ this.persistOrphanedAssets();
 
 Object.assign(window.LedgerMediaStudio, {
 
-  renderedUrls: new Map(),
+    renderedUrls: new Map(),
 
   mediaObserver: null,
+  loadObserver: null,
+  observedMediaNodes: new Set(),
 
   mediaLoadSequence: 0,
 
   initRenderer() {
-    if (this.mediaObserver) return;
+    if (!this.mediaObserver) {
+      this.mediaObserver = new MutationObserver(() => {
+        this.releaseDetachedMedia();
+      });
 
-    this.mediaObserver = new MutationObserver(() => {
-      this.releaseDetachedMedia();
-    });
+      this.mediaObserver.observe(document.body, {
+        childList: true,
+        subtree: true,
+      });
+    }
 
-    this.mediaObserver.observe(document.body, {
-      childList: true,
-      subtree: true,
-    });
+    if (
+      !this.loadObserver &&
+      'IntersectionObserver' in window
+    ) {
+      this.loadObserver = new IntersectionObserver(
+        entries => {
+          entries.forEach(entry => {
+            if (!entry.isIntersecting) return;
+
+            const node = entry.target;
+
+            this.loadObserver.unobserve(node);
+            this.observedMediaNodes.delete(node);
+
+            this.loadProtectedElement(node);
+          });
+        },
+        {
+          root: null,
+          rootMargin: '350px 0px',
+          threshold: 0.01,
+        }
+      );
+    }
   },
 
   parsePostMedia(post) {
