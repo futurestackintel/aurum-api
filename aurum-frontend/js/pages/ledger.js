@@ -560,10 +560,11 @@ document.getElementById('ledger-open-composer')
     this.hasMore = true;
 
     this.postHasMore = true;
-    this.activityCursor = null;
-    this.activityQueue = [];
-    this.activityHasMore = true;
-    this.activitySeen = new Set();
+this.pendingPostQueue = [];
+this.activityCursor = null;
+this.activityQueue = [];
+this.activityHasMore = true;
+this.activitySeen = new Set();
 
     feed.innerHTML = this.skeletons(3);
   } else {
@@ -585,9 +586,16 @@ document.getElementById('ledger-open-composer')
 
     // Fill a page while retaining unrendered records in their queues.
     while (
-      postQueue.length + this.activityQueue.length < this.pageSize &&
-      attempts < 8
-    ) {
+  (
+    (postQueue.length < this.pageSize && this.postHasMore) ||
+    (
+      includeActivities &&
+      this.activityQueue.length < this.pageSize &&
+      this.activityHasMore
+    )
+  ) &&
+  attempts < 8
+) {
       attempts += 1;
 
 		      if (this.pendingPostQueue?.length) {
@@ -598,12 +606,13 @@ document.getElementById('ledger-open-composer')
       const requests = [];
 
       const shouldFetchPosts =
-        postQueue.length === 0 && this.postHasMore;
-
+  postQueue.length < this.pageSize &&
+  this.postHasMore;
+		
       const shouldFetchActivities =
-        includeActivities &&
-        this.activityQueue.length === 0 &&
-        this.activityHasMore;
+  includeActivities &&
+  this.activityQueue.length < this.pageSize &&
+  this.activityHasMore;
 
       if (shouldFetchPosts) {
         requests.push(
