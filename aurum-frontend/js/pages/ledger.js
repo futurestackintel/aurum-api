@@ -35,6 +35,12 @@ window.LedgerPage = {
   offset:      0,
   pageSize:    20,
   loading:     false,
+	  // General Ledger activity pagination is independent of post pagination.
+  activityCursor: null,
+  activityQueue: [],
+  activityHasMore: true,
+  activitySeen: new Set(),
+  postHasMore: true,
   initialized: false,
   hasMore:     true,
   feedMode:    'all',
@@ -536,181 +542,338 @@ document.getElementById('ledger-open-composer')
       ?.addEventListener('click', (e) => this.submitComment(null, e.target));
   },
 
-  
-async loadPosts(append = false) {
-if (this.loading) return;
+  async loadPosts(append = false) {
+  if (this.loading) return;
 
-this.loading = true;
+  this.loading = true;
 
-const feed = document.getElementById('ledger-feed');
-const loadMoreWrap = document.getElementById('load-more-wrap');
+  const feed = document.getElementById('ledger-feed');
+  const loadMoreWrap = document.getElementById('load-more-wrap');
 
-if (!feed) {
-  this.loading = false;
-  return;
-}
-
-if (!append) {
-  this.offset = 0;
-  this.hasMore = true;
-  feed.innerHTML = this.skeletons(3);
-} else {
-  feed.insertAdjacentHTML(
-    'beforeend',
-    `<div id="append-skeleton">${this.skeletons(2)}</div>`
-  );
-}
-
-try {
-  const data = await AURUM.LedgerAPI.getFeed(
-    this.offset,
-    this.feedMode
-  );
-
-  const posts = Array.isArray(data.posts)
-    ? data.posts
-    : [];
-
-  document.getElementById('append-skeleton')?.remove();
-
-  if (!append) {
-    feed.innerHTML = '';
-  }
-
-  // Beautiful first-visit experience.
-  if (!posts.length && !append) {
-    feed.innerHTML = `
-      <div class="ledger-empty-state">
-
-        <div class="ledger-empty-icon">✦</div>
-
-        <h4>Your community starts here.</h4>
-
-        <p>
-          Share an idea, start a discussion, publish an update
-          or celebrate something you've achieved.
-          Your contribution could be the first.
-        </p>
-
-        <button
-          class="btn btn-primary btn-sm"
-          id="ledger-empty-create"
-        >
-          Create a post
-        </button>
-
-      </div>
-    `;
-
-    document
-  .getElementById('ledger-empty-create')
-  ?.addEventListener('click', () => {
-    window.LedgerComposer?.open();
-  });
-
-    if (loadMoreWrap) {
-      loadMoreWrap.style.display = 'none';
-    }
-
+  if (!feed) {
+    this.loading = false;
     return;
   }
 
-  // Render actual posts.
-  posts.forEach(post => {
-    this.postsCache.set(String(post.id), post);
-
-    feed.insertAdjacentHTML(
-      'beforeend',
-      this.postHTML(post)
-    );
-  });
-
-	  // Load private published media using authenticated requests.
-  window.LedgerMediaStudio?.hydrate(feed);
-	
-  this.offset += posts.length;
-  this.hasMore = posts.length >= this.pageSize;
-
-  if (loadMoreWrap) {
-    loadMoreWrap.style.display = this.hasMore
-      ? 'block'
-      : 'none';
-  }
-
-} catch (err) {
-  document.getElementById('append-skeleton')?.remove();
-
-  console.error('[AURUM Ledger] Feed loading failed:', err);
-
   if (!append) {
-    feed.innerHTML = `
-      <div class="ledger-error-state">
+    this.offset = 0;
+    this.hasMore = true;
 
-        <div class="ledger-empty-icon">!</div>
+    this.postHasMore = true;
+    this.activityCursor = null;
+    this.activityQueue = [];
+    this.activityHasMore = true;
+    this.activitySeen = new Set();
 
-        <h4>Unable to load the Ledger</h4>
-
-        <p>
-          We couldn't retrieve the latest AURUM activity.
-          Your posts are safe. Please try again.
-        </p>
-
-        <button
-          class="btn btn-primary btn-sm"
-          id="ledger-retry-feed"
-        >
-          Try Again
-        </button>
-
-      </div>
-    `;
-
-    if (loadMoreWrap) {
-      loadMoreWrap.style.display = 'none';
-    }
-
-    document
-      .getElementById('ledger-retry-feed')
-      ?.addEventListener('click', () => {
-        this.loadPosts(false);
-      });
-
+    feed.innerHTML = this.skeletons(3);
   } else {
     feed.insertAdjacentHTML(
       'beforeend',
-      `
-        <div class="ledger-error-state">
-          <p>Couldn't load more posts.</p>
-
-          <button
-            class="btn btn-ghost btn-sm"
-            id="ledger-retry-more"
-          >
-            Retry
-          </button>
-        </div>
-      `
+      `<div id="append-skeleton">${this.skeletons(2)}</div>`
     );
-
-    document
-      .getElementById('ledger-retry-more')
-      ?.addEventListener('click', () => {
-        document
-          .getElementById('ledger-retry-more')
-          ?.closest('.ledger-error-state')
-          ?.remove();
-
-        this.loadPosts(true);
-      });
   }
 
-} finally {
-  this.loading = false;
-  this.bindPostEvents();
-}
+  try {
+    const includeActivities = this.feedMode === 'all';
 
+    const postQueue = [];
+
+    let postRequestFailed = false;
+    let activityRequestFailed = false;
+
+    let attempts = 0;
+
+    // Fill a page while retaining unrendered records in their queues.
+    while (
+      postQueue.length + this.activityQueue.length < this.pageSize &&
+      attempts < 8
+    ) {
+      attempts += 1;
+
+		      if (this.pendingPostQueue?.length) {
+        postQueue.push(...this.pendingPostQueue);
+        this.pendingPostQueue = [];
+			  }
+
+      const requests = [];
+
+      const shouldFetchPosts =
+        postQueue.length === 0 && this.postHasMore;
+
+      const shouldFetchActivities =
+        includeActivities &&
+        this.activityQueue.length === 0 &&
+        this.activityHasMore;
+
+      if (shouldFetchPosts) {
+        requests.push(
+          AURUM.LedgerAPI.getFeed(this.offset, this.feedMode)
+            .then(data => {
+              const posts = Array.isArray(data.posts)
+                ? data.posts
+                : [];
+
+              postQueue.push(...posts);
+
+              this.offset += posts.length;
+              this.postHasMore = posts.length >= this.pageSize;
+            })
+            .catch(error => {
+              postRequestFailed = true;
+              console.error('[AURUM Ledger] Post stream failed:', error);
+            })
+        );
+      }
+
+      if (shouldFetchActivities) {
+        requests.push(
+          AURUM.LedgerAPI.getActivities(
+            this.activityCursor,
+            this.pageSize
+          )
+            .then(data => {
+              const activities = Array.isArray(data.activities)
+                ? data.activities
+                : [];
+
+              activities.forEach(activity => {
+                const id = String(activity.id);
+
+                if (this.activitySeen.has(id)) return;
+
+                this.activitySeen.add(id);
+                this.activityQueue.push(activity);
+              });
+
+              const pagination = data.pagination || {};
+
+              this.activityHasMore =
+                pagination.has_more === true;
+
+              this.activityCursor =
+                pagination.next_cursor || null;
+            })
+            .catch(error => {
+              activityRequestFailed = true;
+              console.error(
+                '[AURUM Ledger] Activity stream failed:',
+                error
+              );
+            })
+        );
+      }
+
+      if (!requests.length) break;
+
+      await Promise.all(requests);
+
+      // Do not silently advance past a failed stream.
+      if (postRequestFailed || activityRequestFailed) break;
+
+      if (
+        !postQueue.length &&
+        !this.activityQueue.length &&
+        !this.postHasMore &&
+        !this.activityHasMore
+      ) {
+        break;
+      }
+    }
+
+    document.getElementById('append-skeleton')?.remove();
+
+    if (!append) {
+      feed.innerHTML = '';
+    }
+
+    // Merge the two independent queues by timestamp.
+    const merged = [];
+
+    while (merged.length < this.pageSize) {
+      const post = postQueue[0] || null;
+      const activity = this.activityQueue[0] || null;
+
+      if (!post && !activity) break;
+
+      if (!post) {
+        merged.push({
+          type: 'activity',
+          record: this.activityQueue.shift(),
+        });
+
+        continue;
+      }
+
+      if (!activity) {
+        merged.push({
+          type: 'post',
+          record: postQueue.shift(),
+        });
+
+        continue;
+      }
+
+      const postTime = Date.parse(post.created_at || '') || 0;
+      const activityTime = Date.parse(activity.occurred_at || '') || 0;
+
+      if (activityTime >= postTime) {
+        merged.push({
+          type: 'activity',
+          record: this.activityQueue.shift(),
+        });
+      } else {
+        merged.push({
+          type: 'post',
+          record: postQueue.shift(),
+        });
+      }
+    }
+
+    // Keep posts that did not fit on this page.
+    // They are restored to the front of the next page's queue.
+    if (!this.pendingPostQueue) {
+      this.pendingPostQueue = [];
+    }
+
+    this.pendingPostQueue.unshift(...postQueue);
+
+    // Render chronological records.
+    merged.forEach(item => {
+      if (item.type === 'activity') {
+        feed.insertAdjacentHTML(
+          'beforeend',
+          this.activityHTML(item.record)
+        );
+
+        return;
+      }
+
+      const post = item.record;
+
+      this.postsCache.set(String(post.id), post);
+
+      feed.insertAdjacentHTML(
+        'beforeend',
+        this.postHTML(post)
+      );
+    });
+
+    // If the post queue has leftovers, preserve them.
+    // The next request consumes these before requesting another page.
+    this.hasMore =
+      this.pendingPostQueue.length > 0 ||
+      postQueue.length > 0 ||
+      this.activityQueue.length > 0 ||
+      this.postHasMore ||
+      (includeActivities && this.activityHasMore);
+
+    if (!merged.length && !append && !postRequestFailed && !activityRequestFailed) {
+      feed.innerHTML = `
+        <div class="ledger-empty-state">
+          <div class="ledger-empty-icon">✦</div>
+
+          <h4>Your community starts here.</h4>
+
+          <p>
+            Share an idea, start a discussion, publish an update
+            or celebrate something you've achieved.
+            Your contribution could be the first.
+          </p>
+
+          <button
+            class="btn btn-primary btn-sm"
+            id="ledger-empty-create"
+          >
+            Create a post
+          </button>
+        </div>
+      `;
+
+      document
+        .getElementById('ledger-empty-create')
+        ?.addEventListener('click', () => {
+          window.LedgerComposer?.open();
+        });
+    }
+
+    if (postRequestFailed || activityRequestFailed) {
+      feed.insertAdjacentHTML(
+        'beforeend',
+        `
+          <div class="ledger-error-state">
+            <p>Some Ledger activity could not be loaded.</p>
+
+            <button
+              class="btn btn-ghost btn-sm"
+              id="ledger-retry-more"
+            >
+              Retry
+            </button>
+          </div>
+        `
+      );
+
+      document
+        .getElementById('ledger-retry-more')
+        ?.addEventListener('click', () => {
+          document
+            .getElementById('ledger-retry-more')
+            ?.closest('.ledger-error-state')
+            ?.remove();
+
+          this.loadPosts(true);
+        });
+    }
+
+    // Hydrate authenticated post media only.
+    window.LedgerMediaStudio?.hydrate(feed);
+
+    if (loadMoreWrap) {
+      loadMoreWrap.style.display = this.hasMore
+        ? 'block'
+        : 'none';
+    }
+
+  } catch (err) {
+    document.getElementById('append-skeleton')?.remove();
+
+    console.error('[AURUM Ledger] Feed loading failed:', err);
+
+    if (!append) {
+      feed.innerHTML = `
+        <div class="ledger-error-state">
+          <div class="ledger-empty-icon">!</div>
+
+          <h4>Unable to load the Ledger</h4>
+
+          <p>
+            We couldn't retrieve the latest AURUM activity.
+            Your posts are safe. Please try again.
+          </p>
+
+          <button
+            class="btn btn-primary btn-sm"
+            id="ledger-retry-feed"
+          >
+            Try Again
+          </button>
+        </div>
+      `;
+
+      document
+        .getElementById('ledger-retry-feed')
+        ?.addEventListener('click', () => {
+          this.loadPosts(false);
+        });
+    }
+
+  } finally {
+    this.loading = false;
+    this.bindPostEvents();
+    this.bindActivityEvents();
+  }
 },
-
+	
   openFullPostSheet() {
   const modal = document.getElementById('full-post-modal');
 
@@ -1045,6 +1208,23 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
     });
   },
 
+ bindActivityEvents() {
+    document
+      .querySelectorAll('[data-activity-profile]')
+      .forEach(button => {
+        if (button.dataset.bound) return;
+
+        button.dataset.bound = '1';
+
+        button.addEventListener('click', () => {
+          const username = button.dataset.activityProfile;
+
+          if (username) {
+            App.openPublicProfile(username);
+          }
+        });
+      });
+  },
   /* -----------------------------------------
      POST DETAIL VIEW — full-screen swap
   ----------------------------------------- */
@@ -1583,6 +1763,144 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
     return div.innerHTML;
   },
 
+	  activityHTML(activity) {
+    const escape = value => this.escapeHTML(String(value ?? ''));
+
+    const types = {
+      challenge: {
+        icon: '🏆',
+        label: 'ARENA ACHIEVEMENT',
+        tone: 'challenge',
+      },
+      duel: {
+        icon: '⚔',
+        label: 'DUEL VICTORY',
+        tone: 'duel',
+      },
+      work: {
+        icon: '✦',
+        label: 'WORK MILESTONE',
+        tone: 'work',
+      },
+      crew: {
+        icon: '◆',
+        label: 'CREW UPDATE',
+        tone: 'crew',
+      },
+      achievement: {
+        icon: '🏅',
+        label: 'ACHIEVEMENT',
+        tone: 'achievement',
+      },
+      arena: {
+        icon: '✧',
+        label: 'ARENA UPDATE',
+        tone: 'challenge',
+      },
+      professional_update: {
+        icon: '◈',
+        label: 'PROFESSIONAL UPDATE',
+        tone: 'work',
+      },
+    };
+
+    const config = types[activity.activity_type] || {
+      icon: '✦',
+      label: 'AURUM ACTIVITY',
+      tone: 'achievement',
+    };
+
+    const name =
+      activity.actor_display_name ||
+      activity.actor_username ||
+      'AURUM Member';
+
+    const initials = escape(name.charAt(0).toUpperCase());
+
+    const timestamp = activity.occurred_at
+      ? AURUM.timeAgo(activity.occurred_at)
+      : 'Recently';
+
+    const profileButton = activity.actor_username
+      ? `
+        <button
+          class="ledger-activity-author"
+          data-activity-profile="${escape(activity.actor_username)}"
+        >
+          ${escape(name)}
+        </button>
+      `
+      : `<span class="ledger-activity-author">${escape(name)}</span>`;
+
+    return `
+      <article class="ledger-activity-card ${config.tone}">
+
+        <div class="ledger-activity-topline">
+          <span class="ledger-activity-label">
+            <span class="ledger-activity-symbol">${config.icon}</span>
+            ${config.label}
+          </span>
+
+          <span class="ledger-activity-time">
+            ${escape(timestamp)}
+          </span>
+        </div>
+
+        <div class="ledger-activity-main">
+
+          <div class="ledger-activity-avatar">
+            ${
+              activity.actor_avatar_url
+                ? `
+                  <img
+                    src="${escape(activity.actor_avatar_url)}"
+                    alt=""
+                    loading="lazy"
+                  >
+                `
+                : initials
+            }
+          </div>
+
+          <div class="ledger-activity-content">
+
+            <div class="ledger-activity-author-line">
+              ${profileButton}
+
+              ${
+                activity.actor_verified
+                  ? '<span class="ledger-activity-verified">✓</span>'
+                  : ''
+              }
+            </div>
+
+            <h3 class="ledger-activity-title">
+              ${escape(activity.title)}
+            </h3>
+
+            ${
+              activity.summary
+                ? `
+                  <p class="ledger-activity-summary">
+                    ${escape(activity.summary)}
+                  </p>
+                `
+                : ''
+            }
+
+          </div>
+
+        </div>
+
+        <div class="ledger-activity-footer">
+          <span>✦ AURUM GENERAL LEDGER</span>
+          <span class="ledger-activity-status">PUBLIC ACTIVITY</span>
+        </div>
+
+      </article>
+    `;
+  },
+	
   /* opts.inDetail = true renders the pinned copy at the top of
      the detail view — visually the same card, but its comment
      icon is inert (you're already viewing the thread). */
