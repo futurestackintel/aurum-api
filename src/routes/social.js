@@ -107,23 +107,41 @@ export async function handleSocialRoutes(path, method, request, env) {
     const offset = Math.max(0, Number.parseInt(url.searchParams.get('offset') || '0', 10) || 0);
 const query = list[2] === 'followers'
   ? `
-      SELECT
+            SELECT
         u.username,
         u.display_name,
         u.avatar_url,
         u.league,
-        u.is_verified
+        u.is_verified,
+        CASE
+          WHEN ? IS NULL THEN 0
+          ELSE EXISTS (
+            SELECT 1 FROM user_follows viewer_follow
+            WHERE viewer_follow.follower_id = ?
+              AND viewer_follow.followed_id = u.id
+          )
+        END AS is_following,
+        CASE WHEN u.id = ? THEN 1 ELSE 0 END AS is_self
       FROM user_follows f
       JOIN users u ON u.id = f.follower_id
       WHERE f.followed_id = ?
     `
   : `
-      SELECT
+            SELECT
         u.username,
         u.display_name,
         u.avatar_url,
         u.league,
-        u.is_verified
+        u.is_verified,
+        CASE
+          WHEN ? IS NULL THEN 0
+          ELSE EXISTS (
+            SELECT 1 FROM user_follows viewer_follow
+            WHERE viewer_follow.follower_id = ?
+              AND viewer_follow.followed_id = u.id
+          )
+        END AS is_following,
+        CASE WHEN u.id = ? THEN 1 ELSE 0 END AS is_self
       FROM user_follows f
       JOIN users u ON u.id = f.followed_id
       WHERE f.follower_id = ?
@@ -140,7 +158,14 @@ const query = list[2] === 'followers'
   LIMIT ?
   OFFSET ?
 `)
-      .bind(target.id, limit, offset).all();
+            .bind(
+        viewer.id,
+        viewer.id,
+        viewer.id,
+        target.id,
+        limit,
+        offset
+      ).all();
     return json({ users: results });
   }
   return null;
