@@ -266,6 +266,17 @@ const StatsAPI = {
 */
 const LedgerAPI = {
   getFeed:    (offset = 0, mode = 'all') => apiRequest('GET',  `/api/posts?limit=20&offset=${offset}&mode=${encodeURIComponent(mode)}`),
+   getActivities: (cursor = null, limit = 20) => {
+    let path = `/api/ledger/activities?limit=${limit}`;
+
+    if (cursor?.occurred_at && cursor?.id) {
+      path +=
+        `&before=${encodeURIComponent(cursor.occurred_at)}` +
+        `&before_id=${encodeURIComponent(cursor.id)}`;
+    }
+
+    return apiRequest('GET', path, null, 'optional');
+  },
   getPost:    (postId) => apiRequest('GET', `/api/posts/${encodeURIComponent(postId)}`, null, 'optional'),
   createPost: (data)       => apiRequest('POST', '/api/posts', data),
   createSocialPost: (data) => apiRequest('POST', '/api/posts/social', data),
