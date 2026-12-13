@@ -445,8 +445,9 @@ export async function handlePostRoutes(path, method, request, env) {
             media_type,
             mime_type,
             size_bytes,
-            status,
-            post_id
+                        status,
+            post_id,
+            cleanup_claimed_at
           FROM post_media_assets
           WHERE owner_id = ?
             AND id IN (${placeholders})
@@ -459,9 +460,10 @@ export async function handlePostRoutes(path, method, request, env) {
 
         if (
           mediaAssets.length !== mediaIds.length ||
-          mediaAssets.some(asset =>
+                    mediaAssets.some(asset =>
             asset.status !== 'uploaded' ||
-            asset.post_id !== null
+            asset.post_id !== null ||
+            asset.cleanup_claimed_at !== null
           )
         ) {
           return jsonResponse({
@@ -531,14 +533,15 @@ export async function handlePostRoutes(path, method, request, env) {
 
         statements.push(
           db.prepare(`
-            UPDATE post_media_assets
-            SET post_id = ?,
-                status = 'attached',
-                updated_at = ?
-            WHERE owner_id = ?
-              AND status = 'uploaded'
-              AND post_id IS NULL
-              AND id IN (${placeholders})
+                      UPDATE post_media_assets
+          SET post_id = ?,
+              status = 'attached',
+              updated_at = ?
+          WHERE owner_id = ?
+            AND status = 'uploaded'
+            AND post_id IS NULL
+            AND cleanup_claimed_at IS NULL
+            AND id IN (${placeholders})
           `).bind(
             id,
             now,
