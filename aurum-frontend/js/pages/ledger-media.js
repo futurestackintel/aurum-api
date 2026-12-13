@@ -428,7 +428,14 @@ Object.assign(window.LedgerMediaStudio, {
     this.renderedUrls.delete(element);
   },
 
-  releaseDetachedMedia() {
+    releaseDetachedMedia() {
+    for (const node of this.observedMediaNodes) {
+      if (!node.isConnected) {
+        this.loadObserver?.unobserve(node);
+        this.observedMediaNodes.delete(node);
+      }
+    }
+
     for (const [element] of this.renderedUrls) {
       if (!element.isConnected) {
         this.releaseElement(element);
@@ -451,7 +458,24 @@ Object.assign(window.LedgerMediaStudio, {
       .forEach(node => nodes.push(node));
 
     for (const node of nodes) {
-      this.loadProtectedElement(node);
+      if (
+        node.dataset.mediaLoading === 'true' ||
+        node.dataset.mediaLoaded === 'true' ||
+        node.dataset.mediaObserved === 'true'
+      ) {
+        continue;
+      }
+
+      if (this.loadObserver) {
+        node.dataset.mediaObserved = 'true';
+
+        this.observedMediaNodes.add(node);
+
+        this.loadObserver.observe(node);
+
+      } else {
+        this.loadProtectedElement(node);
+      }
     }
   },
 
