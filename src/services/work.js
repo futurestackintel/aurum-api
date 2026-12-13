@@ -2163,8 +2163,6 @@ export async function reviewWorkSubmission(
     submission_id: submissionId,
     status: submissionStatus,
   };
-    status: submissionStatus,
-  };
 }
 
 
