@@ -5,8 +5,11 @@
 
 window.LedgerMediaStudio = {
 
-  items: [],
-  onChange: null,
+items: [],
+onChange: null,
+
+// Tracks uploaded assets whose deletion needs retrying.
+orphanedAssetIds: new Set(),
 
   maxImages: 4,
   maxImageBytes: 8 * 1024 * 1024,
@@ -86,18 +89,42 @@ window.LedgerMediaStudio = {
   },
 
   remove(index) {
-    const item = this.items[index];
-    if (!item) return;
+  const item = this.items[index];
 
-    if (item.url) {
-      URL.revokeObjectURL(item.url);
-    }
+  if (!item || item.status === 'uploading') return;
 
-    this.items.splice(index, 1);
+  const assetId = item.asset?.id || null;
 
-    this.notify();
-  },
+  if (item.url) {
+    URL.revokeObjectURL(item.url);
+  }
 
+  this.items.splice(index, 1);
+
+  this.notify();
+
+  if (assetId) {
+    this.deletePendingAsset(assetId);
+  }
+},
+
+async deletePendingAsset(assetId) {
+  if (!assetId) return;
+
+  this.orphanedAssetIds.add(assetId);
+
+  try {
+    await AURUM.LedgerMediaAPI.remove(assetId);
+
+    this.orphanedAssetIds.delete(assetId);
+
+  } catch (error) {
+    console.warn(
+      '[Ledger Media] Asset deletion queued for retry:',
+      error.message
+    );
+  }
+},
   move(index, direction) {
     const target = index + direction;
 
@@ -166,24 +193,30 @@ window.LedgerMediaStudio = {
   },
 
   async cleanup() {
-    const pending = this.items
-      .filter(item => item.asset?.id)
-      .map(item => item.asset.id);
+  const pending = new Set(this.orphanedAssetIds);
 
-    for (const id of pending) {
-      try {
-        await AURUM.LedgerMediaAPI.remove(id);
-      } catch (error) {
-        console.warn(
-          '[Ledger Media] Pending cleanup failed:',
-          error.message
-        );
-      }
+  this.items.forEach(item => {
+    if (item.asset?.id) {
+      pending.add(item.asset.id);
     }
+  });
 
-    this.clear();
-  },
+  for (const id of pending) {
+    try {
+      await AURUM.LedgerMediaAPI.remove(id);
 
+      this.orphanedAssetIds.delete(id);
+
+    } catch (error) {
+      console.warn(
+        '[Ledger Media] Pending cleanup failed:',
+        error.message
+      );
+    }
+  }
+
+  this.clear();
+},
   clear(notify = true) {
     this.items.forEach(item => {
       if (item.url) {
