@@ -337,7 +337,7 @@ window.LedgerComposer = {
 
     if (hasContent) {
       const leave = confirm(
-        'Close the Composer? Save your draft first if you want to keep this work.'
+        'Close the Composer? Your saved text draft will remain available, but selected media attachments will be discarded.'
       );
 
       if (!leave) return;
@@ -427,7 +427,7 @@ window.LedgerComposer = {
                 data-action="up"
                 data-index="${index}"
                 aria-label="Move earlier"
-                ${index === 0 ? 'disabled' : ''}
+               ${index === 0 || item.status === 'uploading' ? 'disabled' : ''}
               >↑</button>
 
               <button
@@ -435,7 +435,7 @@ window.LedgerComposer = {
                 data-action="down"
                 data-index="${index}"
                 aria-label="Move later"
-                ${index === items.length - 1 ? 'disabled' : ''}
+                ${index === items.length - 1 || item.status === 'uploading' ? 'disabled' : ''}
               >↓</button>
 
               <button
@@ -443,6 +443,7 @@ window.LedgerComposer = {
                 data-action="remove"
                 data-index="${index}"
                 aria-label="Remove attachment"
+					 ${item.status === 'uploading' ? 'disabled' : ''}
               >×</button>
 
             </div>
@@ -481,31 +482,30 @@ window.LedgerComposer = {
   },
 
   handleMediaAction(event) {
-    const button = event.target.closest('[data-action]');
+  const button = event.target.closest('[data-action]');
 
-    if (!button) return;
+  if (!button || button.disabled) return;
 
-    const index = Number(button.dataset.index);
+  const index = Number(button.dataset.index);
 
-    if (button.dataset.action === 'remove') {
-      const item = this.media.items[index];
+  const item = this.media.items[index];
 
-      if (item?.asset?.id) {
-        AURUM.LedgerMediaAPI.remove(item.asset.id)
-          .catch(() => {});
-      }
+  if (!item || item.status === 'uploading') return;
 
-      this.media.remove(index);
-    }
+  if (button.dataset.action === 'remove') {
+    this.media.remove(index);
+    return;
+  }
 
-    if (button.dataset.action === 'up') {
-      this.media.move(index, -1);
-    }
+  if (button.dataset.action === 'up') {
+    this.media.move(index, -1);
+    return;
+  }
 
-    if (button.dataset.action === 'down') {
-      this.media.move(index, 1);
-    }
-  },
+  if (button.dataset.action === 'down') {
+    this.media.move(index, 1);
+  }
+},
 
   updateCharacterCount() {
     const input = this.root.querySelector('#lc-content');
