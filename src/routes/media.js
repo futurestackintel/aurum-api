@@ -499,8 +499,11 @@ export async function handleMediaRoutes(
       // Claim the asset before touching R2.
       const claim = await db.prepare(`
         UPDATE post_media_assets
-        SET cleanup_claimed_at = ?
-        WHERE id = ?
+SET
+  status = 'removed',
+  cleanup_claimed_at = ?,
+  updated_at = ?
+WHERE id = ?
           AND owner_id = ?
           AND status = 'uploaded'
           AND post_id IS NULL
@@ -509,13 +512,14 @@ export async function handleMediaRoutes(
             cleanup_claimed_at IS NULL
             OR cleanup_claimed_at <= ?
           )
-      `).bind(
+            `).bind(
+        nowIso,
         nowIso,
         assetId,
         user.id,
         expiredClaimBefore
       ).run();
-
+		
       if (Number(claim.meta?.changes || 0) !== 1) {
         return mediaResponse({
           error: 'This media is currently being processed. Please try again.'
@@ -538,7 +542,7 @@ export async function handleMediaRoutes(
           updated_at = ?
         WHERE id = ?
           AND owner_id = ?
-          AND status = 'uploaded'
+          AND status = 'removed'
           AND post_id IS NULL
           AND cleanup_claimed_at = ?
           AND storage_deleted_at IS NULL
