@@ -1153,26 +1153,39 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
   });
 });
 	  /* ---- Cheer (Gold Button on posts) ---- */
+        /* ---- Celebrate ---- */
     document.querySelectorAll('.btn-cheer').forEach(btn => {
       if (btn.dataset.bound) return;
       btn.dataset.bound = '1';
 
       btn.addEventListener('click', async () => {
-        const postId    = btn.dataset.postId;
-        const countEl   = btn.querySelector('.cheer-count');
-        const prevCount = parseInt(countEl?.textContent || '0', 10);
+        const postId = btn.dataset.postId;
+        const countEl = btn.querySelector('.cheer-count');
+        const icon = btn.querySelector('svg');
+        const previousCount = parseInt(countEl?.textContent || '0', 10);
+        const previousFill = icon?.getAttribute('fill');
 
-        btn.classList.add('cheered');
+        if (btn.disabled) return;
+
         btn.disabled = true;
-        if (countEl) countEl.textContent = prevCount + 1;
+        btn.classList.add('cheered');
+        btn.setAttribute('aria-pressed', 'true');
+
+        if (countEl) countEl.textContent = previousCount + 1;
+        if (icon) icon.setAttribute('fill', 'var(--color-gold)');
 
         try {
           await AURUM.LedgerAPI.cheer(postId);
-        } catch (err) {
+          AURUM.showToast('Celebration sent!', 'gold');
+        } catch (error) {
           btn.classList.remove('cheered');
           btn.disabled = false;
-          if (countEl) countEl.textContent = prevCount;
-          AURUM.showToast(err.message || 'Could not cheer post.', 'error');
+          btn.setAttribute('aria-pressed', 'false');
+
+          if (countEl) countEl.textContent = previousCount;
+          if (icon) icon.setAttribute('fill', previousFill || 'none');
+
+          AURUM.showToast(error.message || 'Could not celebrate this post.', 'error');
         }
       });
     });
@@ -1535,51 +1548,100 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
 
   /* Recursive — a comment renders itself, then all of its
      replies indented one level further. */
-  commentHTML(comment, depth) {
-    const initials     = this.escapeHTML(comment.username?.charAt(0).toUpperCase() || '?');
-    const indent        = Math.min(depth, 4) * 20;
-    const isOwnComment  = window.App?.user?.id === comment.user_id;
+    commentHTML(comment, depth) {
+    const initials = this.escapeHTML(
+      comment.username?.charAt(0).toUpperCase() || '?'
+    );
+
+    const indent = Math.min(depth, 4) * 18;
+    const isOwnComment = window.App?.user?.id === comment.user_id;
 
     const repliesHTML = (comment.replies || [])
       .map(reply => this.commentHTML(reply, depth + 1))
       .join('');
 
     return `
-      <div class="comment-item" style="margin-left:${indent}px;" data-comment-id="${this.escapeHTML(comment.id)}">
+      <article
+        class="comment-item ${depth ? 'comment-reply' : 'comment-root'}"
+        style="--comment-depth:${depth};margin-left:${indent}px;"
+        data-comment-id="${this.escapeHTML(comment.id)}"
+      >
         <div class="comment-row">
-          <div class="avatar avatar-sm" style="width:24px;height:24px;font-size:11px;flex-shrink:0;">
+
+          <button
+            type="button"
+            class="comment-avatar btn-comment-profile"
+            data-username="${this.escapeHTML(comment.profile_username || '')}"
+            aria-label="View ${this.escapeHTML(comment.username || 'member')}'s profile"
+            ${comment.profile_username ? '' : 'disabled'}
+          >
             ${AURUM.avatarInnerHTML(comment.avatar_url, initials)}
-          </div>
+          </button>
+
           <div class="comment-body">
+
             <div class="comment-meta">
-              ${comment.profile_username ? `<button class="comment-username btn-comment-profile" data-username="${this.escapeHTML(comment.profile_username)}">${this.escapeHTML(comment.username || 'Anonymous')}</button>` : `<span class="comment-username">${this.escapeHTML(comment.username || 'Member')}</span>`}
+              ${
+                comment.profile_username
+                  ? `<button class="comment-username btn-comment-profile"
+                       data-username="${this.escapeHTML(comment.profile_username)}">
+                       ${this.escapeHTML(comment.username || 'Anonymous')}
+                     </button>`
+                  : `<span class="comment-username">${this.escapeHTML(comment.username || 'Member')}</span>`
+              }
+
               <span class="comment-time">${AURUM.timeAgo(comment.created_at)}</span>
             </div>
+
             <p class="comment-text">${this.escapeHTML(comment.content)}</p>
+
             <div class="comment-actions">
-              <button class="comment-action-link btn-reply-toggle" data-comment-id="${this.escapeHTML(comment.id)}">
-                Reply
-              </button>
-              ${isOwnComment ? `
-                <button class="comment-action-link comment-action-danger btn-comment-delete"
-                  data-comment-id="${this.escapeHTML(comment.id)}">
-                  Delete
-                </button>
-              ` : ''}
+              <button
+                type="button"
+                class="comment-action-link btn-reply-toggle"
+                data-comment-id="${this.escapeHTML(comment.id)}"
+              >Reply</button>
+
+              ${
+                isOwnComment
+                  ? `<button
+                      type="button"
+                      class="comment-action-link comment-action-danger btn-comment-delete"
+                      data-comment-id="${this.escapeHTML(comment.id)}"
+                    >Delete</button>`
+                  : ''
+              }
             </div>
-            <div class="reply-input-wrap" id="reply-wrap-${this.escapeHTML(comment.id)}" style="display:none;">
-              <textarea class="comment-input reply-input" maxlength="${COMMENT_MAX_LENGTH}"
-                data-parent-id="${this.escapeHTML(comment.id)}" placeholder="Write a reply..." rows="1"></textarea>
+
+            <div
+              class="reply-input-wrap"
+              id="reply-wrap-${this.escapeHTML(comment.id)}"
+              style="display:none;"
+            >
+              <textarea
+                class="comment-input reply-input"
+                maxlength="${COMMENT_MAX_LENGTH}"
+                placeholder="Write a reply..."
+                rows="2"
+              ></textarea>
+
               <div class="comment-input-footer">
-                <span class="comment-char-count" data-max="${COMMENT_MAX_LENGTH}">0/${COMMENT_MAX_LENGTH}</span>
-                <button class="btn btn-primary btn-sm btn-reply-submit"
-                  data-comment-id="${this.escapeHTML(comment.id)}">Reply</button>
+                <span class="comment-char-count" data-max="${COMMENT_MAX_LENGTH}">
+                  0/${COMMENT_MAX_LENGTH}
+                </span>
+
+                <button
+                  class="btn btn-primary btn-sm btn-reply-submit"
+                  data-comment-id="${this.escapeHTML(comment.id)}"
+                >Reply</button>
               </div>
             </div>
+
           </div>
         </div>
+
         ${repliesHTML}
-      </div>
+      </article>
     `;
   },
 
@@ -2203,7 +2265,9 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
           class="btn-cheer post-action-btn ${post.user_cheered ? 'cheered' : ''}"
           data-post-id="${escape(post.id)}"
           ${post.user_cheered ? 'disabled' : ''}
-          aria-label="Celebrate this post"
+                    aria-label="Celebrate this post"
+          aria-pressed="${post.user_cheered ? 'true' : 'false'}"
+          title="${post.user_cheered ? 'You celebrated this post' : 'Celebrate this post'}"
         >
 
           <svg
