@@ -25,6 +25,9 @@ import {
 import { addScoreEvent } from './aurumScore.js';
 import { notificationEnabled } from './notifications.js';
 import { publishNotification } from './notificationPublisher.js';
+import {
+  publishGeneralLedgerActivity,
+} from './generalLedgerActivityPublisher.js';
 
 const DUEL_EXPIRY_HOURS   = 48;
 const DEFAULT_DUEL_DAYS   = 7;
@@ -35,6 +38,26 @@ const DUEL_PLATFORM_FEE_RATE = 0.05; // 5%, matches regular tips/challenges
 
 function nowISO() {
   return new Date().toISOString();
+}
+
+async function publishDuelVictoryActivity(duel, winnerId, db) {
+  if (!duel?.is_public_announced) {
+    return {
+      published: false,
+      reason: 'duel_not_publicly_announced',
+    };
+  }
+
+  return publishGeneralLedgerActivity(db, {
+    eventId: `gl:duel:${duel.id}:${winnerId}`,
+    actorId: winnerId,
+    resourceType: 'duel',
+    resourceId: duel.id,
+    activityType: 'duel',
+    title: 'Duel Victory',
+    summary: `Won the publicly announced Duel "${duel.title}".`,
+    metadata: {},
+  });
 }
 
 async function resolveUserId(clerkId, db) {
@@ -1109,6 +1132,8 @@ export async function submitQuickDuelScore(duelId, clerkId, score, db) {
     WHERE id = ?
   `).bind(winnerId, now, duelId).run();
 
+	  await publishDuelVictoryActivity(duel, winnerId, db);
+
   return {
     submitted:        true,
     duel_id:          duelId,
@@ -1276,6 +1301,8 @@ export async function decideDuelDispute(
       AND payout_released = 1
       AND financial_status = 'settled'
   `).bind(winnerId, now, duelId).run();
+
+	  await publishDuelVictoryActivity(duel, winnerId, db);
 
   return {
     duel_id: duelId,
@@ -1590,6 +1617,12 @@ export async function processDuelCron(db) {
         await db.prepare(`
           UPDATE duels SET dispute_status = 'resolved', status = 'resolved', resolved_at = ? WHERE id = ?
         `).bind(nowISO(), duel.id).run();
+
+		          await publishDuelVictoryActivity(
+          duel,
+          duel.winner_id,
+          db
+        );
       }
     } catch (err) {
       console.error(`processDuelCron: releaseDuelEscrow failed for ${duel.id}:`, err);
