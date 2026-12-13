@@ -1992,3 +1992,204 @@ transition-duration: .01ms !important;
     transition: none;
   }
 }
+
+/* =========================================================
+   STAGE 7.4 — GENERAL LEDGER ACTIVITY CARDS
+========================================================= */
+
+.ledger-activity-card {
+  position: relative;
+  overflow: hidden;
+  padding: 20px;
+  border: 1px solid rgba(201,168,76,.2);
+  border-radius: 18px;
+  background:
+    radial-gradient(
+      circle at 100% 0,
+      rgba(201,168,76,.09),
+      transparent 42%
+    ),
+    linear-gradient(
+      145deg,
+      rgba(255,255,255,.025),
+      transparent 65%
+    ),
+    var(--color-surface);
+  box-shadow: 0 10px 28px rgba(0,0,0,.12);
+  transition:
+    transform .2s ease,
+    border-color .2s ease,
+    box-shadow .2s ease;
+}
+
+.ledger-activity-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(201,168,76,.38);
+  box-shadow: 0 15px 36px rgba(0,0,0,.2);
+}
+
+.ledger-activity-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 3px;
+  height: 100%;
+  background: var(--color-gold);
+  opacity: .8;
+}
+
+.ledger-activity-card.duel::before {
+  background: #a78bfa;
+}
+
+.ledger-activity-card.work::before {
+  background: #5ca9e6;
+}
+
+.ledger-activity-card.crew::before {
+  background: #56c6a2;
+}
+
+.ledger-activity-topline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 19px;
+}
+
+.ledger-activity-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-gold);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .1em;
+}
+
+.ledger-activity-symbol {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border: 1px solid rgba(201,168,76,.24);
+  border-radius: 9px;
+  background: rgba(201,168,76,.09);
+  font-size: 13px;
+}
+
+.ledger-activity-time {
+  color: var(--color-text-muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.ledger-activity-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+}
+
+.ledger-activity-avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border: 1px solid rgba(201,168,76,.3);
+  border-radius: 50%;
+  background: rgba(201,168,76,.09);
+  color: var(--color-gold);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.ledger-activity-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ledger-activity-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.ledger-activity-author-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 7px;
+}
+
+.ledger-activity-author {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ledger-activity-author:hover {
+  color: var(--color-gold);
+}
+
+.ledger-activity-verified {
+  color: var(--color-gold);
+  font-size: 12px;
+}
+
+.ledger-activity-title {
+  margin: 0 0 7px;
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 400;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.ledger-activity-summary {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.ledger-activity-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 19px;
+  padding-top: 13px;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.ledger-activity-status {
+  color: var(--color-gold);
+}
+
+@media (max-width: 480px) {
+  .ledger-activity-card {
+    padding: 16px;
+  }
+
+  .ledger-activity-title {
+    font-size: 19px;
+  }
+
+  .ledger-activity-footer {
+    font-size: 7px;
+  }
+}
