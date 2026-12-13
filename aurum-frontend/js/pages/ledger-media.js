@@ -263,7 +263,10 @@ async deletePendingAsset(assetId) {
 
       this.orphanedAssetIds.delete(id);
 
-    } catch (error) {
+        } catch (error) {
+      this.orphanedAssetIds.add(id);
+      this.persistOrphanedAssets();
+
       console.warn(
         '[Ledger Media] Pending cleanup failed:',
         error.message
