@@ -369,12 +369,10 @@ this.isOwner = !!profile.is_owner;
 
     this.container.querySelector('#public-profile-back')
       ?.addEventListener('click', () => this.close());
-		this.container.querySelector('#public-profile-dashboard')
-  ?.addEventListener('click', () => {
-    if (window.App) {
-      window.App.navigate('dashboard');
-    }
-  });
+		    this.container.querySelector('#public-profile-dashboard')
+      ?.addEventListener('click', () => {
+        App.navigate('dashboard');
+      });
 
     this.container.querySelector('#public-profile-message')
       ?.addEventListener('click', () => this.startMessage(profile));
