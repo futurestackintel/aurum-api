@@ -942,6 +942,7 @@
 	<div class="page-view" id="view-crew"></div>
       <div class="page-view" id="view-leaderboard"></div>
       <div class="page-view" id="view-profile"></div>
+		<div class="page-view" id="view-dashboard"></div>
       <div class="page-view" id="view-messages"></div>
       <div class="page-view" id="view-search"></div>
       <div class="page-view" id="view-public-profile"></div>
@@ -1371,6 +1372,7 @@
   })();
     const App = {
     user: null,
+    profilePhotoURL: null,
     currentView: 'ledger',
 
     // Ledger-backed wallet state
@@ -1503,43 +1505,50 @@
     },
 
 		    updateAppBar() {
-      const user = this.user || {};
+  const user = this.user || {};
 
-      const avatar = document.getElementById('user-avatar');
-      const score = document.getElementById('user-score');
+  const avatar = document.getElementById('user-avatar');
+  const score = document.getElementById('user-score');
 
-      if (avatar) {
-        const name = user.display_name || user.username || 'AURUM';
-        const initials = name
-          .trim()
-          .split(/\s+/)
-          .slice(0, 2)
-          .map(part => part.charAt(0).toUpperCase())
-          .join('');
+  if (avatar) {
+    const name = user.display_name || user.username || 'AURUM';
 
-        avatar.replaceChildren();
+    const initials = name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map(part => part.charAt(0).toUpperCase())
+      .join('');
 
-        if (user.avatar_url) {
-          const image = document.createElement('img');
-          image.src = user.avatar_url;
-          image.alt = '';
-          image.style.width = '100%';
-          image.style.height = '100%';
-          image.style.objectFit = 'cover';
-          image.style.borderRadius = 'inherit';
-          avatar.appendChild(image);
-        } else {
-          avatar.textContent = initials || 'A';
-        }
+    avatar.replaceChildren();
 
-        avatar.setAttribute('aria-label', `Open profile: ${name}`);
-        avatar.title = name;
-      }
+    // Only use the genuine profile photograph when it is visible.
+    if (this.profilePhotoURL) {
+      const image = document.createElement('img');
 
-      if (score) {
-        score.textContent = Number(user.aurum_score || 0).toLocaleString();
-      }
-    },
+      image.src = this.profilePhotoURL;
+      image.alt = '';
+      image.width = 40;
+      image.height = 40;
+
+      image.style.width = '100%';
+      image.style.height = '100%';
+      image.style.objectFit = 'cover';
+      image.style.borderRadius = 'inherit';
+
+      avatar.appendChild(image);
+    } else {
+      avatar.textContent = initials || 'A';
+    }
+
+    avatar.setAttribute('aria-label', `Open profile: ${name}`);
+    avatar.title = name;
+  }
+
+  if (score) {
+    score.textContent = Number(user.aurum_score || 0).toLocaleString();
+  }
+},
 
     /* -----------------------------------------
        PROFILE — uses cache, refreshes if stale
@@ -1561,10 +1570,27 @@
       try {
         const data = await AURUM.AuthAPI.me();
         const prev = this.user?.league;
-        this.user  = { ...this.user, ...data.user };
-        AURUM.ProfileCache.set(data.user);
-        this.updateAppBar();
+        this.user = { ...this.user, ...data.user };
+AURUM.ProfileCache.set(data.user);
 
+// Load the dedicated profile photograph.
+// The API suppresses the URL when the owner hides their photo.
+try {
+  const profileData = await AURUM.ProfileAPI.getMyProfile();
+
+  this.profilePhotoURL =
+    profileData.profile?.profile_photo_url || null;
+
+} catch (profileError) {
+  console.warn(
+    'Could not refresh profile photograph:',
+    profileError.message
+  );
+
+  this.profilePhotoURL = null;
+}
+
+this.updateAppBar();
         /* League promotion check */
         if (prev && data.user.league
           && prev.toLowerCase() !== data.user.league.toLowerCase()) {
@@ -2008,7 +2034,30 @@ updateWalletInBar() {
 		work:         () => window.WorkPage?.init('view-work'),
         arena:       () => window.ArenaPage?.init('view-arena'),
         leaderboard: () => window.LeaderboardPage?.init('view-leaderboard'),
-        profile:     () => window.ProfilePage?.init('view-profile', App.user),
+        profile: () => {
+  const username =
+    App.user?.username ||
+    window.Clerk?.user?.username;
+
+  if (!username) {
+    AURUM.showToast(
+      'Your AURUM username is not available yet.',
+      'error'
+    );
+
+    App.navigate('ledger');
+    return;
+  }
+
+  window.PublicProfilePage?.open(
+    'view-profile',
+    username,
+    false
+  );
+},
+
+dashboard: () =>
+  window.ProfilePage?.init('view-dashboard', App.user),
 		crew:         () => window.CrewPage?.init('view-crew'),
         messages:    () => window.DmPage?.init('view-messages'),
         search:      () => window.SearchPage?.init('view-search'),
