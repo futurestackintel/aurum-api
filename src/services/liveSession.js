@@ -572,6 +572,111 @@ async function getActiveSponsorBreak(sessionId, db) {
   };
 }
 
+export async function getLiveNow(clerkId, env) {
+  const db = env.DB;
+  const userId = await resolveUserId(clerkId, db);
+
+  if (!userId) {
+    return { error: 'User not found' };
+  }
+
+  const result = await db.prepare(`
+    SELECT
+      s.id AS session_id,
+      s.context_type,
+
+      CASE
+        WHEN s.context_type = 'challenge' THEN c.id
+        ELSE d.id
+      END AS context_id,
+
+      COALESCE(c.title, d.title) AS title,
+      c.challenge_type,
+
+      s.started_at,
+
+      host.username AS host_username,
+      host.display_name AS host_display_name,
+      host.avatar_url AS host_avatar_url,
+
+      (
+        SELECT COUNT(*)
+        FROM arena_live_sfu_participants p
+        WHERE p.live_session_id = s.id
+          AND p.status = 'active'
+          AND p.role <> 'host'
+      ) AS participant_count,
+
+      (
+        SELECT COUNT(*)
+        FROM arena_live_sfu_subscriptions v
+        WHERE v.live_session_id = s.id
+          AND v.status = 'active'
+      ) AS viewer_count
+
+    FROM arena_live_sessions s
+
+    LEFT JOIN challenges c
+      ON c.id = s.challenge_id
+
+    LEFT JOIN duels d
+      ON d.id = s.duel_id
+
+    JOIN users host
+      ON host.id = s.creator_id
+
+    WHERE s.status = 'live'
+
+      AND COALESCE(host.is_suspended, 0) = 0
+      AND host.deleted_at IS NULL
+
+      AND (
+        (
+          s.context_type = 'challenge'
+          AND c.id IS NOT NULL
+          AND c.deleted_at IS NULL
+          AND c.status IN ('open', 'active')
+          AND c.moderation_status = 'approved'
+        )
+
+        OR
+
+        (
+          s.context_type = 'duel'
+          AND d.id IS NOT NULL
+          AND d.status = 'active'
+        )
+      )
+
+    ORDER BY
+      s.started_at DESC,
+      s.created_at DESC
+
+    LIMIT 40
+  `).all();
+
+  return {
+    sessions: (result.results || []).map(session => ({
+      session_id: session.session_id,
+      context_type: session.context_type,
+      context_id: session.context_id,
+      title: session.title,
+      challenge_type: session.challenge_type || null,
+      started_at: session.started_at,
+
+      host_username: session.host_username,
+      host_display_name: session.host_display_name,
+      host_avatar_url: session.host_avatar_url,
+
+      participant_count:
+        Number(session.participant_count) || 0,
+
+      viewer_count:
+        Number(session.viewer_count) || 0
+    }))
+  };
+}
+
 export async function getLiveSessionForContext(
   contextType,
   contextId,
