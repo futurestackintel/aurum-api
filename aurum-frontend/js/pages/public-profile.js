@@ -1,12 +1,14 @@
 window.PublicProfilePage = {
   username: null,
   standalone: false,
+  isOwner: false,
   
     async open(containerId, username, standalone = false) {
   this.container = document.getElementById(containerId);
-  this.username = username;
-  this.standalone = standalone;
-
+this.username = username;
+this.standalone = standalone;
+this.isOwner = false;
+			
   if (!this.container) return;
 
   this.applyStyles();
@@ -20,10 +22,12 @@ window.PublicProfilePage = {
 
   try {
     const response = await AURUM.ProfileAPI.getProfile(username);
-    const profile = response.profile;
+const profile = response.profile;
 
-    if (this.username !== username) return;
+if (this.username !== username) return;
 
+this.isOwner = !!profile.is_owner;
+		
     const name = profile.display_name || profile.username;
 
     const photo = profile.profile_photo_url
@@ -177,25 +181,26 @@ window.PublicProfilePage = {
           <div class="aurum-profile-action-row">
 
             ${
-              profile.is_owner
-                ? `<a class="btn btn-primary"
-                     href="/js/pages/profile-studio.html">
-                     Edit profile
-                   </a>`
-                : `<button class="btn btn-primary"
-                     id="public-profile-follow">
-                     Follow
-                   </button>`
-            }
+              ${
+  profile.is_owner
+    ? `
+      <a class="btn btn-primary"
+         href="/js/pages/profile-studio.html">
+        Edit profile
+      </a>
 
-            ${
-              !profile.is_owner
-                ? `<button class="btn btn-outline"
-                     id="public-profile-message">
-                     Message
-                   </button>`
-                : ''
-            }
+      <button class="btn btn-outline"
+              id="public-profile-dashboard">
+        Personal dashboard
+      </button>
+    `
+    : `
+      <button class="btn btn-primary"
+              id="public-profile-follow">
+        Follow
+      </button>
+    `
+}
 
             <button class="btn btn-ghost"
                     id="public-profile-share">
@@ -365,6 +370,12 @@ window.PublicProfilePage = {
 
     this.container.querySelector('#public-profile-back')
       ?.addEventListener('click', () => this.close());
+		this.container.querySelector('#public-profile-dashboard')
+  ?.addEventListener('click', () => {
+    if (window.App) {
+      window.App.navigate('dashboard');
+    }
+  });
 
     this.container.querySelector('#public-profile-message')
       ?.addEventListener('click', () => this.startMessage(profile));
@@ -1153,13 +1164,31 @@ window.PublicProfilePage = {
   document.head.appendChild(style);
 },
   close() {
-    if (this.standalone) { history.back(); return; }
-    const query = new URLSearchParams(location.search);
-    query.delete('profile');
-    const suffix = query.toString();
-    history.replaceState(history.state, '', `${location.pathname}${suffix ? `?${suffix}` : ''}`);
-    App.navigate(App.publicProfileReturnView || 'search');
-  },
+  if (this.standalone) {
+    history.back();
+    return;
+  }
+
+  // The owner's own profile returns to the main Ledger.
+  if (this.isOwner) {
+    App.navigate('ledger');
+    return;
+  }
+
+  const query = new URLSearchParams(location.search);
+
+  query.delete('profile');
+
+  const suffix = query.toString();
+
+  history.replaceState(
+    history.state,
+    '',
+    `${location.pathname}${suffix ? `?${suffix}` : ''}`
+  );
+
+  App.navigate(App.publicProfileReturnView || 'search');
+},
   escape(value) {
     const node = document.createElement('span');
     node.textContent = value == null ? '' : String(value);
