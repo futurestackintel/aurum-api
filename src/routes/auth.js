@@ -32,6 +32,22 @@ async function generateReferralCode(env) {
   throw new Error("Could not generate unique referral code");
 }
 
+async function ensureUserWallet(env, userId, now) {
+  const walletId = crypto.randomUUID();
+
+  await env.DB
+    .prepare(`
+      INSERT OR IGNORE INTO wallets
+        (id, user_id, balance_usd, total_deposited_usd,
+         total_withdrawn_usd, total_tips_sent_usd,
+         total_tips_received_usd, currency_preference,
+         created_at, updated_at)
+      VALUES (?, ?, 0, 0, 0, 0, 0, 'USD', ?, ?)
+    `)
+    .bind(walletId, userId, now, now)
+    .run();
+}
+
 export async function handleAuthRoutes(pathname, request, env) {
 
   // ── POST /auth/register ─────────────────────────────────────
@@ -48,15 +64,25 @@ export async function handleAuthRoutes(pathname, request, env) {
     }
 
     try {
-      // Idempotency — return early if already registered
+            // Idempotent registration with account-provisioning recovery.
+      // An existing user may still be missing a wallet if an earlier
+      // registration attempt failed partway through.
+
       const existing = await env.DB
         .prepare(`SELECT id FROM users WHERE clerk_id = ?`)
         .bind(clerkUserId)
         .first();
 
       if (existing) {
-        return jsonResponse({ message: "User already registered", user_id: existing.id });
-      }
+        await ensureUserWallet(env, existing.id, new Date().toISOString());
+
+        return jsonResponse({
+          message: "User account verified successfully",
+          user_id: existing.id,
+          already_registered: true,
+          wallet_provisioned: true
+        });
+			}
 
             const now    = new Date().toISOString();
       const userId = crypto.randomUUID();
@@ -110,19 +136,8 @@ export async function handleAuthRoutes(pathname, request, env) {
           console.error("Referral logging failed (non-fatal):", err.message);
         }
       }
-      // Auto-create wallet for new user
-      const walletId = crypto.randomUUID();
-      await env.DB
-        .prepare(`
-          INSERT INTO wallets
-            (id, user_id, balance_usd, total_deposited_usd,
-             total_withdrawn_usd, total_tips_sent_usd,
-             total_tips_received_usd, currency_preference,
-             created_at, updated_at)
-          VALUES (?, ?, 0, 0, 0, 0, 0, 'USD', ?, ?)
-        `)
-        .bind(walletId, userId, now, now)
-        .run();
+            // Ensure wallet exists for the newly registered user.
+      await ensureUserWallet(env, userId, now);
 
       // Create Paystack customer — non-blocking, failure is safe
       try {
