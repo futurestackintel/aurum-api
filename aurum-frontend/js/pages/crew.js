@@ -5203,10 +5203,10 @@ if (this.nativeChatReconnectTimer) {
 
   if (memberId) {
     this.nativeChatMembers[String(memberId)] = {
-      username: member.username || 'AURUM Member',
-      avatar: member.avatar_url || null,
-      role: member.role || 'member'
-    };
+  username: member.username || 'AURUM Member',
+  profilePhoto: member.profile_photo_url || null,
+  role: member.role || 'member'
+};
   }
 });
 
@@ -5947,15 +5947,19 @@ if (
       const initial = username.charAt(0).toUpperCase();
 
       return `
-        <span class="crew-native-online-member"
-          title="${this.escape(username)}">
-          <span class="crew-native-online-avatar">
-            ${this.escape(initial)}
-            <i></i>
-          </span>
-          ${this.escape(username)}
-        </span>
-      `;
+  <span class="crew-native-online-member"
+    title="${this.escape(username)}">
+    <span class="crew-native-online-avatar">
+      ${
+        member?.profilePhoto
+          ? `<img src="${this.escape(member.profilePhoto)}" alt="" loading="lazy">`
+          : this.escape(initial)
+      }
+      <i></i>
+    </span>
+    ${this.escape(username)}
+  </span>
+`;
     }).join('');
   },
 
