@@ -715,10 +715,17 @@ export async function getPendingJoinRequestsForCrew(crewId, clerkId, db) {
         jr.submitted_at,
         jr.application_json,
         u.username,
-        u.league,
-        u.avatar_url
+u.league,
+upd.profile_photo_media_id,
+CASE
+  WHEN COALESCE(upd.profile_photo_visible, 1) = 0 THEN NULL
+  WHEN upd.profile_photo_media_id IS NULL THEN NULL
+  ELSE '/api/profile/media/' || upd.profile_photo_media_id
+END AS profile_photo_url
       FROM crew_join_requests jr
       JOIN users u ON u.id = jr.user_id
+	  LEFT JOIN user_profile_details upd
+  ON upd.user_id = u.id
       WHERE jr.crew_id = ?
         AND jr.type = 'request'
         AND jr.status = 'pending'
@@ -2582,11 +2589,23 @@ export async function getCrewById(crewId, db) {
 
   const { results: members } = await db
     .prepare(`
-      SELECT cm.user_id, cm.role, cm.joined_at, u.username, u.league, u.avatar_url
-      FROM crew_members cm
-      JOIN users u ON u.id = cm.user_id
-      WHERE cm.crew_id = ?
-      ORDER BY cm.role DESC, cm.joined_at ASC
+      SELECT
+  cm.user_id,
+  cm.role,
+  cm.joined_at,
+  u.username,
+  u.league,
+  CASE
+    WHEN COALESCE(upd.profile_photo_visible, 1) = 0 THEN NULL
+    WHEN upd.profile_photo_media_id IS NULL THEN NULL
+    ELSE '/api/profile/media/' || upd.profile_photo_media_id
+  END AS profile_photo_url
+FROM crew_members cm
+JOIN users u ON u.id = cm.user_id
+LEFT JOIN user_profile_details upd
+  ON upd.user_id = u.id
+WHERE cm.crew_id = ?
+ORDER BY cm.role DESC, cm.joined_at ASC
     `)
     .bind(crewId)
     .all();
