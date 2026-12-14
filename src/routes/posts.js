@@ -87,15 +87,22 @@ export async function handlePostRoutes(path, method, request, env) {
           a.occurred_at,
 
           u.id AS actor_id,
-          u.username AS actor_username,
-          u.display_name AS actor_display_name,
-          u.avatar_url AS actor_avatar_url,
-          u.is_verified AS actor_verified
+u.username AS actor_username,
+u.display_name AS actor_display_name,
+CASE
+  WHEN COALESCE(upd.profile_photo_visible, 1) = 0 THEN NULL
+  WHEN upd.profile_photo_media_id IS NULL THEN NULL
+  ELSE '/api/profile/media/' || upd.profile_photo_media_id
+END AS actor_profile_photo_url,
+u.is_verified AS actor_verified
 
-        FROM general_ledger_activities a
+FROM general_ledger_activities a
 
-        JOIN users u
-          ON u.id = a.actor_id
+JOIN users u
+  ON u.id = a.actor_id
+
+LEFT JOIN user_profile_details upd
+  ON upd.user_id = u.id
 
         WHERE a.removed_at IS NULL
 
@@ -404,12 +411,22 @@ export async function handlePostRoutes(path, method, request, env) {
         }, 400);
 	  }
             const author = await db.prepare(`
-        SELECT id, username, display_name, avatar_url
-        FROM users
-        WHERE clerk_id = ?
-          AND account_deleted = 0
-          AND deleted_at IS NULL
-          AND is_suspended = 0
+        SELECT
+  u.id,
+  u.username,
+  u.display_name,
+  CASE
+    WHEN COALESCE(upd.profile_photo_visible, 1) = 0 THEN NULL
+    WHEN upd.profile_photo_media_id IS NULL THEN NULL
+    ELSE '/api/profile/media/' || upd.profile_photo_media_id
+  END AS profile_photo_url
+FROM users u
+LEFT JOIN user_profile_details upd
+  ON upd.user_id = u.id
+WHERE u.clerk_id = ?
+  AND u.account_deleted = 0
+  AND u.deleted_at IS NULL
+  AND u.is_suspended = 0
       `).bind(user.id).first();
 
       if (!author) {
@@ -595,7 +612,7 @@ export async function handlePostRoutes(path, method, request, env) {
           user_id: author.id,
           username: author.username,
           display_name: author.display_name,
-          avatar_url: author.avatar_url,
+          profile_photo_url: author.profile_photo_url,
           title,
           content: body.content.trim(),
           media_urls: mediaUrls,
