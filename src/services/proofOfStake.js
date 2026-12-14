@@ -996,7 +996,7 @@ stake_amount_usd,
   WHEN identity_hidden = 1 OR author_profile_photo_visible = 0 THEN NULL
   WHEN author_profile_photo_media_id IS NULL THEN NULL
   ELSE '/api/profile/media/' || author_profile_photo_media_id
-END AS profile_photo_url,,
+END AS profile_photo_url,
         CASE WHEN identity_hidden = 1 THEN 0 ELSE stealth_mode END AS stealth_mode, comment_count,
         (SELECT COUNT(*) FROM post_cheers pc2 WHERE pc2.post_id = ledger_rows.id) AS cheers,
         is_verified AS verified
