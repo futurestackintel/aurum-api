@@ -392,3 +392,413 @@
     display: none;
   }
   }
+
+/* =========================================================
+   AURUM LIVE — PREMIUM BROADCAST CONTROL ROOM
+========================================================= */
+
+.arena-live-commandbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  margin-top: 20px;
+  border: 1px solid rgba(201,168,76,.22);
+  border-radius: 16px 16px 0 0;
+  background:
+    radial-gradient(
+      ellipse at 10% 0%,
+      rgba(201,168,76,.12),
+      transparent 55%
+    ),
+    #11110f;
+}
+
+.arena-live-command-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.arena-live-command-indicator {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--color-gold);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .15em;
+}
+
+.arena-live-command-indicator i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-gold);
+  box-shadow: 0 0 10px rgba(201,168,76,.65);
+}
+
+.arena-live-command-info strong {
+  color: #fff;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.arena-live-command-info > span:last-child {
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.arena-live-command-status {
+  display: flex;
+  align-items: center;
+}
+
+.arena-live-stage-shell {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(201,168,76,.2);
+  border-top: 0;
+  border-radius: 0 0 16px 16px;
+  background:
+    radial-gradient(
+      ellipse at 50% 0%,
+      rgba(201,168,76,.07),
+      transparent 65%
+    ),
+    #080808;
+}
+
+.arena-live-stage {
+  position: relative;
+  min-height: 260px;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.09);
+  border-radius: 12px;
+  background: #030303;
+}
+
+.arena-live-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #030303;
+}
+
+.arena-live-video-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 20px;
+  text-align: center;
+  background:
+    radial-gradient(
+      circle at center,
+      rgba(201,168,76,.11),
+      transparent 48%
+    ),
+    #080808;
+}
+
+.arena-live-video-placeholder > span {
+  display: grid;
+  width: 55px;
+  height: 55px;
+  place-items: center;
+  border: 1px solid rgba(201,168,76,.4);
+  border-radius: 50%;
+  color: var(--color-gold);
+  font-size: 25px;
+}
+
+.arena-live-video-placeholder strong {
+  color: #fff;
+  font-size: 15px;
+}
+
+.arena-live-video-placeholder p {
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.arena-live-sfu-stage {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, 230px), 1fr)
+  );
+  gap: 12px;
+  min-width: 0;
+}
+
+.arena-live-sfu-tile {
+  position: relative;
+  min-width: 0;
+  min-height: 180px;
+  overflow: hidden;
+  border: 1px solid rgba(201,168,76,.2);
+  border-radius: 12px;
+  background: #050505;
+  isolation: isolate;
+}
+
+.arena-live-sfu-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 180px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: #050505;
+}
+
+.arena-live-sfu-identity {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  background: linear-gradient(
+    transparent,
+    rgba(0,0,0,.9)
+  );
+}
+
+.arena-live-sfu-name {
+  color: #fff;
+  font-size: 12px;
+}
+
+.arena-live-sfu-live-badge {
+  padding: 4px 7px;
+  border-radius: 5px;
+  color: #fff;
+  background: #bd3737;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .08em;
+}
+
+.arena-live-sfu-empty {
+  display: flex;
+  min-height: 100px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 20px;
+  border: 1px dashed rgba(201,168,76,.22);
+  border-radius: 12px;
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.arena-live-sfu-empty > span {
+  color: var(--color-gold);
+  font-size: 23px;
+}
+
+.arena-live-sfu-empty strong {
+  color: var(--color-text);
+  font-size: 12px;
+}
+
+.arena-live-sfu-empty p {
+  font-size: 10px;
+}
+
+.arena-live-participants {
+  margin-top: 20px;
+  padding: 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 15px;
+  background: var(--color-surface);
+}
+
+.arena-live-participant-card {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 13px;
+  margin-top: 9px;
+  border: 1px solid var(--color-border);
+  border-radius: 11px;
+  background: rgba(255,255,255,.018);
+}
+
+.arena-live-participant-avatar {
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: rgba(201,168,76,.12);
+}
+
+.arena-live-participant-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.arena-live-participant-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.arena-live-participant-info strong {
+  display: block;
+  color: var(--color-text);
+  font-size: 12px;
+}
+
+.arena-live-participant-info > span {
+  color: var(--color-text-muted);
+  font-size: 10px;
+}
+
+.arena-live-participant-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 6px;
+  font-size: 9px;
+}
+
+.arena-live-participant-status {
+  color: var(--color-gold);
+  font-weight: 700;
+}
+
+.arena-live-participant-status.is-active {
+  color: #52c995;
+}
+
+.arena-live-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 16px;
+  padding: 15px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+
+.arena-live-actions .btn {
+  min-height: 40px;
+  border-radius: 9px;
+}
+
+.arena-live-feedback {
+  min-height: 18px;
+  margin-top: 12px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+/* Sponsor intermission owns the complete stage. */
+
+.arena-live-sponsor-break-overlay {
+  position: absolute;
+  z-index: 100;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: clamp(12px, 3vw, 28px);
+  background:
+    radial-gradient(
+      ellipse at 50% 0%,
+      rgba(201,168,76,.15),
+      transparent 60%
+    ),
+    rgba(3,3,3,.98);
+  color: #fff;
+}
+
+.arena-live-sponsor-break-overlay video {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  background: #000;
+  border-radius: 9px;
+}
+
+.arena-live-sponsor-break-overlay > div {
+  flex-shrink: 0;
+}
+
+.arena-live-stage-shell.is-sponsor-intermission
+.arena-live-sfu-stage {
+  visibility: hidden;
+}
+
+.arena-live-sponsor-layout {
+  margin-top: 14px;
+}
+
+@media (max-width: 680px) {
+  .arena-live-commandbar {
+    align-items: flex-start;
+    padding: 14px;
+  }
+
+  .arena-live-command-info strong {
+    font-size: 14px;
+  }
+
+  .arena-live-stage-shell {
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .arena-live-stage {
+    min-height: 210px;
+  }
+
+  .arena-live-sfu-stage {
+    grid-template-columns: 1fr;
+  }
+
+  .arena-live-sfu-tile,
+  .arena-live-sfu-video {
+    min-height: 190px;
+  }
+
+  .arena-live-participant-card {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .arena-live-participant-control {
+    width: 100%;
+    padding-left: 55px;
+  }
+
+  .arena-live-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .arena-live-actions .btn {
+    width: 100%;
+  }
+	}
