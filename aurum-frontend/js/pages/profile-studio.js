@@ -1,10 +1,11 @@
 (() => {
   const $ = selector => document.querySelector(selector);
 
-  let profile = null;
+    let profile = null;
   let projects = [];
   let photoMediaId = null;
   let coverMediaId = null;
+  let projectSaveInProgress = false;
 
   const setStatus = (selector, message, error = false) => {
     const element = $(selector);
@@ -361,13 +362,28 @@
     });
   }
 
-  async function saveProject() {
+    async function saveProject() {
+    if (projectSaveInProgress) return;
+
+    const saveButton = $('#save-project');
+    const coverInput = $('#project-cover-file');
+
+    if (!saveButton || !coverInput) return;
+
+    projectSaveInProgress = true;
+
+    const originalButtonText = saveButton.textContent;
+
+    saveButton.disabled = true;
+    saveButton.textContent = 'Saving...';
+    coverInput.disabled = true;
+
     setStatus('#project-status', 'Saving project...');
 
     try {
       let projectCoverId = $('#project-cover-id').value || null;
 
-      const coverFile = $('#project-cover-file').files[0];
+      const coverFile = coverInput.files[0];
 
       if (coverFile) {
         const asset = await uploadImage(
@@ -377,6 +393,8 @@
         );
 
         projectCoverId = asset.id;
+        $('#project-cover-id').value = asset.id;
+        coverInput.value = '';
       }
 
       const data = {
@@ -402,7 +420,7 @@
       projects = refreshed.profile.projects || [];
 
       renderProjects();
-			updateCompletion();
+      updateCompletion();
 
       $('#project-editor').classList.add('studio-hidden');
 
@@ -410,9 +428,22 @@
       AURUM.showToast('Project saved.', 'gold');
 
     } catch (error) {
-      setStatus('#project-status', error.message || 'Unable to save project.', true);
+      setStatus(
+        '#project-status',
+        error.message || 'Unable to save project.',
+        true
+      );
+
+    } finally {
+      projectSaveInProgress = false;
+
+      saveButton.disabled = false;
+      saveButton.textContent = originalButtonText;
+      coverInput.disabled = false;
+
+      $('#project-progress').style.width = '0%';
     }
-  }
+	}
 
   async function deleteProject(id) {
     if (!confirm('Delete this portfolio project? This cannot be undone.')) return;
