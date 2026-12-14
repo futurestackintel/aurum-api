@@ -401,8 +401,8 @@ window.ProfilePage = {
     const ppStreak = document.getElementById('pp-streak');
     const ppSince  = document.getElementById('pp-since');
 
-    if (avatar) {
-  avatar.innerHTML = AURUM.avatarInnerHTML(
+    if (pAvatar) {
+  pAvatar.innerHTML = AURUM.avatarInnerHTML(
     u.profile_photo_url,
     username.charAt(0).toUpperCase()
   );
