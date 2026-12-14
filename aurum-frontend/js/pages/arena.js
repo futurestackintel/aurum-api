@@ -5539,13 +5539,26 @@ document.getElementById('btn-submit-arena-evidence')
       asset.placements?.includes('lower_third')
     );
 
-        const existingLayout = livePanel.querySelector(
-      '.arena-live-sponsor-layout'
-    );
+       const existingLayout = livePanel.querySelector(
+  '.arena-live-sponsor-layout'
+);
 
-    const stage = existingLayout?.querySelector('.arena-live-stage') ||
-      livePanel.querySelector('.arena-live-stage');
+const stage = existingLayout?.querySelector(
+  '.arena-live-stage-shell'
+) || livePanel.querySelector(
+  '.arena-live-stage-shell'
+);
 
+if (!stage) return;
+
+if (existingLayout) {
+  existingLayout.parentNode.insertBefore(
+    stage,
+    existingLayout
+  );
+
+  existingLayout.remove();
+}
     if (!stage) return;
 
     // Preserve the existing video stage before rebuilding its wrapper.
@@ -5555,19 +5568,19 @@ document.getElementById('btn-submit-arena-evidence')
     }
 
     const layout = document.createElement('div');
-    layout.className = 'arena-live-sponsor-layout';
+layout.className = 'arena-live-sponsor-layout';
 
-    layout.innerHTML = `
-      <div class="arena-live-sponsor-stage-column"></div>
+layout.innerHTML = `
+  <div class="arena-live-sponsor-stage-column"></div>
 
-      <aside class="arena-live-sponsor-side">
-        <p class="arena-live-sponsor-heading">
-          Supporting sponsors
-        </p>
+  <aside class="arena-live-sponsor-side">
+    <p class="arena-live-sponsor-heading">
+      Supporting sponsors
+    </p>
 
-        <div class="arena-live-sponsor-side-content"></div>
-      </aside>
-    `;
+    <div class="arena-live-sponsor-side-content"></div>
+  </aside>
+`;
 
     const styleId = 'arena-live-sponsor-placement-styles';
 
@@ -5866,14 +5879,95 @@ document.getElementById('btn-submit-arena-evidence')
     }
   },
 
+	applySponsorBreakMediaState(panel, paused) {
+  if (!panel) return;
+
+  const streams = [
+    panel._livePreviewStream,
+    panel._liveRemoteStream,
+  ].filter(Boolean);
+
+  panel.querySelectorAll(
+    '.arena-live-sfu-video, .arena-live-video'
+  ).forEach(video => {
+    if (video.srcObject) streams.push(video.srcObject);
+  });
+
+  if (paused) {
+    if (!panel._sponsorBreakMediaState) {
+      panel._sponsorBreakMediaState = {
+        tracks: new Map(),
+        videos: new Map(),
+      };
+    }
+
+    const state = panel._sponsorBreakMediaState;
+
+    streams.forEach(stream => {
+      stream.getTracks().forEach(track => {
+        if (!state.tracks.has(track)) {
+          state.tracks.set(track, track.enabled);
+        }
+
+        track.enabled = false;
+      });
+    });
+
+    panel.querySelectorAll(
+      '.arena-live-sfu-video, .arena-live-video'
+    ).forEach(video => {
+      if (!state.videos.has(video)) {
+        state.videos.set(video, {
+          wasPaused: video.paused,
+        });
+      }
+
+      video.pause();
+    });
+
+    panel.classList.add('is-sponsor-intermission');
+
+    return;
+  }
+
+  const state = panel._sponsorBreakMediaState;
+
+  if (state) {
+    state.tracks.forEach((enabled, track) => {
+      if (track.readyState === 'live') {
+        track.enabled = enabled;
+      }
+    });
+
+    state.videos.forEach((videoState, video) => {
+      if (
+        video.isConnected &&
+        !videoState.wasPaused
+      ) {
+        video.play().catch(() => {});
+      }
+    });
+  }
+
+  panel._sponsorBreakMediaState = null;
+
+  panel.classList.remove('is-sponsor-intermission');
+},
+
   removeSponsorBreakOverlay(livePanel) {
-    livePanel?.querySelector(
-      '.arena-live-sponsor-break-overlay'
-    )?.remove();
-  },
+  if (!livePanel) return;
+
+  livePanel.querySelector(
+    '.arena-live-sponsor-break-overlay'
+  )?.remove();
+
+  this.applySponsorBreakMediaState(livePanel, false);
+},
 
   renderSponsorBreakOverlay(livePanel, sponsorBreak) {
-    const stage = livePanel.querySelector('.arena-live-stage');
+    const stage = livePanel.querySelector(
+  '.arena-live-stage-shell'
+);
 
     if (!stage || !sponsorBreak?.media_url) return;
 
@@ -5959,6 +6053,10 @@ document.getElementById('btn-submit-arena-evidence')
     `;
 
     stage.appendChild(overlay);
+	  this.applySponsorBreakMediaState(
+  livePanel,
+  true
+);
 
     const video = overlay.querySelector(
       '.arena-live-sponsor-break-video'
@@ -6200,29 +6298,50 @@ document.getElementById('btn-submit-arena-evidence')
           </span>
         </div>
 
-        <div class="arena-live-stage">
-          <video
-            class="arena-live-video"
-            playsinline
-            autoplay
-            ${isHost ? 'muted' : ''}
-            controls
-          ></video>
-          <div class="arena-live-video-placeholder">
-            <span>◉</span>
-            <p>${isLive ? 'Connect to the broadcast' : 'Camera preview will appear here'}</p>
-          </div>
-        </div>
+        <div class="arena-live-commandbar">
+  <div class="arena-live-command-info">
+    <span class="arena-live-command-indicator">
+      <i></i> AURUM BROADCAST STUDIO
+    </span>
+    <strong>Interactive Live Stage</strong>
+    <span>Professional broadcast experience</span>
+  </div>
 
-		<div class="arena-live-sfu-stage"
-  style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
-  gap:12px;margin-top:12px;">
+  <div class="arena-live-command-status">
+    <span class="arena-live-status ${isLive ? 'is-live' : 'is-ready'}">
+      ${isLive ? '<i></i> LIVE' : 'READY'}
+    </span>
+  </div>
+</div>
 
-  <div class="arena-live-sfu-empty"
-    style="padding:14px;border:1px solid var(--color-border);
-    border-radius:var(--radius-md);text-align:center;
-    color:var(--color-text-muted);font-size:var(--text-xs);">
-    Interactive stage participants will appear here.
+<div class="arena-live-stage-shell">
+
+  <div class="arena-live-stage">
+    <video
+      class="arena-live-video"
+      playsinline
+      autoplay
+      ${isHost ? 'muted' : ''}
+      controls
+    ></video>
+
+    <div class="arena-live-video-placeholder">
+      <span>◉</span>
+      <strong>${isLive ? 'Broadcast is ready' : 'Your studio awaits'}</strong>
+      <p>
+        ${isLive
+          ? 'Connect to watch the live broadcast.'
+          : 'Prepare your camera and microphone.'}
+      </p>
+    </div>
+  </div>
+
+  <div class="arena-live-sfu-stage">
+    <div class="arena-live-sfu-empty">
+      <span>◎</span>
+      <strong>Interactive stage</strong>
+      <p>Invited participants will appear here.</p>
+    </div>
   </div>
 
 </div>
