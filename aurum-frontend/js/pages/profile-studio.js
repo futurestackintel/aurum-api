@@ -26,6 +26,28 @@
       .filter(Boolean)
       .slice(0, 20);
 
+	function updateCompletion() {
+  const checks = [
+    Boolean($('#headline').value.trim()),
+    Boolean($('#bio').value.trim()),
+    Boolean($('#location').value.trim()),
+    listValue($('#skills').value).length > 0,
+    projects.length > 0,
+  ];
+
+  const completed = checks.filter(Boolean).length;
+  const percentage = Math.round((completed / checks.length) * 100);
+
+  $('#profile-completion-percent').textContent = `${percentage}%`;
+  $('#profile-completion-bar').style.width = `${percentage}%`;
+
+  const message = percentage === 100
+    ? 'Your professional profile has all five recommended elements. You can continue refining it at any time.'
+    : `${completed} of 5 recommended profile elements completed. Your photograph remains optional.`;
+
+  $('#profile-completion-message').textContent = message;
+	}
+
   const emptyImage = label => {
     const svg = `
       <svg xmlns="http://www.w3.org/2000/svg" width="240" height="160">
@@ -93,6 +115,7 @@
     projects = profile.projects || [];
 
     renderProjects();
+		updateCompletion();
   }
 
   async function saveIdentity() {
@@ -110,6 +133,7 @@
       });
 
       setStatus('#identity-status', 'Your professional identity has been saved.');
+			updateCompletion();
       AURUM.showToast('Identity updated.', 'gold');
     } catch (error) {
       setStatus('#identity-status', error.message || 'Unable to save identity.', true);
@@ -214,7 +238,8 @@
       });
 
       setStatus('#expertise-status', 'Your skills and professional links have been saved.');
-      AURUM.showToast('Skills and links updated.', 'gold');
+      updateCompletion();
+			AURUM.showToast('Skills and links updated.', 'gold');
     } catch (error) {
       setStatus('#expertise-status', error.message || 'Unable to save details.', true);
     }
@@ -340,6 +365,7 @@
       projects = refreshed.profile.projects || [];
 
       renderProjects();
+			updateCompletion();
 
       $('#project-editor').classList.add('studio-hidden');
 
@@ -361,6 +387,7 @@
       projects = refreshed.profile.projects || [];
 
       renderProjects();
+			updateCompletion();
 
       setStatus('#portfolio-status', 'Project deleted.');
       AURUM.showToast('Project deleted.', 'gold');
