@@ -103,6 +103,11 @@
 
     $('#photo-visible').checked = profile.profile_photo_visible !== false;
 
+	      $('#photo-warning').classList.toggle(
+      'studio-hidden',
+      profile.profile_photo_visible !== false
+    );
+
     $('#photo-preview').src =
       profile.profile_photo_url || emptyImage('PROFILE PHOTO');
 
@@ -165,6 +170,8 @@
 
   async function handlePhotoUpload() {
     const file = $('#photo-file').files[0];
+	      if ($('#photo-file').disabled) return;
+    $('#photo-file').disabled = true;
     if (!file) return;
 
     setStatus('#media-status', 'Uploading photograph...');
@@ -179,6 +186,11 @@
     } catch (error) {
       setStatus('#media-status', error.message, true);
     }
+	      finally {
+      $('#photo-file').disabled = false;
+      $('#photo-file').value = '';
+      $('#photo-progress').style.width = '0%';
+		  }
   }
 
   async function handleCoverUpload() {
@@ -197,6 +209,11 @@
     } catch (error) {
       setStatus('#media-status', error.message, true);
     }
+	      finally {
+      $('#cover-file').disabled = false;
+      $('#cover-file').value = '';
+      $('#cover-progress').style.width = '0%';
+		  }
   }
 
   async function saveMedia() {
