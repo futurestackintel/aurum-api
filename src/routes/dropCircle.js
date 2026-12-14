@@ -56,6 +56,9 @@ import {
   submitChallengeJudgingCorrection,
   getMyArenaRecognition,
   getMyArenaHistory,
+    getMyArenaRecognition,
+  getMyArenaHistory,
+  getMyArenaActivities,
 } from '../services/dropCircle.js';
 import {
   requireAuth,
@@ -299,6 +302,57 @@ export async function handleChallengeRoutes(path, method, request, env) {
     }
   }
 
+	  // ── GET /api/arena/activities/me ────────────────────────
+
+  if (
+    path === '/api/arena/activities/me' &&
+    method === 'GET'
+  ) {
+    const user = await requireAuth(request, env);
+
+    if (user.error) {
+      return jsonResponse(
+        { error: user.error },
+        user.status || 401
+      );
+    }
+
+    try {
+      const member = await db.prepare(`
+        SELECT id
+        FROM users
+        WHERE clerk_id = ?
+          AND account_deleted = 0
+          AND deleted_at IS NULL
+          AND is_suspended = 0
+      `).bind(user.id).first();
+
+      if (!member) {
+        return jsonResponse(
+          { error: 'User not found' },
+          404
+        );
+      }
+
+      const result = await getMyArenaActivities(
+        member.id,
+        db
+      );
+
+      return jsonResponse(result);
+
+    } catch (error) {
+      console.error(
+        'Arena activities retrieval error:',
+        error
+      );
+
+      return jsonResponse(
+        { error: 'Unable to retrieve Arena activities.' },
+        500
+      );
+    }
+  }
   
   // ── GET /api/challenges ─────────────────────────────────
   if (path === '/api/challenges' && method === 'GET') {
