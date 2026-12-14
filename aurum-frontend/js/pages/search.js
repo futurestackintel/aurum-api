@@ -72,7 +72,14 @@ window.SearchPage = {
     };
         results?.addEventListener('click', (e) => {
       const btn = e.target.closest('.search-message-btn');
-      if (btn) { this.messageUser(btn.dataset.userId, btn.dataset.username, btn.dataset.avatar); return; }
+      if (btn) {
+  this.messageUser(
+    btn.dataset.userId,
+    btn.dataset.username,
+    btn.dataset.profilePhoto
+  );
+  return;
+	  }
       const profile = e.target.closest('.search-profile-btn');
       if (profile) { App.openPublicProfile(profile.dataset.username); return; }
 			const challenge = e.target.closest('.search-challenge-open');
@@ -108,11 +115,11 @@ if (challenge) {
     });
   },
 
-  async messageUser(userId, username, avatarUrl) {
+  async messageUser(userId, username, profilePhotoUrl) {
     try {
       const { channel_id } = await AURUM.DmAPI.getOrCreateChannel(userId);
       App.navigate('messages');
-      window.DmPage.openThread(channel_id, username, avatarUrl);
+      window.DmPage.openThread(channel_id, username, profilePhotoUrl);
     } catch (err) {
       showToast('Could not start conversation', 'error');
     }
@@ -156,13 +163,13 @@ if (challenge) {
     if (this.currentTab === 'users') {
       resultsEl.innerHTML = items.map((u, i) => `
         <div class="search-result-row" style="animation-delay:${i * 40}ms">
-          <div class="avatar avatar-sm search-result-avatar">${AURUM.avatarInnerHTML(u.avatar_url, escapeHTML(u.username).charAt(0).toUpperCase())}</div>
+          <div class="avatar avatar-sm search-result-avatar">${AURUM.avatarInnerHTML(u.profile_photo_url, escapeHTML(u.username).charAt(0).toUpperCase())}</div>
           <div class="search-result-body">
             <button class="search-result-title search-profile-btn" data-username="${escapeHTML(u.username)}">${escapeHTML(u.username)}</button>
             ${u.league ? `<span class="search-result-sub">${escapeHTML(u.league)} League</span>` : ''}
             ${u.aurum_score != null ? `<span class="search-result-sub">Score ${escapeHTML(u.aurum_score)}</span>` : ''}
           </div>
-          <button class="search-message-btn" data-user-id="${escapeHTML(u.id)}" data-username="${escapeHTML(u.username)}" data-avatar="${escapeHTML(u.avatar_url || '')}">Message</button>
+          <button class="search-message-btn" data-user-id="${escapeHTML(u.id)}" data-username="${escapeHTML(u.username)}" data-profile-photo="${escapeHTML(u.profile_photo_url || '')}">Message</button>
         </div>
       `).join('');
     } else if (this.currentTab === 'crews') {
