@@ -865,10 +865,23 @@ export async function handleProfileRoutes(path, method, request, env) {
         skills: parseJSON(details?.skills_json, []),
         interests: parseJSON(details?.interests_json, []),
         social_links: parseJSON(details?.social_links_json, {}),
-        profile_photo_url: profileMediaURL(details?.profile_photo_media_id),
-        cover_image_url: profileMediaURL(details?.cover_media_id),
-        profile_photo_visible: details?.profile_photo_visible !== 0,
-        projects: await getPortfolio(env.DB, viewer.id, true),
+        profile_photo_url:
+  details?.profile_photo_visible !== 0
+    ? profileMediaURL(details?.profile_photo_media_id)
+    : null,
+
+cover_image_url: profileMediaURL(details?.cover_media_id),
+
+profile_photo_media_id:
+  details?.profile_photo_media_id || null,
+
+cover_media_id:
+  details?.cover_media_id || null,
+
+profile_photo_visible:
+  details?.profile_photo_visible !== 0,
+
+projects: await getPortfolio(env.DB, viewer.id, true),
       },
     });
   }
