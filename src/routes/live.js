@@ -11,6 +11,7 @@ import {
 import {
   createLiveSession,
   getLiveSession,
+  getLiveNow,
   getLiveSessionForContext,
   startLiveSession,
   endLiveSession,
@@ -105,6 +106,36 @@ export async function handleLiveRoutes(path, method, request, env) {
       return jsonResponse({
         error: 'Unable to process the Live moderation action',
       }, 500);
+    }
+  }
+
+	  /* Public Arena Live Now discovery */
+  if (
+    path === '/api/arena/live-now' &&
+    method === 'GET'
+  ) {
+    try {
+      const result = await getLiveNow(user.id, env);
+
+      if (result.error) {
+        return jsonResponse(
+          { error: result.error },
+          400
+        );
+      }
+
+      return jsonResponse(result);
+
+    } catch (error) {
+      console.error(
+        '[AURUM Live] Live Now discovery failed',
+        error.message
+      );
+
+      return jsonResponse(
+        { error: 'Unable to retrieve live broadcasts' },
+        500
+      );
     }
   }
 	
