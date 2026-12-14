@@ -802,3 +802,269 @@
     width: 100%;
   }
 	}
+
+/* =========================================================
+   AURUM ARENA — DISCOVERY & UNIFIED CREATION
+========================================================= */
+
+.arena-header-description {
+  margin-top: 8px;
+  max-width: 420px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.arena-discovery-heading {
+  padding: 4px 0 10px;
+}
+
+.arena-discovery-heading h3 {
+  margin-top: 5px;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+
+.arena-discovery-heading p,
+.arena-discovery-section-heading p {
+  margin-top: 6px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.arena-discovery-eyebrow {
+  color: var(--color-gold) !important;
+  font-size: 9px !important;
+  font-weight: 800;
+  letter-spacing: .17em;
+  text-transform: uppercase;
+}
+
+.arena-discovery-duels {
+  margin-top: 38px;
+  padding-top: 27px;
+  border-top: 1px solid rgba(201,168,76,.17);
+}
+
+.arena-discovery-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 17px;
+}
+
+.arena-discovery-section-heading h3 {
+  margin-top: 5px;
+  font-size: 25px;
+  font-weight: 700;
+  letter-spacing: -.035em;
+}
+
+.arena-discovery-duel-badge {
+  flex-shrink: 0;
+  padding: 7px 10px;
+  border: 1px solid rgba(201,168,76,.25);
+  border-radius: 7px;
+  color: var(--color-gold);
+  background: rgba(201,168,76,.06);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .1em;
+}
+
+/* Creation selector */
+
+.arena-create-choice {
+  z-index: 10020;
+  align-items: center;
+  justify-content: center;
+  padding: 18px !important;
+  background: rgba(4,4,4,.88);
+  backdrop-filter: blur(15px);
+  -webkit-backdrop-filter: blur(15px);
+}
+
+.arena-create-choice-modal {
+  width: min(680px, 100%);
+  max-width: 680px;
+  max-height: min(90vh, 760px);
+  overflow-y: auto;
+  padding: clamp(20px, 4vw, 34px);
+  border: 1px solid rgba(201,168,76,.22);
+  border-radius: 19px;
+  background:
+    radial-gradient(
+      ellipse at 90% 0%,
+      rgba(201,168,76,.12),
+      transparent 48%
+    ),
+    #11110f;
+  box-shadow: 0 28px 90px rgba(0,0,0,.55);
+}
+
+.arena-create-choice-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 18px;
+  margin: 10px 0 25px;
+}
+
+.arena-create-choice-eyebrow {
+  color: var(--color-gold);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .2em;
+}
+
+.arena-create-choice-heading h3 {
+  margin-top: 9px;
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: clamp(25px, 5vw, 34px);
+  font-weight: 400;
+  letter-spacing: -.035em;
+}
+
+.arena-create-choice-heading p {
+  margin-top: 8px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.arena-create-choice-close {
+  width: 35px;
+  height: 35px;
+  flex-shrink: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: rgba(255,255,255,.035);
+  color: var(--color-text-muted);
+  font-size: 23px;
+  cursor: pointer;
+}
+
+.arena-create-choice-close:hover {
+  color: var(--color-gold);
+  border-color: rgba(201,168,76,.4);
+}
+
+.arena-create-choice-grid {
+  display: grid;
+  gap: 13px;
+}
+
+.arena-create-choice-card {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  width: 100%;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid rgba(255,255,255,.09);
+  border-radius: 14px;
+  background: rgba(255,255,255,.025);
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color .2s ease,
+    background .2s ease,
+    transform .2s ease;
+}
+
+.arena-create-choice-card:hover,
+.arena-create-choice-card:focus-visible {
+  border-color: rgba(201,168,76,.48);
+  background: rgba(201,168,76,.065);
+  transform: translateY(-2px);
+  outline: none;
+}
+
+.arena-create-choice-icon {
+  display: grid;
+  place-items: center;
+  width: 49px;
+  height: 49px;
+  flex-shrink: 0;
+  border: 1px solid rgba(201,168,76,.22);
+  border-radius: 13px;
+  background: rgba(201,168,76,.08);
+  font-size: 23px;
+}
+
+.arena-create-choice-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.arena-create-choice-copy strong {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.arena-create-choice-copy > span {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+.arena-create-choice-arrow {
+  flex-shrink: 0;
+  color: var(--color-gold);
+  font-size: 21px;
+  transition: transform .2s ease;
+}
+
+.arena-create-choice-card:hover .arena-create-choice-arrow {
+  transform: translateX(4px);
+}
+
+@media (max-width: 600px) {
+  .arena-header {
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .arena-header-description {
+    max-width: 260px;
+  }
+
+  .arena-discovery-section-heading {
+    align-items: flex-start;
+  }
+
+  .arena-discovery-duel-badge {
+    font-size: 8px;
+  }
+
+  .arena-create-choice {
+    padding: 12px !important;
+  }
+
+  .arena-create-choice-modal {
+    padding: 20px 16px;
+  }
+
+  .arena-create-choice-card {
+    gap: 12px;
+    padding: 15px 12px;
+  }
+
+  .arena-create-choice-icon {
+    width: 42px;
+    height: 42px;
+    font-size: 20px;
+  }
+
+  .arena-create-choice-copy strong {
+    font-size: 13px;
+  }
+}
