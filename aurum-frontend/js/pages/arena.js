@@ -1927,7 +1927,7 @@ const objective = objectiveLabels[objectiveType]
 
       const timeLeft = this.getTimeLeft(challenge.ends_at);
 
-      cconst tags = (() => {
+      const tags = (() => {
   try {
     const parsed = Array.isArray(challenge.skill_tags)
       ? challenge.skill_tags
