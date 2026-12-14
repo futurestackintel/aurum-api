@@ -1542,12 +1542,31 @@ const SearchAPI = {
   search: (q) =>
     apiRequest('GET', `/api/search?q=${encodeURIComponent(q)}`),
 };
-const KNOWN_STICKERS = ['raven', 'serpent', 'eye', 'crown', 'sigil', 'anonymous'];
-function avatarInnerHTML(avatarUrl, fallbackInitial) {
-  if (avatarUrl && KNOWN_STICKERS.includes(avatarUrl)) {
-    return `<img src="assets/stickers/${avatarUrl}.svg" alt="" class="avatar-sticker-img" />`;
+function avatarInnerHTML(photoUrl, fallbackInitial) {
+  const fallback = String(fallbackInitial || 'A')
+    .replace(/[&<>"']/g, character => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    })[character]);
+
+  if (
+    typeof photoUrl === 'string' &&
+    /^\/api\/profile\/media\/[a-f0-9-]+$/i.test(photoUrl)
+  ) {
+    return `
+      <img
+        src="${photoUrl}"
+        alt="Profile photograph"
+        class="avatar-photo"
+        style="width:100%;height:100%;object-fit:cover;border-radius:inherit;"
+      />
+    `;
   }
-  return fallbackInitial;
+
+  return fallback;
 }
 /* ============================================================
    UI HELPERS
