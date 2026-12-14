@@ -944,15 +944,22 @@ CASE
   WHEN ps.legacy_usd_record = 1 THEN ps.amount_usd
   ELSE NULL
 END AS stake_amount_usd,
-          u.username AS author_username, u.league AS author_league, u.avatar_url AS author_avatar,
-          u.stealth_mode, u.hide_league, u.is_verified,
-          CASE WHEN
-            (u.stealth_mode = 1 AND COALESCE(u.id != ?, 1) = 1) OR
-            (u.profile_visibility = 'private' AND COALESCE(u.id != ?, 1) = 1) OR
-            (COALESCE(u.profile_visibility, 'members') = 'members' AND ? IS NULL)
-          THEN 1 ELSE 0 END AS identity_hidden
+          u.username AS author_username,
+u.league AS author_league,
+upd.profile_photo_media_id AS author_profile_photo_media_id,
+COALESCE(upd.profile_photo_visible, 1) AS author_profile_photo_visible,
+u.stealth_mode,
+u.hide_league,
+u.is_verified,
+CASE WHEN
+  (u.stealth_mode = 1 AND COALESCE(u.id != ?, 1) = 1) OR
+  (u.profile_visibility = 'private' AND COALESCE(u.id != ?, 1) = 1) OR
+  (COALESCE(u.profile_visibility, 'members') = 'members' AND ? IS NULL)
+THEN 1 ELSE 0 END AS identity_hidden
         FROM posts p
         JOIN users u ON u.id = p.user_id
+		LEFT JOIN user_profile_details upd
+  ON upd.user_id = u.id
         LEFT JOIN post_stakes ps ON ps.post_id = p.id
 		LEFT JOIN financial_currencies stake_currency
   ON stake_currency.currency_code = ps.currency_code
@@ -985,7 +992,11 @@ legacy_usd_record,
 stake_amount_usd,
         CASE WHEN identity_hidden = 1 THEN 'Anonymous' ELSE author_username END AS username,
         CASE WHEN identity_hidden = 1 OR hide_league = 1 THEN NULL ELSE author_league END AS league,
-        CASE WHEN identity_hidden = 1 THEN NULL ELSE author_avatar END AS avatar_url,
+        CASE
+  WHEN identity_hidden = 1 OR author_profile_photo_visible = 0 THEN NULL
+  WHEN author_profile_photo_media_id IS NULL THEN NULL
+  ELSE '/api/profile/media/' || author_profile_photo_media_id
+END AS profile_photo_url,,
         CASE WHEN identity_hidden = 1 THEN 0 ELSE stealth_mode END AS stealth_mode, comment_count,
         (SELECT COUNT(*) FROM post_cheers pc2 WHERE pc2.post_id = ledger_rows.id) AS cheers,
         is_verified AS verified
@@ -1037,14 +1048,21 @@ CASE
   WHEN ps.legacy_usd_record = 1 THEN ps.amount_usd
   ELSE NULL
 END AS stake_amount_usd,
-        u.username AS author_username, u.league AS author_league, u.avatar_url AS author_avatar,
-        u.hide_league, u.stealth_mode, u.is_verified,
+        u.username AS author_username,
+u.league AS author_league,
+upd.profile_photo_media_id AS author_profile_photo_media_id,
+COALESCE(upd.profile_photo_visible, 1) AS author_profile_photo_visible,
+u.hide_league,
+u.stealth_mode,
+u.is_verified,
         CASE WHEN
           (u.stealth_mode = 1 AND COALESCE(u.id != ?, 1) = 1) OR
           (u.profile_visibility = 'private' AND COALESCE(u.id != ?, 1) = 1) OR
           (COALESCE(u.profile_visibility, 'members') = 'members' AND ? IS NULL)
         THEN 1 ELSE 0 END AS identity_hidden
       FROM posts p JOIN users u ON u.id = p.user_id
+	  LEFT JOIN user_profile_details upd
+  ON upd.user_id = u.id
       LEFT JOIN post_stakes ps ON ps.post_id = p.id
 	  LEFT JOIN financial_currencies stake_currency
   ON stake_currency.currency_code = ps.currency_code
@@ -1072,7 +1090,11 @@ legacy_usd_record,
 stake_amount_usd,
       CASE WHEN identity_hidden = 1 THEN 'Anonymous' ELSE author_username END AS username,
       CASE WHEN identity_hidden = 1 OR hide_league = 1 THEN NULL ELSE author_league END AS league,
-      CASE WHEN identity_hidden = 1 THEN NULL ELSE author_avatar END AS avatar_url,
+      CASE
+  WHEN identity_hidden = 1 OR author_profile_photo_visible = 0 THEN NULL
+  WHEN author_profile_photo_media_id IS NULL THEN NULL
+  ELSE '/api/profile/media/' || author_profile_photo_media_id
+END AS profile_photo_url,
       comment_count, (SELECT COUNT(*) FROM post_cheers pc WHERE pc.post_id = post_row.id) AS cheers,
       is_verified AS verified,
       CASE WHEN identity_hidden = 1 THEN 0 ELSE stealth_mode END AS stealth_mode
