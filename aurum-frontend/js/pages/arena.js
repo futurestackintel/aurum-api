@@ -1731,13 +1731,15 @@ renderMyActivities() {
     : [];
 
   const duelCards = filter !== 'challenges'
-    ? duels.map((duel, index) => `
-        <div class="arena-activity-duel">
-          ${this.duelHTML(duel, index)}
-        </div>
-      `)
-    : [];
-
+  ? duels.map((duel, index) => `
+      <div class="arena-activity-duel">
+        ${this.duelHTML(duel, index, {
+          includeLivePanel: false,
+        })}
+      </div>
+    `)
+  : [];
+	
   const cards = [
     ...challengeCards,
     ...duelCards,
@@ -9594,7 +9596,7 @@ panel._liveEverConnected = false;
     }
   },
 
-    duelHTML(duel, index) {
+    duelHTML(duel, index, options = {}) {
     const isActive     = duel.status === 'active';
     const isPending     = duel.status === 'pending';
     const isResolved    = duel.status === 'resolved' || duel.status === 'tied';
@@ -9708,12 +9710,12 @@ panel._liveEverConnected = false;
             </span>
           ` : ''}
         </div>
-		        ${isActive ? `
-          <section
-            class="arena-live-panel"
-            data-live-id="${this.escapeHTML(duel.id)}"
-          ></section>
-        ` : ''}
+		        ${isActive && options.includeLivePanel !== false ? `
+  <section
+    class="arena-live-panel"
+    data-live-id="${this.escapeHTML(duel.id)}"
+  ></section>
+` : ''}
 
                 ${isResolved && duel.winner_username ? `
           <div style="text-align:center;padding:var(--space-2);color:var(--color-gold);
