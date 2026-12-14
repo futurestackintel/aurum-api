@@ -217,6 +217,7 @@ async function getPortfolio(db, userId, includePrivate = false) {
     completed_on: project.completed_on,
     visibility: project.visibility,
     sort_order: project.sort_order,
+	  cover_media_id: project.cover_media_id,
     cover_image_url: profileMediaURL(project.cover_media_id),
     created_at: project.created_at,
   }));
@@ -273,6 +274,9 @@ async function publicProfile(pathUsername, request, env) {
         : null,
 
     cover_image_url: profileMediaURL(details?.cover_media_id),
+
+	  profile_photo_media_id: details?.profile_photo_media_id || null,
+cover_media_id: details?.cover_media_id || null,
 
     profile_photo_visible:
       details?.profile_photo_visible !== 0,
