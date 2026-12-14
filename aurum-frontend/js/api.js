@@ -629,6 +629,12 @@ getDuels:    (limit = 20, offset = 0) =>
 
 /* --- AURUM Live Sessions --- */
 const LiveAPI = {
+	  getLiveNow: () =>
+    apiRequest(
+      'GET',
+      '/api/arena/live-now'
+    ),
+	
   getForContext: (contextType, contextId) =>
     apiRequest(
       'GET',
