@@ -221,6 +221,31 @@ window.ArenaPage = {
               </select>
             </div>
 			<div class="input-group">
+			<div class="input-group">
+  <label class="input-label">Arena Category</label>
+  <select class="input" id="ch-arena-category">
+    <option value="technology_programming">
+      Technology & Programming
+    </option>
+    <option value="business_entrepreneurship">
+      Business & Entrepreneurship
+    </option>
+    <option value="design_creativity">
+      Design & Creativity
+    </option>
+    <option value="gaming">Gaming</option>
+    <option value="education_knowledge">
+      Education & Knowledge
+    </option>
+    <option value="sports_fitness">
+      Sports & Fitness
+    </option>
+    <option value="social_impact">
+      Social Impact
+    </option>
+    <option value="other">Other</option>
+  </select>
+</div>
   <label class="input-label">Primary Skill</label>
   <input
     class="input"
@@ -10471,6 +10496,8 @@ if (
     async submitChallenge() {
     const title = document.getElementById('ch-title')?.value.trim();
     const type = document.getElementById('ch-type')?.value;
+		    const arenaCategory =
+      document.getElementById('ch-arena-category')?.value || 'other';
     const description = document.getElementById('ch-description')?.value.trim();
     const rules = document.getElementById('ch-rules')?.value.trim();
 	const primarySkill =
@@ -10629,6 +10656,7 @@ if (Number(prizeTarget) > 0) {
       await AURUM.ArenaAPI.createChallenge({
         title,
         type,
+		  arena_category: arenaCategory,
         description: description || null,
         rules,
         verification_method: verificationMethod,
