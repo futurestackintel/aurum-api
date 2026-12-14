@@ -325,6 +325,12 @@ const ArenaAPI = {
     `/api/arena/history/me?limit=${limit}&offset=${offset}`
   ),
 
+	  getMyActivities: () =>
+    apiRequest(
+      'GET',
+      '/api/arena/activities/me'
+    ),
+
   createChallenge: (data) =>
     apiRequest('POST', '/api/challenges', data),
 
