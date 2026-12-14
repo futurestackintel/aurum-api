@@ -331,8 +331,8 @@ async function publicProfile(pathUsername, request, env) {
     social_links: parseJSON(details?.social_links_json, {}),
     website_url: details?.website_url || null,
 
-    profile_photo_url:
-      details?.profile_photo_visible !== 0
+        profile_photo_url:
+      user.is_owner || details?.profile_photo_visible !== 0
         ? profileMediaURL(details?.profile_photo_media_id)
         : null,
 
@@ -1104,10 +1104,9 @@ export async function handleProfileRoutes(path, method, request, env) {
         skills: parseJSON(details?.skills_json, []),
         interests: parseJSON(details?.interests_json, []),
         social_links: parseJSON(details?.social_links_json, {}),
-        profile_photo_url:
-  details?.profile_photo_visible !== 0
-    ? profileMediaURL(details?.profile_photo_media_id)
-    : null,
+                profile_photo_url: profileMediaURL(
+          details?.profile_photo_media_id
+        ),
 
 cover_image_url: profileMediaURL(details?.cover_media_id),
 
