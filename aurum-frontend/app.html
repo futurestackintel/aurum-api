@@ -817,13 +817,18 @@
     </div>
 
 	        <div id="account-recovery" style="display:none;margin-top:16px;">
-        <p style="font-size:var(--text-sm);text-align:center;color:var(--color-text-secondary);margin-bottom:12px;">
-          Your sign-in account is ready, but AURUM account setup needs another attempt.
-          Your registration details have been retained.
-        </p>
-        <button class="btn btn-primary btn-full" id="btn-retry-registration">
-          Retry Account Setup
-        </button>
+  <p style="font-size:var(--text-sm);text-align:center;color:var(--color-text-secondary);margin-bottom:12px;">
+    Your sign-in account is ready, but AURUM account setup needs another attempt.
+    Your registration details have been retained.
+  </p>
+
+  <p id="recovery-error"
+     style="display:none;color:var(--color-danger);font-size:var(--text-sm);text-align:center;margin-bottom:12px;">
+  </p>
+
+  <button class="btn btn-primary btn-full" id="btn-retry-registration">
+    Retry Account Setup
+  </button>
 			</div>
 
     <!-- OTP Verification -->
@@ -1241,6 +1246,24 @@
       }
     }
 
+	  function revealRegistrationRecovery(message) {
+  const recovery = document.getElementById('account-recovery');
+  const recoveryError = document.getElementById('recovery-error');
+  const authTabs = document.getElementById('auth-tabs');
+
+  if (recovery) recovery.style.display = 'block';
+
+  if (recoveryError) {
+    recoveryError.textContent =
+      message || 'Your AURUM account setup needs another attempt.';
+    recoveryError.style.display = 'block';
+  }
+
+  if (authTabs) authTabs.style.display = 'none';
+
+  App.showAuth();
+	  }
+
     async function completeAurumRegistration(username, email) {
       if (!window.Clerk?.session) {
         throw new Error('Your sign-in session is unavailable. Please sign in again.');
@@ -1299,7 +1322,7 @@
       }
 
       const button = document.getElementById('btn-retry-registration');
-      const error = document.getElementById('signup-error');
+      const error = document.getElementById('recovery-error');
 
       button.disabled = true;
       button.textContent = 'Recovering Account...';
@@ -1313,10 +1336,9 @@
       } catch (err) {
         console.error('AURUM registration recovery failed:', err);
 
-        error.textContent =
-          err.message || 'Account setup failed. Please try again.';
-
-        error.style.display = 'block';
+        revealRegistrationRecovery(
+  err.message || 'Account setup failed. Please try again.'
+);
       } finally {
         button.disabled = false;
         button.textContent = 'Retry Account Setup';
@@ -2123,8 +2145,20 @@ updateWalletInBar() {
         errEl.style.display = 'block';
       }
     } catch (err) {
-      errEl.textContent   = err.errors?.[0]?.longMessage || err.errors?.[0]?.message || err.message || 'Registration failed.';
-      errEl.style.display = 'block';
+  const message =
+    err.errors?.[0]?.longMessage ||
+    err.errors?.[0]?.message ||
+    err.message ||
+    'Registration failed.';
+
+  console.error('AURUM signup failed:', err);
+
+  if (getPendingRegistration() && window.Clerk?.session) {
+    revealRegistrationRecovery(message);
+  } else {
+    errEl.textContent = message;
+    errEl.style.display = 'block';
+  }
     } finally {
       btn.textContent = 'Claim Your Spot';
       btn.disabled    = false;
@@ -2172,8 +2206,20 @@ updateWalletInBar() {
         errEl.style.display = 'block';
       }
     } catch (err) {
-      errEl.textContent   = err.errors?.[0]?.longMessage || err.errors?.[0]?.message || err.message || 'Invalid code.';
-      errEl.style.display = 'block';
+  const message =
+    err.errors?.[0]?.longMessage ||
+    err.errors?.[0]?.message ||
+    err.message ||
+    'Verification failed.';
+
+  console.error('AURUM OTP verification failed:', err);
+
+  if (getPendingRegistration() && window.Clerk?.session) {
+    revealRegistrationRecovery(message);
+  } else {
+    errEl.textContent = message;
+    errEl.style.display = 'block';
+  }
     } finally {
       btn.textContent = 'Verify & Enter AURUM';
       btn.disabled    = false;
