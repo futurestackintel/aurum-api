@@ -155,7 +155,32 @@ window.ArenaPage = {
             <span class="arena-stat-value mono" id="arena-ending">—</span>
             <span class="arena-stat-label">Ending Soon</span>
           </div>
-        </div>
+                </div>
+
+        <!-- Arena Main Navigation -->
+        <nav
+          class="arena-view-nav"
+          aria-label="Arena sections"
+        >
+          <button
+            type="button"
+            class="arena-view-tab active"
+            data-arena-view="discover"
+            aria-pressed="true"
+          >
+            Discover
+          </button>
+
+          <button
+            type="button"
+            class="arena-view-tab"
+            data-arena-view="live-now"
+            aria-pressed="false"
+          >
+            <span class="arena-live-nav-dot"></span>
+            Live Now
+          </button>
+        </nav>
 
         <!-- Arena Discovery -->
 <div class="arena-discovery-heading">
@@ -265,6 +290,44 @@ window.ArenaPage = {
 </section>
 
         </div>
+
+		      <!-- AURUM ARENA — LIVE NOW -->
+      <section
+        id="panel-live-now"
+        class="arena-live-now-panel"
+        style="display:none;"
+      >
+
+        <div class="arena-live-now-heading">
+          <div>
+            <p class="arena-discovery-eyebrow">
+              BROADCAST DISCOVERY
+            </p>
+
+            <h3>Live Now</h3>
+
+            <p>
+              Watch competitions and duels happening
+              across AURUM right now.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            class="btn btn-outline btn-sm"
+            id="btn-refresh-live-now"
+          >
+            ↻ Refresh
+          </button>
+        </div>
+
+        <div
+          id="arena-live-now-list"
+          class="arena-live-now-list"
+          aria-live="polite"
+        ></div>
+
+      </section>
 
       <!-- Create Crew Battle Modal -->
       <div class="modal-overlay" id="create-crew-battle-modal" style="display:none;">
@@ -855,6 +918,87 @@ window.ArenaPage = {
   },
 
   bindEvents() {
+	      /* Arena main navigation */
+    this.container
+      .querySelectorAll('.arena-view-tab')
+      .forEach(tab => {
+        tab.addEventListener('click', () => {
+          this.switchSection(tab.dataset.arenaView);
+        });
+      });
+
+    /* Refresh Live Now */
+    document.getElementById('btn-refresh-live-now')
+      ?.addEventListener('click', () => {
+        this.loadLiveNow();
+      });
+
+    /* Live Now watch controls */
+    document.getElementById('arena-live-now-list')
+      ?.addEventListener('click', async event => {
+
+        const button = event.target.closest(
+          '[data-live-now-watch]'
+        );
+
+        if (!button) return;
+
+        const card = button.closest(
+          '[data-live-now-card]'
+        );
+
+        const player = card?.querySelector(
+          '.arena-live-now-player'
+        );
+
+        const panel = player?.querySelector(
+          '.arena-live-panel'
+        );
+
+        if (!card || !player || !panel) return;
+
+        const isOpen = player.style.display === 'block';
+
+        if (isOpen) {
+          this.closeLivePeer(panel);
+
+          panel.querySelectorAll('video').forEach(video => {
+            video.pause();
+            video.srcObject = null;
+          });
+
+          player.style.display = 'none';
+
+          button.textContent = 'Watch Live';
+          button.setAttribute('aria-expanded', 'false');
+
+          return;
+        }
+
+        player.style.display = 'block';
+
+        button.textContent = 'Close Player';
+        button.setAttribute('aria-expanded', 'true');
+
+        button.disabled = true;
+
+        try {
+          await this.mountLivePanel(
+            panel,
+            button.dataset.contextType,
+            button.dataset.contextId,
+            false
+          );
+        } catch (error) {
+          AURUM.showToast(
+            'Unable to connect to this broadcast.',
+            'error'
+          );
+        } finally {
+          button.disabled = false;
+        }
+      });
+	  
     /* Section tabs */
     document.querySelectorAll('.arena-section-tab').forEach(tab => {
       tab.addEventListener('click', () => {
@@ -1196,14 +1340,336 @@ document.getElementById('arena-create-choice')
   },
 
   switchSection(section) {
-  if (section !== 'discover') return;
+  if (!['discover', 'live-now'].includes(section)) {
+    return;
+  }
 
-  this.activeTab = 'discover';
+  this.activeTab = section;
 
-  this.loadChallenges('active');
-  this.loadDuels();
+  const discoverPanel = document.getElementById(
+    'panel-challenges'
+  );
+
+  const liveNowPanel = document.getElementById(
+    'panel-live-now'
+  );
+
+  if (discoverPanel) {
+    discoverPanel.style.display =
+      section === 'discover' ? 'block' : 'none';
+  }
+
+  if (liveNowPanel) {
+    liveNowPanel.style.display =
+      section === 'live-now' ? 'block' : 'none';
+  }
+
+  this.container
+    .querySelectorAll('.arena-view-tab')
+    .forEach(tab => {
+      const active = tab.dataset.arenaView === section;
+
+      tab.classList.toggle('active', active);
+      tab.setAttribute(
+        'aria-pressed',
+        active ? 'true' : 'false'
+      );
+    });
+
+  /* Stop hidden broadcasts from consuming viewer resources. */
+  if (section !== 'live-now') {
+    this.container
+      .querySelectorAll('.arena-live-now-player')
+      .forEach(player => {
+        if (player.style.display !== 'block') return;
+
+        const panel = player.querySelector(
+          '.arena-live-panel'
+        );
+
+        if (panel) {
+          this.closeLivePeer(panel);
+
+          panel.querySelectorAll('video').forEach(video => {
+            video.pause();
+            video.srcObject = null;
+          });
+        }
+
+        player.style.display = 'none';
+
+        const button = player
+          .closest('[data-live-now-card]')
+          ?.querySelector('[data-live-now-watch]');
+
+        if (button) {
+          button.textContent = 'Watch Live';
+          button.setAttribute('aria-expanded', 'false');
+        }
+      });
+  }
+
+  if (section === 'discover') {
+    this.loadChallenges('active');
+    this.loadDuels();
+  }
+
+  if (section === 'live-now') {
+    this.loadLiveNow();
+  }
 },
 
+	async loadLiveNow() {
+  const list = document.getElementById(
+    'arena-live-now-list'
+  );
+
+  const refreshButton = document.getElementById(
+    'btn-refresh-live-now'
+  );
+
+  if (!list) return;
+
+  if (refreshButton) {
+    refreshButton.disabled = true;
+  }
+
+  list.innerHTML = this.skeletons(3);
+
+  try {
+    const data = await AURUM.LiveAPI.getLiveNow();
+
+    const sessions = data.sessions || [];
+
+    if (!sessions.length) {
+      list.innerHTML = `
+        <div class="arena-live-now-empty">
+          <div class="arena-live-now-empty-icon">◉</div>
+
+          <h4>No broadcasts are live right now</h4>
+
+          <p>
+            When a Challenge or Duel goes live,
+            you'll find it here.
+          </p>
+
+          <button
+            type="button"
+            class="btn btn-outline btn-sm"
+            id="btn-live-now-empty-refresh"
+          >
+            Refresh broadcasts
+          </button>
+        </div>
+      `;
+
+      document.getElementById(
+        'btn-live-now-empty-refresh'
+      )?.addEventListener('click', () => {
+        this.loadLiveNow();
+      });
+
+      return;
+    }
+
+    list.innerHTML = sessions.map(session => {
+
+      const title = this.escapeHTML(
+        session.title || 'Untitled Competition'
+      );
+
+      const hostName = this.escapeHTML(
+        session.host_display_name ||
+        session.host_username ||
+        'AURUM Host'
+      );
+
+      const username = this.escapeHTML(
+        session.host_username || ''
+      );
+
+      const contextType = this.escapeHTML(
+        session.context_type
+      );
+
+      const contextId = this.escapeHTML(
+        session.context_id
+      );
+
+      const isChallenge =
+        session.context_type === 'challenge';
+
+      const typeLabel = isChallenge
+        ? 'CHALLENGE LIVE'
+        : 'DUEL LIVE';
+
+      const avatar = AURUM.avatarInnerHTML(
+        session.host_avatar_url,
+        (session.host_display_name ||
+          session.host_username ||
+          'A').charAt(0).toUpperCase()
+      );
+
+      const participantCount =
+        Number(session.participant_count) || 0;
+
+      const viewerCount =
+        Number(session.viewer_count) || 0;
+
+      const startedDate = session.started_at
+        ? new Date(session.started_at)
+        : null;
+
+      const startedLabel =
+        startedDate && !Number.isNaN(startedDate.getTime())
+          ? startedDate.toLocaleTimeString([], {
+              hour: 'numeric',
+              minute: '2-digit'
+            })
+          : 'Recently';
+
+      const objective = isChallenge &&
+        session.challenge_type
+          ? this.escapeHTML(
+              session.challenge_type.replace(/_/g, ' ')
+            )
+          : '';
+
+      return `
+        <article
+          class="arena-live-now-card"
+          data-live-now-card
+          data-session-id="${this.escapeHTML(session.session_id)}"
+        >
+
+          <div class="arena-live-now-card-top">
+
+            <span class="arena-live-now-badge">
+              <i></i>
+              LIVE NOW
+            </span>
+
+            <span class="arena-live-now-type">
+              ${typeLabel}
+            </span>
+
+          </div>
+
+          <h4 class="arena-live-now-title">
+            ${title}
+          </h4>
+
+          ${
+            objective
+              ? `<span class="arena-live-now-objective">
+                   ${objective}
+                 </span>`
+              : ''
+          }
+
+          <div class="arena-live-now-host">
+
+            <div class="arena-live-now-avatar">
+              ${avatar}
+            </div>
+
+            <div>
+              <span>Hosted by</span>
+
+              <strong>${hostName}</strong>
+
+              ${
+                username
+                  ? `<small>@${username}</small>`
+                  : ''
+              }
+            </div>
+
+          </div>
+
+          <div class="arena-live-now-stats">
+
+            <div>
+              <strong>${participantCount}</strong>
+              <span>On stage</span>
+            </div>
+
+            <div>
+              <strong>${viewerCount}</strong>
+              <span>Watching</span>
+            </div>
+
+            <div>
+              <strong>${startedLabel}</strong>
+              <span>Started</span>
+            </div>
+
+          </div>
+
+          <button
+            type="button"
+            class="btn btn-primary btn-full arena-live-now-watch"
+            data-live-now-watch
+            data-context-type="${contextType}"
+            data-context-id="${contextId}"
+            aria-expanded="false"
+          >
+            Watch Live →
+          </button>
+
+          <div
+            class="arena-live-now-player"
+            style="display:none;"
+          >
+            <div
+              class="arena-live-panel"
+              data-live-context="${contextType}"
+              data-live-id="${contextId}"
+              data-live-can-host="0"
+            ></div>
+          </div>
+
+        </article>
+      `;
+    }).join('');
+
+  } catch (error) {
+    console.error(
+      '[AURUM Arena] Live Now loading failed:',
+      error
+    );
+
+    list.innerHTML = `
+      <div class="arena-live-now-empty">
+        <h4>Unable to load live broadcasts</h4>
+
+        <p>
+          Please refresh and try again.
+        </p>
+
+        <button
+          type="button"
+          class="btn btn-outline btn-sm"
+          id="btn-live-now-retry"
+        >
+          Try Again
+        </button>
+      </div>
+    `;
+
+    document.getElementById(
+      'btn-live-now-retry'
+    )?.addEventListener('click', () => {
+      this.loadLiveNow();
+    });
+
+  } finally {
+    if (refreshButton) {
+      refreshButton.disabled = false;
+    }
+  }
+},
+	
   /* --------------------------------------------------
      CHALLENGES
   -------------------------------------------------- */
