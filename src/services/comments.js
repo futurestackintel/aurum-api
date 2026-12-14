@@ -167,7 +167,12 @@ export async function getCommentsForPost(postId, db, viewer = null) {
     .prepare(`
       WITH comment_rows AS (
         SELECT pc.id, pc.parent_comment_id, pc.content, pc.created_at, pc.user_id,
-          u.username, u.league, u.avatar_url, u.hide_league, u.stealth_mode,
+          u.username,
+u.league,
+upd.profile_photo_media_id,
+COALESCE(upd.profile_photo_visible, 1) AS profile_photo_visible,
+u.hide_league,
+u.stealth_mode,
           CASE WHEN
             (u.stealth_mode = 1 AND COALESCE(u.id != ?, 1) = 1) OR
             (u.profile_visibility = 'private' AND COALESCE(u.id != ?, 1) = 1) OR
@@ -177,16 +182,23 @@ export async function getCommentsForPost(postId, db, viewer = null) {
             u.profile_visibility = 'public' OR
             (COALESCE(u.profile_visibility, 'members') = 'members' AND ? IS NOT NULL) OR u.id = ?
           ) THEN u.username ELSE NULL END AS profile_username
-        FROM post_comments pc JOIN users u ON u.id = pc.user_id
+        FROM post_comments pc
+JOIN users u ON u.id = pc.user_id
+LEFT JOIN user_profile_details upd
+  ON upd.user_id = u.id
         WHERE pc.post_id = ? AND pc.deleted_at IS NULL AND pc.moderation_status = 'active'
           AND u.account_deleted = 0 AND u.deleted_at IS NULL AND u.is_suspended = 0
       )
       SELECT id, parent_comment_id, content, created_at,
-        CASE WHEN identity_hidden = 1 THEN NULL ELSE user_id END AS user_id,
-        CASE WHEN identity_hidden = 1 THEN 'Member' ELSE username END AS username,
-        CASE WHEN identity_hidden = 1 OR hide_league = 1 THEN NULL ELSE league END AS league,
-        CASE WHEN identity_hidden = 1 THEN NULL ELSE avatar_url END AS avatar_url,
-        profile_username
+  CASE WHEN identity_hidden = 1 THEN NULL ELSE user_id END AS user_id,
+  CASE WHEN identity_hidden = 1 THEN 'Member' ELSE username END AS username,
+  CASE WHEN identity_hidden = 1 OR hide_league = 1 THEN NULL ELSE league END AS league,
+  CASE
+    WHEN identity_hidden = 1 OR profile_photo_visible = 0 THEN NULL
+    WHEN profile_photo_media_id IS NULL THEN NULL
+    ELSE '/api/profile/media/' || profile_photo_media_id
+  END AS profile_photo_url,
+  profile_username
       FROM comment_rows ORDER BY created_at ASC
     `)
     .bind(viewerContext?.id ?? null, viewerContext?.id ?? null, viewerContext?.id ?? null,
