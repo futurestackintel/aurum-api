@@ -1893,9 +1893,11 @@ const format =
       const category = categoryLabels[challenge.category]
         || 'Other';
 
-      const objective = objectiveLabels[challenge.type]
-        || escape(String(challenge.type || 'Competition')
-          .replace(/_/g, ' '));
+      const objectiveType =
+  challenge.challenge_type || challenge.type || 'custom';
+
+const objective = objectiveLabels[objectiveType]
+  || escape(String(objectiveType).replace(/_/g, ' '));
 
       const format = formatLabels[challenge.competition_format]
         || 'Competition';
@@ -1925,10 +1927,21 @@ const format =
 
       const timeLeft = this.getTimeLeft(challenge.ends_at);
 
-      const tags = Array.isArray(challenge.skill_tags)
-        ? challenge.skill_tags.slice(0, 4)
-        : [];
+      cconst tags = (() => {
+  try {
+    const parsed = Array.isArray(challenge.skill_tags)
+      ? challenge.skill_tags
+      : JSON.parse(challenge.skill_tags || '[]');
 
+    return Array.isArray(parsed)
+      ? parsed
+          .filter(tag => typeof tag === 'string' && tag.trim())
+          .slice(0, 4)
+      : [];
+  } catch {
+    return [];
+  }
+})();
       return `
         <article class="challenge-card arena-challenge-card card fade-in"
                  data-challenge-card="${id}"
