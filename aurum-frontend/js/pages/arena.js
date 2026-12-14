@@ -221,7 +221,6 @@ window.ArenaPage = {
               </select>
             </div>
 			<div class="input-group">
-			<div class="input-group">
   <label class="input-label">Arena Category</label>
   <select class="input" id="ch-arena-category">
     <option value="technology_programming">
@@ -246,6 +245,8 @@ window.ArenaPage = {
     <option value="other">Other</option>
   </select>
 </div>
+
+<div class="input-group">
   <label class="input-label">Primary Skill</label>
   <input
     class="input"
