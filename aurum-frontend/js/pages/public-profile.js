@@ -198,6 +198,11 @@ this.isOwner = !!profile.is_owner;
               id="public-profile-follow">
         Follow
       </button>
+
+      <button class="btn btn-outline"
+              id="public-profile-message">
+        Message
+      </button>
     `
 }
 
