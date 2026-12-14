@@ -168,53 +168,73 @@
     return result.asset;
   }
 
-  async function handlePhotoUpload() {
-    const file = $('#photo-file').files[0];
-	      if ($('#photo-file').disabled) return;
-    $('#photo-file').disabled = true;
-    if (!file) return;
+    async function handlePhotoUpload() {
+    const input = $('#photo-file');
+    const file = input.files[0];
 
+    if (!file || input.disabled) return;
+
+    input.disabled = true;
     setStatus('#media-status', 'Uploading photograph...');
 
     try {
-      const asset = await uploadImage(file, 'photo', '#photo-progress');
+      const asset = await uploadImage(
+        file,
+        'photo',
+        '#photo-progress'
+      );
 
       photoMediaId = asset.id;
       $('#photo-preview').src = asset.media_url;
 
-      setStatus('#media-status', 'Photograph uploaded. Save image settings to apply it.');
+      setStatus(
+        '#media-status',
+        'Photograph uploaded. Save image settings to apply it.'
+      );
+
     } catch (error) {
       setStatus('#media-status', error.message, true);
-    }
-	      finally {
-      $('#photo-file').disabled = false;
-      $('#photo-file').value = '';
+
+    } finally {
+      input.disabled = false;
+      input.value = '';
       $('#photo-progress').style.width = '0%';
-		  }
-  }
+    }
+	}
 
-  async function handleCoverUpload() {
-    const file = $('#cover-file').files[0];
-    if (!file) return;
+    async function handleCoverUpload() {
+    const input = $('#cover-file');
+    const file = input.files[0];
 
+    if (!file || input.disabled) return;
+
+    input.disabled = true;
     setStatus('#media-status', 'Uploading cover image...');
 
     try {
-      const asset = await uploadImage(file, 'cover', '#cover-progress');
+      const asset = await uploadImage(
+        file,
+        'cover',
+        '#cover-progress'
+      );
 
       coverMediaId = asset.id;
       $('#cover-preview').src = asset.media_url;
 
-      setStatus('#media-status', 'Cover image uploaded. Save image settings to apply it.');
+      setStatus(
+        '#media-status',
+        'Cover image uploaded. Save image settings to apply it.'
+      );
+
     } catch (error) {
       setStatus('#media-status', error.message, true);
-    }
-	      finally {
-      $('#cover-file').disabled = false;
-      $('#cover-file').value = '';
+
+    } finally {
+      input.disabled = false;
+      input.value = '';
       $('#cover-progress').style.width = '0%';
-		  }
-  }
+    }
+	}
 
   async function saveMedia() {
     const visible = $('#photo-visible').checked;
