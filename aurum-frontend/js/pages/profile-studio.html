@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0A0A0A">
+  <title>Profile Studio | AURUM</title>
+
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css">
+
+  <style>
+    body {
+      min-height: 100vh;
+      padding: 30px 18px 70px;
+      background: var(--color-bg);
+    }
+
+    .studio-shell {
+      width: 100%;
+      max-width: 1120px;
+      margin: auto;
+    }
+
+    .studio-topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 18px;
+      margin-bottom: 34px;
+    }
+
+    .studio-brand {
+      color: var(--color-gold);
+      letter-spacing: .2em;
+      font-weight: 700;
+    }
+
+    .studio-heading {
+      margin-bottom: 32px;
+    }
+
+    .studio-heading span {
+      color: var(--color-gold);
+      font-size: 11px;
+      letter-spacing: .2em;
+    }
+
+    .studio-heading h1 {
+      font-family: var(--font-display);
+      font-size: clamp(34px, 5vw, 48px);
+      font-weight: 500;
+      margin: 8px 0;
+    }
+
+    .studio-heading p {
+      color: var(--color-text-muted);
+      line-height: 1.7;
+      max-width: 650px;
+    }
+
+    .studio-layout {
+      display: grid;
+      grid-template-columns: 230px minmax(0, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+
+    .studio-nav,
+    .studio-panel {
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: 16px;
+    }
+
+    .studio-nav {
+      padding: 12px;
+      position: sticky;
+      top: 20px;
+    }
+
+    .studio-nav button {
+      width: 100%;
+      padding: 14px;
+      text-align: left;
+      color: var(--color-text-muted);
+      background: transparent;
+      border: 0;
+      border-radius: 9px;
+      cursor: pointer;
+      font: inherit;
+    }
+
+    .studio-nav button.active {
+      color: var(--color-gold);
+      background: var(--color-gold-glow);
+    }
+
+    .studio-content {
+      display: grid;
+      gap: 22px;
+      min-width: 0;
+    }
+
+    .studio-panel {
+      padding: clamp(20px, 4vw, 32px);
+    }
+
+    .studio-panel h2 {
+      font-family: var(--font-display);
+      font-size: 29px;
+      font-weight: 500;
+      margin: 0 0 8px;
+    }
+
+    .studio-panel > p {
+      color: var(--color-text-muted);
+      line-height: 1.7;
+      margin-bottom: 24px;
+    }
+
+    .studio-form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .studio-field {
+      display: grid;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .studio-field.full {
+      grid-column: 1 / -1;
+    }
+
+    .studio-field label {
+      color: var(--color-text-muted);
+      font-size: 12px;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .studio-field input,
+    .studio-field textarea,
+    .studio-field select {
+      width: 100%;
+      min-width: 0;
+      padding: 14px;
+      color: var(--color-text);
+      background: var(--color-surface-2);
+      border: 1px solid var(--color-border);
+      border-radius: 9px;
+      font: inherit;
+    }
+
+    .studio-field textarea {
+      min-height: 120px;
+      resize: vertical;
+      line-height: 1.7;
+    }
+
+    .studio-field small {
+      color: var(--color-text-dim);
+      line-height: 1.6;
+    }
+
+    .studio-photo-preview {
+      width: 116px;
+      height: 116px;
+      object-fit: cover;
+      border-radius: 50%;
+      border: 2px solid var(--color-border-gold);
+      background: var(--color-surface-2);
+    }
+
+    .studio-cover-preview {
+      width: 100%;
+      max-width: 520px;
+      height: 160px;
+      object-fit: cover;
+      border-radius: 12px;
+      border: 1px solid var(--color-border);
+      background: var(--color-surface-2);
+    }
+
+    .studio-photo-note {
+      padding: 16px;
+      color: var(--color-text-muted);
+      background: var(--color-surface-2);
+      border: 1px solid var(--color-border);
+      border-radius: 10px;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .studio-warning {
+      padding: 16px;
+      color: #E7D6A3;
+      background: rgba(212,175,55,.08);
+      border: 1px solid var(--color-border-gold);
+      border-radius: 10px;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .studio-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 24px;
+    }
+
+    .studio-project-list {
+      display: grid;
+      gap: 14px;
+    }
+
+    .studio-project-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 18px;
+      padding: 18px;
+      background: var(--color-surface-2);
+      border: 1px solid var(--color-border);
+      border-radius: 12px;
+    }
+
+    .studio-project-item h3 {
+      margin: 0 0 7px;
+      font-size: 16px;
+    }
+
+    .studio-project-item p {
+      color: var(--color-text-muted);
+      font-size: 13px;
+      line-height: 1.6;
+      margin: 0;
+    }
+
+    .studio-project-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .studio-progress {
+      height: 5px;
+      overflow: hidden;
+      background: var(--color-surface-3);
+      border-radius: 10px;
+      margin-top: 10px;
+    }
+
+    .studio-progress > span {
+      display: block;
+      height: 100%;
+      width: 0;
+      background: var(--color-gold);
+      transition: width .2s ease;
+    }
+
+    .studio-hidden {
+      display: none !important;
+    }
+
+    .studio-status {
+      min-height: 22px;
+      color: var(--color-text-muted);
+      font-size: 13px;
+      margin-top: 14px;
+    }
+
+    @media (max-width: 760px) {
+      .studio-layout {
+        grid-template-columns: 1fr;
+      }
+
+      .studio-nav {
+        position: static;
+        display: flex;
+        overflow-x: auto;
+        gap: 5px;
+      }
+
+      .studio-nav button {
+        white-space: nowrap;
+        width: auto;
+      }
+    }
+
+    @media (max-width: 560px) {
+      body {
+        padding: 18px 12px 50px;
+      }
+
+      .studio-form-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .studio-field.full {
+        grid-column: auto;
+      }
+
+      .studio-topbar {
+        align-items: flex-start;
+      }
+
+      .studio-topbar .btn {
+        padding-inline: 12px;
+      }
+
+      .studio-project-item {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .studio-project-actions {
+        width: 100%;
+      }
+
+      .studio-project-actions .btn {
+        flex: 1;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="studio-shell">
+
+    <header class="studio-topbar">
+      <div class="studio-brand">AURUM</div>
+      <a class="btn btn-ghost btn-sm" href="/app.html">Return to AURUM</a>
+    </header>
+
+    <div class="studio-heading">
+      <span>YOUR PROFESSIONAL IDENTITY</span>
+      <h1>Profile Studio</h1>
+      <p>
+        Shape how people discover your work, understand your capabilities
+        and connect with you across AURUM.
+      </p>
+    </div>
+
+    <div class="studio-layout">
+
+      <nav class="studio-nav" aria-label="Profile sections">
+        <button class="active" data-section="identity">Identity</button>
+        <button data-section="media">Profile imagery</button>
+        <button data-section="expertise">Skills & links</button>
+        <button data-section="portfolio">Portfolio</button>
+      </nav>
+
+      <div class="studio-content">
+
+        <section class="studio-panel" data-panel="identity">
+          <h2>Professional identity</h2>
+          <p>Your name, introduction and professional positioning.</p>
+
+          <div class="studio-form-grid">
+
+            <div class="studio-field">
+              <label for="display-name">Display name</label>
+              <input id="display-name" maxlength="80" disabled>
+              <small>Manage your display name in account settings.</small>
+            </div>
+
+            <div class="studio-field">
+              <label for="username">Username</label>
+              <input id="username" disabled>
+              <small>Your AURUM identity and profile address.</small>
+            </div>
+
+            <div class="studio-field full">
+              <label for="headline">Professional headline</label>
+              <input id="headline" maxlength="120"
+                     placeholder="e.g. Software Engineer & Technology Entrepreneur">
+            </div>
+
+            <div class="studio-field full">
+              <label for="bio">About you</label>
+              <textarea id="bio" maxlength="300"
+                        placeholder="Introduce yourself and what you do..."></textarea>
+              <small>Maximum 300 characters.</small>
+            </div>
+
+            <div class="studio-field">
+              <label for="location">Location</label>
+              <input id="location" maxlength="100"
+                     placeholder="City, country">
+            </div>
+
+            <div class="studio-field">
+              <label for="website">Website</label>
+              <input id="website" type="url"
+                     placeholder="https://example.com">
+            </div>
+
+          </div>
+
+          <div class="studio-actions">
+            <button class="btn btn-primary" id="save-identity">
+              Save identity
+            </button>
+          </div>
+
+          <div class="studio-status" id="identity-status"></div>
+        </section>
+
+        <section class="studio-panel studio-hidden" data-panel="media">
+          <h2>Profile imagery</h2>
+          <p>
+            Use genuine photography to help people recognise and build
+            confidence in the professional behind the profile.
+          </p>
+
+          <div class="studio-form-grid">
+
+            <div class="studio-field full">
+              <label>Profile photograph</label>
+              <img id="photo-preview" class="studio-photo-preview" alt="Profile photo preview">
+              <input id="photo-file" type="file" accept="image/jpeg,image/png,image/webp">
+              <div class="studio-progress"><span id="photo-progress"></span></div>
+              <small>JPEG, PNG or WebP. Maximum 8 MB.</small>
+            </div>
+
+            <div class="studio-field full">
+              <label>Cover image</label>
+              <img id="cover-preview" class="studio-cover-preview" alt="Cover image preview">
+              <input id="cover-file" type="file" accept="image/jpeg,image/png,image/webp">
+              <div class="studio-progress"><span id="cover-progress"></span></div>
+              <small>Use a landscape image that complements your professional identity.</small>
+            </div>
+
+            <div class="studio-field full">
+              <label>
+                <input type="checkbox" id="photo-visible" checked>
+                Display my profile photograph publicly
+              </label>
+            </div>
+
+          </div>
+
+          <div class="studio-photo-note">
+            A genuine, recognisable photograph is encouraged on professional
+            profiles. You remain free to hide it.
+          </div>
+
+          <div class="studio-warning studio-hidden" id="photo-warning">
+            Profiles with recognisable photographs can help clients build
+            confidence when evaluating professionals. Hiding your photograph
+            may reduce the confidence of potential clients when considering
+            you for opportunities.
+          </div>
+
+          <div class="studio-actions">
+            <button class="btn btn-primary" id="save-media">
+              Save image settings
+            </button>
+          </div>
+
+          <div class="studio-status" id="media-status"></div>
+        </section>
+
+        <section class="studio-panel studio-hidden" data-panel="expertise">
+          <h2>Skills & professional links</h2>
+          <p>
+            Help people understand what you can do and where they can
+            explore more of your work.
+          </p>
+
+          <div class="studio-form-grid">
+
+            <div class="studio-field full">
+              <label for="skills">Skills</label>
+              <input id="skills" placeholder="JavaScript, UI design, solar installation">
+              <small>Separate skills with commas. Up to 20 skills.</small>
+            </div>
+
+            <div class="studio-field full">
+              <label for="interests">Interests</label>
+              <input id="interests" placeholder="Technology, entrepreneurship, education">
+              <small>Separate interests with commas.</small>
+            </div>
+
+            <div class="studio-field">
+              <label for="linkedin">LinkedIn</label>
+              <input id="linkedin" type="url" placeholder="https://linkedin.com/in/...">
+            </div>
+
+            <div class="studio-field">
+              <label for="github">GitHub</label>
+              <input id="github" type="url" placeholder="https://github.com/...">
+            </div>
+
+            <div class="studio-field">
+              <label for="x-link">X</label>
+              <input id="x-link" type="url" placeholder="https://x.com/...">
+            </div>
+
+            <div class="studio-field">
+              <label for="instagram">Instagram</label>
+              <input id="instagram" type="url" placeholder="https://instagram.com/...">
+            </div>
+
+          </div>
+
+          <div class="studio-actions">
+            <button class="btn btn-primary" id="save-expertise">
+              Save skills & links
+            </button>
+          </div>
+
+          <div class="studio-status" id="expertise-status"></div>
+        </section>
+
+        <section class="studio-panel studio-hidden" data-panel="portfolio">
+          <h2>Your portfolio</h2>
+          <p>
+            Showcase projects completed inside or outside AURUM.
+            Demonstrate what you built, your contribution and the outcomes.
+          </p>
+
+          <div id="studio-project-list" class="studio-project-list">
+            <p class="profile-muted">Loading portfolio...</p>
+          </div>
+
+          <div class="studio-actions">
+            <button class="btn btn-primary" id="new-project">
+              + Add project
+            </button>
+          </div>
+
+          <div class="studio-status" id="portfolio-status"></div>
+        </section>
+
+        <section class="studio-panel studio-hidden" id="project-editor">
+          <h2 id="project-editor-title">Add portfolio project</h2>
+          <p>Describe the work and what it demonstrates.</p>
+
+          <input type="hidden" id="project-id">
+          <input type="hidden" id="project-cover-id">
+
+          <div class="studio-form-grid">
+
+            <div class="studio-field full">
+              <label for="project-title">Project title</label>
+              <input id="project-title" maxlength="100">
+            </div>
+
+            <div class="studio-field full">
+              <label for="project-summary">Short summary</label>
+              <textarea id="project-summary" maxlength="240"></textarea>
+            </div>
+
+            <div class="studio-field full">
+              <label for="project-description">Project details</label>
+              <textarea id="project-description"></textarea>
+            </div>
+
+            <div class="studio-field">
+              <label for="project-role">Your role</label>
+              <input id="project-role" maxlength="200">
+            </div>
+
+            <div class="studio-field">
+              <label for="project-technologies">Technologies / skills</label>
+              <input id="project-technologies"
+                     placeholder="React, Cloudflare, SQL">
+            </div>
+
+            <div class="studio-field">
+              <label for="project-url">Project URL</label>
+              <input id="project-url" type="url">
+            </div>
+
+            <div class="studio-field">
+              <label for="repository-url">Repository URL</label>
+              <input id="repository-url" type="url">
+            </div>
+
+            <div class="studio-field full">
+              <label for="project-outcome">Outcome / impact</label>
+              <textarea id="project-outcome"></textarea>
+            </div>
+
+            <div class="studio-field">
+              <label for="project-started">Started</label>
+              <input id="project-started" type="date">
+            </div>
+
+            <div class="studio-field">
+              <label for="project-completed">Completed</label>
+              <input id="project-completed" type="date">
+            </div>
+
+            <div class="studio-field">
+              <label for="project-visibility">Visibility</label>
+              <select id="project-visibility">
+                <option value="public">Public</option>
+                <option value="private">Private</option>
+              </select>
+            </div>
+
+            <div class="studio-field full">
+              <label for="project-cover-file">Project cover image</label>
+              <input id="project-cover-file" type="file"
+                     accept="image/jpeg,image/png,image/webp">
+              <div class="studio-progress"><span id="project-progress"></span></div>
+            </div>
+
+          </div>
+
+          <div class="studio-actions">
+            <button class="btn btn-primary" id="save-project">Save project</button>
+            <button class="btn btn-ghost" id="cancel-project">Cancel</button>
+          </div>
+
+          <div class="studio-status" id="project-status"></div>
+        </section>
+
+      </div>
+    </div>
+  </main>
+
+  <script src="js/api.js"></script>
+  <script src="js/pages/profile-studio.js"></script>
+</body>
+    </html>
