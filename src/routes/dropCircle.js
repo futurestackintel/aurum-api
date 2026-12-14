@@ -56,8 +56,6 @@ import {
   submitChallengeJudgingCorrection,
   getMyArenaRecognition,
   getMyArenaHistory,
-    getMyArenaRecognition,
-  getMyArenaHistory,
   getMyArenaActivities,
 } from '../services/dropCircle.js';
 import {
