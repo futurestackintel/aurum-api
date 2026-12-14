@@ -1575,7 +1575,7 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
             aria-label="View ${this.escapeHTML(comment.username || 'member')}'s profile"
             ${comment.profile_username ? '' : 'disabled'}
           >
-            ${AURUM.avatarInnerHTML(comment.avatar_url, initials)}
+            ${AURUM.avatarInnerHTML(comment.profile_photo_url, initials)}
           </button>
 
           <div class="comment-body">
@@ -1921,15 +1921,10 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
 
           <div class="ledger-activity-avatar">
             ${
-              activity.actor_avatar_url
-                ? `
-                  <img
-                    src="${escape(activity.actor_avatar_url)}"
-                    alt=""
-                    loading="lazy"
-                  >
-                `
-                : initials
+              AURUM.avatarInnerHTML(
+  activity.actor_profile_photo_url,
+  initials
+)
             }
           </div>
 
@@ -2163,7 +2158,7 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
                   ${AURUM.avatarInnerHTML(post.avatar_url, initials)}
                 </button>
               `
-              : AURUM.avatarInnerHTML(post.avatar_url, initials)
+              : AURUM.avatarInnerHTML(post.profile_photo_url, initials)
           }
         </div>
 
