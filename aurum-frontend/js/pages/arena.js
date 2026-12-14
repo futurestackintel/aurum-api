@@ -5534,38 +5534,32 @@ document.getElementById('btn-submit-arena-evidence')
       asset.media_type === 'image' &&
       asset.placements?.includes('side_panel')
     );
-
-    const lowerAssets = assets.filter(asset =>
-      asset.placements?.includes('lower_third')
+	  
+const lowerAssets = assets.filter(asset =>
+  asset.placements?.includes('lower_third')
+);
+        // Reuse the stage safely when rebuilding sponsor placements.
+    const existingLayout = livePanel.querySelector(
+      '.arena-live-sponsor-layout'
     );
 
-       const existingLayout = livePanel.querySelector(
-  '.arena-live-sponsor-layout'
-);
+    const stage = existingLayout?.querySelector(
+      '.arena-live-stage-shell'
+    ) || livePanel.querySelector(
+      '.arena-live-stage-shell'
+    );
 
-const stage = existingLayout?.querySelector(
-  '.arena-live-stage-shell'
-) || livePanel.querySelector(
-  '.arena-live-stage-shell'
-);
-
-if (!stage) return;
-
-if (existingLayout) {
-  existingLayout.parentNode.insertBefore(
-    stage,
-    existingLayout
-  );
-
-  existingLayout.remove();
-}
     if (!stage) return;
 
-    // Preserve the existing video stage before rebuilding its wrapper.
+    // Move the stage out before removing its previous wrapper.
     if (existingLayout) {
-      existingLayout.parentNode.insertBefore(stage, existingLayout);
+      existingLayout.parentNode.insertBefore(
+        stage,
+        existingLayout
+      );
+
       existingLayout.remove();
-    }
+	}
 
     const layout = document.createElement('div');
 layout.className = 'arena-live-sponsor-layout';
@@ -5879,81 +5873,86 @@ layout.innerHTML = `
     }
   },
 
-	applySponsorBreakMediaState(panel, paused) {
-  if (!panel) return;
-
-  const streams = [
-    panel._livePreviewStream,
-    panel._liveRemoteStream,
-  ].filter(Boolean);
-
-  panel.querySelectorAll(
-    '.arena-live-sfu-video, .arena-live-video'
-  ).forEach(video => {
-    if (video.srcObject) streams.push(video.srcObject);
-  });
-
-  if (paused) {
-    if (!panel._sponsorBreakMediaState) {
-      panel._sponsorBreakMediaState = {
-        tracks: new Map(),
-        videos: new Map(),
-      };
-    }
+	  applySponsorBreakMediaState(panel, paused) {
+    if (!panel) return;
 
     const state = panel._sponsorBreakMediaState;
 
-    streams.forEach(stream => {
-      stream.getTracks().forEach(track => {
-        if (!state.tracks.has(track)) {
-          state.tracks.set(track, track.enabled);
+    if (paused) {
+      if (!panel._sponsorBreakMediaState) {
+        panel._sponsorBreakMediaState = {
+          tracks: new Map(),
+          videos: new Map(),
+        };
+      }
+
+      const currentState = panel._sponsorBreakMediaState;
+
+      // Only suspend received media.
+      // Never disable the host's local publishing stream.
+      const streams = [
+        panel._liveRemoteStream,
+        ...Array.from(
+          panel.querySelectorAll('.arena-live-sfu-video')
+        ).map(video => video.srcObject)
+      ].filter(Boolean);
+
+      streams.forEach(stream => {
+        stream.getTracks().forEach(track => {
+          if (!currentState.tracks.has(track)) {
+            currentState.tracks.set(track, track.enabled);
+          }
+
+          track.enabled = false;
+        });
+      });
+
+      // Pause received video elements only.
+      panel.querySelectorAll(
+        '.arena-live-sfu-video, .arena-live-video'
+      ).forEach(video => {
+        if (
+          !video.srcObject ||
+          video.srcObject === panel._livePreviewStream
+        ) {
+          return;
         }
 
-        track.enabled = false;
+        if (!currentState.videos.has(video)) {
+          currentState.videos.set(video, {
+            wasPaused: video.paused,
+          });
+        }
+
+        video.pause();
       });
-    });
 
-    panel.querySelectorAll(
-      '.arena-live-sfu-video, .arena-live-video'
-    ).forEach(video => {
-      if (!state.videos.has(video)) {
-        state.videos.set(video, {
-          wasPaused: video.paused,
-        });
-      }
+      panel.classList.add('is-sponsor-intermission');
+      return;
+    }
 
-      video.pause();
-    });
+    if (state) {
+      state.tracks.forEach((enabled, track) => {
+        if (track.readyState === 'live') {
+          track.enabled = enabled;
+        }
+      });
 
-    panel.classList.add('is-sponsor-intermission');
+      state.videos.forEach((videoState, video) => {
+        if (
+          video.isConnected &&
+          !videoState.wasPaused
+        ) {
+          video.play().catch(() => {});
+        }
+      });
+    }
 
-    return;
-  }
+    panel._sponsorBreakMediaState = null;
 
-  const state = panel._sponsorBreakMediaState;
-
-  if (state) {
-    state.tracks.forEach((enabled, track) => {
-      if (track.readyState === 'live') {
-        track.enabled = enabled;
-      }
-    });
-
-    state.videos.forEach((videoState, video) => {
-      if (
-        video.isConnected &&
-        !videoState.wasPaused
-      ) {
-        video.play().catch(() => {});
-      }
-    });
-  }
-
-  panel._sponsorBreakMediaState = null;
-
-  panel.classList.remove('is-sponsor-intermission');
-},
-
+    panel.classList.remove('is-sponsor-intermission');
+  },
+	
   removeSponsorBreakOverlay(livePanel) {
   if (!livePanel) return;
 
@@ -6074,11 +6073,11 @@ layout.innerHTML = `
         (Date.now() - Date.parse(sponsorBreak.started_at)) / 1000
       );
 
-      if (currentElapsed >= video.duration) {
-        overlay.remove();
+            if (currentElapsed >= video.duration) {
+        this.removeSponsorBreakOverlay(livePanel);
         return;
       }
-
+		
       try {
         video.currentTime = currentElapsed;
       } catch (error) {
@@ -7870,7 +7869,13 @@ let retry = false;
           participant.stream.addTrack(event.track);
         }
 
-        participant.video.srcObject = participant.stream;
+                participant.video.srcObject = participant.stream;
+
+        // A participant may publish after a sponsor break begins.
+        // Apply the active intermission state to newly received tracks.
+        if (panel._sponsorBreakMediaState) {
+          this.applySponsorBreakMediaState(panel, true);
+        }
 
         participant.video.play().catch(() => {
           const identity =
