@@ -43,10 +43,13 @@ window.ArenaDuelStudio = {
     this.updateReview();
   },
 
-  close() {
+    close() {
     const modal = document.getElementById('create-duel-modal');
+    const choice = document.getElementById('arena-create-choice');
 
     if (modal) modal.style.display = 'none';
+
+    if (choice) choice.style.display = 'flex';
   },
 
   initialize() {
