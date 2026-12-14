@@ -107,10 +107,15 @@ export async function handleSocialRoutes(path, method, request, env) {
     const offset = Math.max(0, Number.parseInt(url.searchParams.get('offset') || '0', 10) || 0);
 const query = list[2] === 'followers'
   ? `
-            SELECT
+      SELECT
         u.username,
         u.display_name,
-        u.avatar_url,
+        CASE
+          WHEN COALESCE(upd.profile_photo_visible, 1) != 0
+            AND upd.profile_photo_media_id IS NOT NULL
+          THEN '/api/profile/media/' || upd.profile_photo_media_id
+          ELSE NULL
+        END AS profile_photo_url,
         u.league,
         u.is_verified,
         CASE
@@ -124,13 +129,19 @@ const query = list[2] === 'followers'
         CASE WHEN u.id = ? THEN 1 ELSE 0 END AS is_self
       FROM user_follows f
       JOIN users u ON u.id = f.follower_id
+      LEFT JOIN user_profile_details upd ON upd.user_id = u.id
       WHERE f.followed_id = ?
     `
   : `
-            SELECT
+      SELECT
         u.username,
         u.display_name,
-        u.avatar_url,
+        CASE
+          WHEN COALESCE(upd.profile_photo_visible, 1) != 0
+            AND upd.profile_photo_media_id IS NOT NULL
+          THEN '/api/profile/media/' || upd.profile_photo_media_id
+          ELSE NULL
+        END AS profile_photo_url,
         u.league,
         u.is_verified,
         CASE
@@ -144,6 +155,7 @@ const query = list[2] === 'followers'
         CASE WHEN u.id = ? THEN 1 ELSE 0 END AS is_self
       FROM user_follows f
       JOIN users u ON u.id = f.followed_id
+      LEFT JOIN user_profile_details upd ON upd.user_id = u.id
       WHERE f.follower_id = ?
     `;
     const { results } = await db.prepare(`
