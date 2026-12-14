@@ -262,6 +262,15 @@ window.ProfilePage = {
     try {
       const data = await AURUM.AuthAPI.me();
       this.user  = { ...this.user, ...data.user };
+		      try {
+        const profileData = await AURUM.ProfileAPI.getMyProfile();
+
+        this.user.profile_photo_url =
+          profileData.profile?.profile_photo_url || null;
+
+      } catch (profileError) {
+        this.user.profile_photo_url = null;
+			  }
       try {
         const badgeData = await AURUM.BadgeAPI.getMine();
         this.user.badges = badgeData.badges || [];
@@ -320,8 +329,12 @@ window.ProfilePage = {
 
     /* Header */
     const avatar = document.getElementById('profile-avatar');
-    if (avatar) avatar.innerHTML = AURUM.avatarInnerHTML(u.avatar_url, username.charAt(0).toUpperCase());
-
+   if (avatar) {
+  avatar.innerHTML = AURUM.avatarInnerHTML(
+    u.profile_photo_url,
+    username.charAt(0).toUpperCase()
+  );
+   }
     const usernameEl = document.getElementById('profile-username');
     if (usernameEl) usernameEl.textContent = username;
 
@@ -388,7 +401,12 @@ window.ProfilePage = {
     const ppStreak = document.getElementById('pp-streak');
     const ppSince  = document.getElementById('pp-since');
 
-    if (pAvatar)  pAvatar.innerHTML = AURUM.avatarInnerHTML(u.avatar_url, username.charAt(0).toUpperCase());
+    if (avatar) {
+  avatar.innerHTML = AURUM.avatarInnerHTML(
+    u.profile_photo_url,
+    username.charAt(0).toUpperCase()
+  );
+	}
     if (pName)    pName.textContent    = username;
     if (pLeague)  pLeague.textContent  = u.hide_league ? 'League hidden' : `${league} League`;
     if (pTier)    pTier.textContent    = tier.charAt(0).toUpperCase() + tier.slice(1);
