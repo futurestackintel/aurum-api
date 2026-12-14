@@ -914,17 +914,123 @@ const SubAPI = {
 
 /* --- Profile --- */
 const ProfileAPI = {
-  getPassport:  (username) =>
-    apiRequest('GET', `/api/passport/${encodeURIComponent(username)}`, null, 'optional'),
-  getPublicPosts: (username) =>
-    apiRequest('GET', `/api/profiles/${encodeURIComponent(username)}/posts`, null, 'optional'),
-  getRelationship: (username) => apiRequest('GET', `/api/profiles/${encodeURIComponent(username)}/relationship`, null, 'optional'),
-  listRelationships: (username, kind, limit = 20, offset = 0) => apiRequest('GET', `/api/profiles/${encodeURIComponent(username)}/${kind}?limit=${limit}&offset=${offset}`, null, 'optional'),
-  follow: (username) => apiRequest('POST', `/api/users/${encodeURIComponent(username)}/follow`),
-  unfollow: (username) => apiRequest('POST', `/api/users/${encodeURIComponent(username)}/unfollow`),
+  getPassport: (username) =>
+    apiRequest(
+      'GET',
+      `/api/passport/${encodeURIComponent(username)}`,
+      null,
+      'optional'
+    ),
+
+  getProfile: (username) =>
+    apiRequest(
+      'GET',
+      `/api/profiles/${encodeURIComponent(username)}`,
+      null,
+      'optional'
+    ),
+
+  getMyProfile: () =>
+    apiRequest('GET', '/api/users/me/profile'),
 
   updateProfile: (data) =>
-    apiRequest('PATCH', '/api/users/me', data),
+    apiRequest('PATCH', '/api/users/me/profile', data),
+
+  getPublicPosts: (username) =>
+    apiRequest(
+      'GET',
+      `/api/profiles/${encodeURIComponent(username)}/posts`,
+      null,
+      'optional'
+    ),
+
+  getRelationship: (username) =>
+    apiRequest(
+      'GET',
+      `/api/profiles/${encodeURIComponent(username)}/relationship`,
+      null,
+      'optional'
+    ),
+
+  listRelationships: (username, kind, limit = 20, offset = 0) =>
+    apiRequest(
+      'GET',
+      `/api/profiles/${encodeURIComponent(username)}/${kind}?limit=${limit}&offset=${offset}`,
+      null,
+      'optional'
+    ),
+
+  follow: (username) =>
+    apiRequest('POST', `/api/users/${encodeURIComponent(username)}/follow`),
+
+  unfollow: (username) =>
+    apiRequest('POST', `/api/users/${encodeURIComponent(username)}/unfollow`),
+
+  saveProject: (data, id = null) =>
+    apiRequest(
+      id ? 'PATCH' : 'POST',
+      id
+        ? `/api/users/me/portfolio/${encodeURIComponent(id)}`
+        : '/api/users/me/portfolio',
+      data
+    ),
+
+  deleteProject: (id) =>
+    apiRequest(
+      'DELETE',
+      `/api/users/me/portfolio/${encodeURIComponent(id)}`
+    ),
+
+  uploadMedia(file, purpose, onProgress) {
+    return new Promise(async (resolve, reject) => {
+      try {
+        const token = await getFreshToken();
+
+        if (!token) throw new Error('NOT_AUTHENTICATED');
+
+        const form = new FormData();
+        form.append('file', file, file.name);
+        form.append('purpose', purpose);
+
+        const xhr = new XMLHttpRequest();
+
+        xhr.open('POST', `${API_BASE}/api/profile/media`);
+        xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+
+        xhr.upload.addEventListener('progress', event => {
+          if (event.lengthComputable && onProgress) {
+            onProgress(Math.round((event.loaded / event.total) * 100));
+          }
+        });
+
+        xhr.onload = () => {
+          let data = {};
+
+          try {
+            data = JSON.parse(xhr.responseText || '{}');
+          } catch {}
+
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve(data);
+          } else {
+            reject(new Error(data.error || 'Image upload failed.'));
+          }
+        };
+
+        xhr.onerror = () => reject(new Error('Network error during image upload.'));
+
+        xhr.send(form);
+      } catch (error) {
+        reject(error);
+      }
+    });
+  },
+
+  deleteMedia: (id) =>
+    apiRequest(
+      'DELETE',
+      `/api/profile/media/${encodeURIComponent(id)}`
+    ),
 };
 
 /* --- Badges --- */
