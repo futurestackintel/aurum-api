@@ -499,6 +499,122 @@ async function updateProfile(request, env) {
   return json({ success: true });
 	  }
 
+async function uploadProfileMedia(request, env) {
+  const viewer = await resolveViewer(request, env, true);
+
+  if (viewer.error) return viewer.error;
+
+  const bucket = env.AURUM_MEDIA;
+
+  if (!bucket) {
+    return json({ error: 'Media storage unavailable.' }, 503);
+  }
+
+  let form;
+
+  try {
+    form = await request.formData();
+  } catch {
+    return json({ error: 'Invalid upload request.' }, 400);
+  }
+
+  const file = form.get('file');
+  const purpose = form.get('purpose');
+
+  if (!file || typeof file.arrayBuffer !== 'function') {
+    return json({ error: 'Select an image to upload.' }, 400);
+  }
+
+  if (!['photo', 'cover', 'project'].includes(purpose)) {
+    return json({ error: 'Invalid image purpose.' }, 400);
+  }
+
+  if (!IMAGE_TYPES[file.type]) {
+    return json({
+      error: 'Only JPEG, PNG and WebP images are supported.',
+    }, 400);
+  }
+
+  if (file.size <= 0 || file.size > MAX_IMAGE_BYTES) {
+    return json({
+      error: 'Images must be larger than 0 bytes and no larger than 8 MB.',
+    }, 400);
+  }
+
+  const validImage = await mediaFileIsValid(file, file.type);
+
+  if (!validImage) {
+    return json({
+      error: 'The uploaded file is not a valid image.',
+    }, 400);
+  }
+
+  const id = crypto.randomUUID();
+  const extension = IMAGE_TYPES[file.type];
+
+  const objectKey =
+    `profile/${viewer.id}/${purpose}/${id}.${extension}`;
+
+  const now = new Date().toISOString();
+
+  try {
+    await bucket.put(objectKey, file, {
+      httpMetadata: {
+        contentType: file.type,
+        cacheControl: 'private, no-store',
+      },
+      customMetadata: {
+        ownerId: viewer.id,
+        purpose,
+      },
+    });
+
+    try {
+      await env.DB.prepare(`
+        INSERT INTO profile_media_assets (
+          id,
+          owner_id,
+          object_key,
+          purpose,
+          mime_type,
+          size_bytes,
+          created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).bind(
+        id,
+        viewer.id,
+        objectKey,
+        purpose,
+        file.type,
+        file.size,
+        now
+      ).run();
+    } catch (error) {
+      await bucket.delete(objectKey).catch(() => {});
+      throw error;
+    }
+
+    return json({
+      success: true,
+      asset: {
+        id,
+        purpose,
+        mime_type: file.type,
+        size_bytes: file.size,
+        media_url: profileMediaURL(id),
+      },
+    }, 201);
+
+  } catch (error) {
+    console.error('Profile media upload failed:', error);
+
+    return json({
+      error: 'Unable to upload this image. Please try again.',
+    }, 500);
+  }
+}
+
 async function serveProfileMedia(id, request, env) {
   const bucket = env.AURUM_MEDIA;
 
