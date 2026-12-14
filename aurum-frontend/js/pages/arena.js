@@ -768,81 +768,519 @@ window.ArenaPage = {
         </div>
       </div>
 
-      <!-- Create Duel Modal
-           FIX: added required Title field. Removed Challenge Type
-           and Duration selectors — the backend never accepted or
-           stored either of them (duels have no "type" column, and
-           the accept/resolve windows are fixed server-side at
-           48h / 7 days, not user-selectable). -->
-      <div class="modal-overlay" id="create-duel-modal" style="display:none;">
-        <div class="modal">
-          <div class="modal-handle"></div>
-          <h3 class="modal-title">New Duel</h3>
-          <div style="display:flex;flex-direction:column;gap:var(--space-4);">
-            <div class="input-group">
-              <label class="input-label">Duel Title</label>
-              <input class="input" id="duel-title" placeholder="e.g. Most Revenue This Week" />
-            </div>
-            <div class="input-group">
-              <label class="input-label">Opponent Username</label>
-              <input class="input" id="duel-opponent" placeholder="@username" />
-            </div>
-            <div class="input-group">
-  <label class="input-label">Stake Currency</label>
-  <select class="input" id="duel-currency">
-    <option value="USD" selected>USD — US Dollar</option>
-    <option value="NGN">NGN — Nigerian Naira</option>
-    <option value="GHS">GHS — Ghanaian Cedi</option>
-    <option value="KES">KES — Kenyan Shilling</option>
-    <option value="ZAR">ZAR — South African Rand</option>
-  </select>
-</div>
-
-<div class="input-group">
-  <label class="input-label">Stake Amount</label>
-  <input
-    class="input"
-    id="duel-stake"
-    type="number"
-    min="5"
-    step="0.01"
-    value="10"
-    required
-  />
-  <small
-    id="duel-stake-minimum"
-    style="color:var(--color-text-muted);"
+<!-- AURUM DUEL STUDIO -->
+<div
+  class="modal-overlay aurum-duel-studio-overlay"
+  id="create-duel-modal"
+  style="display:none;"
+>
+  <div
+    class="aurum-duel-studio"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="duel-studio-title"
   >
-    Minimum stake: 5 USD
-  </small>
-</div>
-            <div class="input-group">
-              <label class="input-label">Description (optional)</label>
-              <textarea class="input" id="duel-description"
-                placeholder="What are you proving with this duel?" rows="2"
-                style="resize:none;font-family:var(--font-body);"></textarea>
+
+    <div class="duel-studio-topbar">
+      <button
+        type="button"
+        class="duel-studio-exit"
+        id="duel-studio-close"
+      >
+        <span>←</span> Exit Studio
+      </button>
+
+      <div class="duel-studio-brand">
+        <span class="duel-studio-brand-mark">A</span>
+        <span>AURUM <small>DUEL STUDIO</small></span>
+      </div>
+
+      <span class="duel-studio-secure">
+        PRIVATE INVITATION
+      </span>
+    </div>
+
+    <div class="duel-studio-layout">
+
+      <main class="duel-studio-main">
+
+        <header class="duel-studio-heading">
+          <div class="duel-studio-eyebrow">
+            THE ARENA / CREATE A DUEL
+          </div>
+
+          <h2 id="duel-studio-title">
+            Make your <em>challenge.</em>
+          </h2>
+
+          <p>
+            Every great contest begins with a worthy opponent.
+            Define the competition, commit your stakes and send
+            the invitation.
+          </p>
+        </header>
+
+        <div
+          class="duel-studio-progress"
+          aria-label="Duel creation progress"
+        >
+          <div class="duel-studio-progress-track">
+            <span id="duel-studio-progress-fill"></span>
+          </div>
+
+          <div class="duel-studio-progress-steps">
+            <div class="duel-studio-progress-item active"
+                 data-duel-progress="0">
+              <span>01</span>
+              <small>Opponent</small>
             </div>
-            <div class="input-group">
-              <label class="input-label">Duel Format</label>
-              <select class="input" id="duel-format">
-                <option value="proof">Proof Duel (submit evidence, community votes)</option>
-                <option value="quick">Quick Duel (instant mini-game, no voting)</option>
-              </select>
+
+            <div class="duel-studio-progress-item"
+                 data-duel-progress="1">
+              <span>02</span>
+              <small>Duel Brief</small>
             </div>
-            <div class="input-group" id="duel-quick-game-group" style="display:none;">
-              <label class="input-label">Game</label>
-              <select class="input" id="duel-quick-game">
-                <option value="reflex_tap">Reflex Tap</option>
-                <option value="trivia">Trivia Duel</option>
-              </select>
+
+            <div class="duel-studio-progress-item"
+                 data-duel-progress="2">
+              <span>03</span>
+              <small>Stakes</small>
             </div>
-            <div style="display:flex;gap:var(--space-3);">
-              <button class="btn btn-ghost btn-full" id="btn-cancel-duel">Cancel</button>
-              <button class="btn btn-primary btn-full" id="btn-submit-duel">Challenge</button>
+
+            <div class="duel-studio-progress-item"
+                 data-duel-progress="3">
+              <span>04</span>
+              <small>Review</small>
             </div>
           </div>
         </div>
-      </div>
+
+        <!-- STEP 1: OPPONENT -->
+        <section class="duel-studio-step active"
+                 data-duel-step="0">
+
+          <div class="duel-studio-step-heading">
+            <span class="duel-studio-step-kicker">
+              FIRST THINGS FIRST
+            </span>
+
+            <h3>Who are you challenging?</h3>
+
+            <p>
+              Select the AURUM member you want to compete against.
+              Your invitation will be sent directly to them.
+            </p>
+          </div>
+
+          <div class="duel-studio-field">
+            <label for="duel-opponent">
+              Opponent username
+            </label>
+
+            <div class="duel-studio-input-shell">
+              <span>@</span>
+
+              <input
+                id="duel-opponent"
+                type="text"
+                maxlength="40"
+                autocomplete="off"
+                placeholder="Enter their AURUM username"
+              />
+            </div>
+
+            <small>
+              Enter the username without spaces.
+            </small>
+          </div>
+
+          <div class="duel-studio-info-card">
+            <span class="duel-studio-info-icon">⚔</span>
+
+            <div>
+              <strong>A contest between two competitors</strong>
+
+              <p>
+                The person you invite must accept the Duel
+                before it becomes active.
+              </p>
+            </div>
+          </div>
+
+        </section>
+
+        <!-- STEP 2: DUEL BRIEF -->
+        <section class="duel-studio-step"
+                 data-duel-step="1">
+
+          <div class="duel-studio-step-heading">
+            <span class="duel-studio-step-kicker">
+              DEFINE THE CONTEST
+            </span>
+
+            <h3>What are you competing for?</h3>
+
+            <p>
+              Give your Duel an identity. Make the objective
+              clear enough for both competitors to understand
+              what is being contested.
+            </p>
+          </div>
+
+          <div class="duel-studio-field">
+            <label for="duel-title">
+              Duel title
+            </label>
+
+            <input
+              id="duel-title"
+              type="text"
+              maxlength="120"
+              placeholder="e.g. Who can close the most deals?"
+            />
+
+            <small>
+              Give your competition a memorable title.
+            </small>
+          </div>
+
+          <div class="duel-studio-field">
+            <label for="duel-description">
+              Competition brief
+            </label>
+
+            <textarea
+              id="duel-description"
+              maxlength="2000"
+              rows="6"
+              placeholder="Explain what both competitors are expected to achieve, how performance will be demonstrated and what counts as winning..."
+            ></textarea>
+
+            <div class="duel-studio-character-count">
+              <span>Make the rules clear and fair.</span>
+              <span id="duel-description-count">0 / 2000</span>
+            </div>
+          </div>
+
+          <div class="duel-studio-format-card">
+            <div class="duel-studio-format-icon">◆</div>
+
+            <div>
+              <span>COMPETITION FORMAT</span>
+              <strong>Proof Duel</strong>
+
+              <p>
+                Competitors provide evidence of their performance.
+                The existing AURUM judging and resolution process
+                determines the outcome.
+              </p>
+            </div>
+
+            <span class="duel-studio-format-status">
+              ACTIVE
+            </span>
+          </div>
+
+          <div class="duel-studio-live-note">
+            <span>●</span>
+
+            <p>
+              <strong>Want to compete live?</strong>
+              Once the Duel is accepted and active, either
+              competitor can initiate an AURUM Live session.
+              The other competitor can join the live stage,
+              while the community watches through Live Now.
+            </p>
+          </div>
+
+        </section>
+
+        <!-- STEP 3: STAKES -->
+        <section class="duel-studio-step"
+                 data-duel-step="2">
+
+          <div class="duel-studio-step-heading">
+            <span class="duel-studio-step-kicker">
+              COMMIT TO THE CONTEST
+            </span>
+
+            <h3>Set your stakes.</h3>
+
+            <p>
+              Choose the currency and amount you are committing
+              to this Duel.
+            </p>
+          </div>
+
+          <div class="duel-studio-stake-card">
+
+            <div class="duel-studio-stake-heading">
+              <span>YOUR COMMITMENT</span>
+              <span>01 / 02 COMPETITORS</span>
+            </div>
+
+            <div class="duel-studio-field">
+              <label for="duel-currency">
+                Settlement currency
+              </label>
+
+              <select id="duel-currency">
+                <option value="USD" selected>
+                  USD — US Dollar
+                </option>
+
+                <option value="NGN">
+                  NGN — Nigerian Naira
+                </option>
+
+                <option value="GHS">
+                  GHS — Ghanaian Cedi
+                </option>
+
+                <option value="KES">
+                  KES — Kenyan Shilling
+                </option>
+
+                <option value="ZAR">
+                  ZAR — South African Rand
+                </option>
+              </select>
+            </div>
+
+            <div class="duel-studio-field">
+              <label for="duel-stake">
+                Your stake amount
+              </label>
+
+              <input
+                id="duel-stake"
+                type="number"
+                min="5"
+                step="0.01"
+                value="10"
+                required
+              />
+
+              <small id="duel-stake-minimum">
+                Minimum stake: 5 USD
+              </small>
+            </div>
+
+            <div class="duel-studio-stake-summary">
+              <span>Your commitment</span>
+              <strong id="duel-studio-stake-preview">
+                10.00 USD
+              </strong>
+            </div>
+
+          </div>
+
+          <div class="duel-studio-financial-notice">
+            <span>ⓘ</span>
+
+            <p>
+              Your stake is funded through your AURUM wallet.
+              Your opponent must accept the invitation and fund
+              their corresponding stake before the Duel becomes
+              active. The existing Duel settlement process applies.
+            </p>
+          </div>
+
+        </section>
+
+        <!-- STEP 4: FINAL REVIEW -->
+        <section class="duel-studio-step"
+                 data-duel-step="3">
+
+          <div class="duel-studio-step-heading">
+            <span class="duel-studio-step-kicker">
+              BEFORE YOU SEND IT
+            </span>
+
+            <h3>Review your challenge.</h3>
+
+            <p>
+              Make sure everything is correct before sending
+              your invitation.
+            </p>
+          </div>
+
+          <div class="duel-studio-review-card">
+
+            <div class="duel-studio-review-banner">
+              <span>⚔</span>
+
+              <div>
+                <small>AURUM ARENA</small>
+                <strong>DUEL INVITATION</strong>
+              </div>
+            </div>
+
+            <div class="duel-studio-review-title"
+                 id="duel-review-title">
+              Your Duel title
+            </div>
+
+            <div class="duel-studio-review-description"
+                 id="duel-review-description">
+              Your competition brief will appear here.
+            </div>
+
+            <div class="duel-studio-review-divider"></div>
+
+            <div class="duel-studio-review-row">
+              <span>Opponent</span>
+              <strong id="duel-review-opponent">
+                Not selected
+              </strong>
+            </div>
+
+            <div class="duel-studio-review-row">
+              <span>Competition</span>
+              <strong>Proof Duel</strong>
+            </div>
+
+            <div class="duel-studio-review-row">
+              <span>Your stake</span>
+              <strong id="duel-review-stake">
+                10.00 USD
+              </strong>
+            </div>
+
+            <div class="duel-studio-review-row">
+              <span>Invitation status</span>
+              <strong class="duel-studio-review-pending">
+                Awaiting acceptance
+              </strong>
+            </div>
+
+          </div>
+
+          <div class="duel-studio-final-notice">
+            By sending this invitation, you are committing
+            to the displayed stake. Check the details carefully
+            before proceeding.
+          </div>
+
+        </section>
+
+        <div
+          class="duel-studio-error"
+          id="duel-studio-error"
+          role="alert"
+          style="display:none;"
+        ></div>
+
+        <footer class="duel-studio-footer">
+
+          <div class="duel-studio-footer-left">
+            <button
+              type="button"
+              class="duel-studio-save"
+              id="duel-studio-save"
+            >
+              Save draft
+            </button>
+
+            <span id="duel-studio-save-status">
+              Your progress is saved on this device.
+            </span>
+          </div>
+
+          <div class="duel-studio-footer-actions">
+
+            <button
+              type="button"
+              class="btn btn-ghost"
+              id="duel-studio-back"
+              style="display:none;"
+            >
+              Back
+            </button>
+
+            <button
+              type="button"
+              class="btn btn-primary"
+              id="duel-studio-continue"
+            >
+              Continue →
+            </button>
+
+            <button
+              type="button"
+              class="btn btn-primary"
+              id="btn-submit-duel"
+              style="display:none;"
+            >
+              Send Duel Invitation
+            </button>
+
+          </div>
+
+        </footer>
+
+      </main>
+
+      <aside class="duel-studio-side">
+
+        <div class="duel-studio-side-glow"></div>
+
+        <div class="duel-studio-side-content">
+
+          <span class="duel-studio-side-kicker">
+            THE SPIRIT OF COMPETITION
+          </span>
+
+          <div class="duel-studio-emblem">
+            <span>⚔</span>
+          </div>
+
+          <h3>
+            Greatness<br />
+            meets <em>greatness.</em>
+          </h3>
+
+          <p>
+            A Duel is more than a contest.
+            It is a commitment to demonstrate your ability,
+            challenge another competitor and earn recognition
+            through performance.
+          </p>
+
+          <div class="duel-studio-side-rule"></div>
+
+          <div class="duel-studio-side-feature">
+            <span>01</span>
+            <div>
+              <strong>Direct competition</strong>
+              <small>Challenge a specific AURUM member.</small>
+            </div>
+          </div>
+
+          <div class="duel-studio-side-feature">
+            <span>02</span>
+            <div>
+              <strong>Transparent commitment</strong>
+              <small>Both competitors fund their stakes.</small>
+            </div>
+          </div>
+
+          <div class="duel-studio-side-feature">
+            <span>03</span>
+            <div>
+              <strong>Live competition supported</strong>
+              <small>Take an active Duel onto AURUM Live.</small>
+            </div>
+          </div>
+
+        </div>
+
+      </aside>
+
+    </div>
+
+  </div>
+</div>
 
       <!-- Duel Win Badge Modal -->
       <div class="modal-overlay" id="duel-win-badge-modal" style="display:none;">
@@ -1329,63 +1767,67 @@ document.getElementById('arena-create-choice')
           e.target.style.display = 'none';
       });
 
-    /* Create duel modal */
-    document.getElementById('btn-create-duel')
+    /* AURUM Duel Studio */
+document.getElementById('btn-create-duel')
   ?.addEventListener('click', () => {
     const choice = document.getElementById('arena-create-choice');
 
     if (choice) choice.style.display = 'none';
 
-    const duelModal = document.getElementById('create-duel-modal');
+    window.ArenaDuelStudio?.open();
+  });
 
-    if (duelModal) {
-      duelModal.style.display = 'flex';
+/* Duel Studio submission */
+document.getElementById('btn-submit-duel')
+  ?.addEventListener('click', () => this.submitDuel());
+
+/* Duel Studio keyboard and overlay handling */
+document.getElementById('create-duel-modal')
+  ?.addEventListener('click', e => {
+    if (e.target.id === 'create-duel-modal') {
+      window.ArenaDuelStudio?.close();
     }
   });
-    document.getElementById('btn-submit-duel')
-      ?.addEventListener('click', () => this.submitDuel());
-    document.getElementById('duel-format')
-      ?.addEventListener('change', (e) => {
-        document.getElementById('duel-quick-game-group').style.display =
-          e.target.value === 'quick' ? 'block' : 'none';
-      });
-    const duelCurrencyRules = {
-      USD: { minimum: 5 },
-      NGN: { minimum: 5000 },
-      GHS: { minimum: 50 },
-      KES: { minimum: 500 },
-      ZAR: { minimum: 100 },
-    };
 
-    const updateDuelStakeMinimum = () => {
-      const currency = document.getElementById('duel-currency')?.value;
-      const stake = document.getElementById('duel-stake');
-      const hint = document.getElementById('duel-stake-minimum');
-      const rule = duelCurrencyRules[currency];
+document.getElementById('duel-studio-close')
+  ?.addEventListener('click', () => {
+    window.ArenaDuelStudio?.close();
+  });
 
-      if (!stake || !rule) return;
+/* Duel Studio navigation */
+document.getElementById('duel-studio-continue')
+  ?.addEventListener('click', () => {
+    window.ArenaDuelStudio?.next();
+  });
 
-      stake.min = String(rule.minimum);
+document.getElementById('duel-studio-back')
+  ?.addEventListener('click', () => {
+    window.ArenaDuelStudio?.back();
+  });
 
-      if (!Number.isFinite(Number(stake.value)) ||
-          Number(stake.value) < rule.minimum) {
-        stake.value = String(rule.minimum);
-      }
+document.getElementById('duel-studio-save')
+  ?.addEventListener('click', () => {
+    window.ArenaDuelStudio?.saveDraft(true);
+  });
 
-      if (hint) {
-        hint.textContent =
-          `Minimum stake: ${rule.minimum.toLocaleString()} ${currency}`;
-      }
-    };
+/* Update financial preview */
+[
+  'duel-opponent',
+  'duel-title',
+  'duel-description',
+  'duel-currency',
+  'duel-stake'
+].forEach(id => {
+  const field = document.getElementById(id);
 
-    document.getElementById('duel-currency')
-      ?.addEventListener('change', updateDuelStakeMinimum);
-	  
-    document.getElementById('quick-duel-play-modal')
-      ?.addEventListener('click', e => {
-        if (e.target.id === 'quick-duel-play-modal')
-          e.target.style.display = 'none';
-      });
+  field?.addEventListener('input', () => {
+    window.ArenaDuelStudio?.updateReview();
+  });
+
+  field?.addEventListener('change', () => {
+    window.ArenaDuelStudio?.updateReview();
+  });
+});
 
     /* Crew chat modal close */
     document.getElementById('crew-chat-modal')
