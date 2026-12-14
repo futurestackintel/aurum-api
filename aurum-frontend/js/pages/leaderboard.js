@@ -412,7 +412,7 @@ window.LeaderboardPage = {
           </div>
 
           <div class="avatar avatar-sm ${isTop3 || isMe ? 'avatar-gold' : ''}">
-            ${isStealth ? displayInitial : AURUM.avatarInnerHTML(entry.avatar_url, displayInitial)}
+            ${isStealth ? displayInitial : AURUM.avatarInnerHTML(entry.profile_photo_url, displayInitial)}
           </div>
 
           <div class="lb-full-info">
