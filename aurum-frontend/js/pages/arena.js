@@ -17,7 +17,7 @@
 window.ArenaPage = {
   container:   null,
   initialized: false,
-  activeTab:   'challenges',
+  activeTab:   'discover',
   activeQuickDuelId: null,
 
   TRIVIA_QUESTIONS: [
