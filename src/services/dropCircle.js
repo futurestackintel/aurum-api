@@ -147,6 +147,7 @@ export async function createChallenge(clerkId, body, db) {
     primary_skill,
     skill_tags = [],
     competition_format = 'practical_task',
+	arena_category = 'other',
     entry_fee,
     currency_code = 'USD',
     ends_at,
@@ -238,6 +239,21 @@ try {
 
   if (rules.trim().length > 10000) {
     return { error: 'Competition rules cannot exceed 10,000 characters' };
+  }
+
+	  const validArenaCategories = [
+    'technology_programming',
+    'business_entrepreneurship',
+    'design_creativity',
+    'gaming',
+    'education_knowledge',
+    'sports_fitness',
+    'social_impact',
+    'other',
+  ];
+
+  if (!validArenaCategories.includes(arena_category)) {
+    return { error: 'Invalid Arena challenge category' };
   }
 
   const validTypes = [
@@ -420,6 +436,7 @@ try {
       primary_skill,
       skill_tags,
       competition_format,
+	  arena_category,
       verification_method,
       entry_fee_cents,
       pool_total_cents,
@@ -442,8 +459,8 @@ try {
       created_at,
       updated_at
     )
-    VALUES (
-      ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0,
+          VALUES (
+      ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0,
       'draft', ?, ?, 'pending',
      ?, ?, 0, ?, ?, ?, ?, 'pending', ?, ?
     )
@@ -457,6 +474,7 @@ try {
     normalizedSkill || null,
     JSON.stringify(normalizedSkillTags),
     competition_format,
+	arena_category,
     verificationMethod,
     legacyEntryFeeCents,
     max_entries ?? null,
