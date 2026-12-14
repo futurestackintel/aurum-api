@@ -180,10 +180,23 @@ window.ArenaPage = {
             <span class="arena-live-nav-dot"></span>
             Live Now
           </button>
+
+		  <button
+  type="button"
+  class="arena-view-tab"
+  data-arena-view="my-activities"
+  aria-pressed="false"
+>
+  My Activities
+</button>
+
         </nav>
 
         <!-- Arena Discovery -->
-<section class="arena-discovery">
+<section
+  class="arena-discovery"
+  id="panel-challenges"
+>
 
   <div class="arena-discovery-heading">
     <div>
@@ -370,6 +383,87 @@ window.ArenaPage = {
         ></div>
 
       </section>
+
+	  <!-- MY ARENA ACTIVITIES -->
+
+<section
+  id="panel-my-activities"
+  class="arena-my-activities"
+  style="display:none;"
+>
+
+  <div class="arena-my-activities-heading">
+
+    <div>
+      <p class="arena-discovery-eyebrow">
+        YOUR COMPETITION JOURNEY
+      </p>
+
+      <h3>My Activities</h3>
+
+      <p>
+        Follow your challenges, manage your competitions
+        and keep track of your duels.
+      </p>
+    </div>
+
+    <button
+      type="button"
+      class="btn btn-outline btn-sm"
+      id="btn-refresh-my-activities"
+    >
+      ↻ Refresh
+    </button>
+
+  </div>
+
+  <div
+    class="arena-activity-stats"
+    id="arena-activity-stats"
+  ></div>
+
+  <div
+    class="arena-activity-filters"
+    role="group"
+    aria-label="Filter activities"
+  >
+
+    <button
+      type="button"
+      class="arena-activity-filter active"
+      data-activity-filter="all"
+      aria-pressed="true"
+    >
+      All
+    </button>
+
+    <button
+      type="button"
+      class="arena-activity-filter"
+      data-activity-filter="challenges"
+      aria-pressed="false"
+    >
+      Challenges
+    </button>
+
+    <button
+      type="button"
+      class="arena-activity-filter"
+      data-activity-filter="duels"
+      aria-pressed="false"
+    >
+      Duels
+    </button>
+
+  </div>
+
+  <div
+    id="arena-my-activities-list"
+    class="arena-my-activities-list"
+    aria-live="polite"
+  ></div>
+
+</section>
 
       <!-- Create Crew Battle Modal -->
       <div class="modal-overlay" id="create-crew-battle-modal" style="display:none;">
@@ -975,6 +1069,35 @@ window.ArenaPage = {
         this.loadLiveNow();
       });
 
+	  // My Activities refresh.
+document.getElementById('btn-refresh-my-activities')
+  ?.addEventListener('click', () => {
+    this.loadMyActivities();
+  });
+
+// My Activities filters.
+this.container
+  .querySelectorAll('[data-activity-filter]')
+  .forEach(button => {
+    button.addEventListener('click', () => {
+      this.container
+        .querySelectorAll('[data-activity-filter]')
+        .forEach(item => {
+          const active = item === button;
+
+          item.classList.toggle('active', active);
+
+          item.setAttribute(
+            'aria-pressed',
+            String(active)
+          );
+        });
+
+      this.renderMyActivities();
+    });
+  });
+	
+
     /* Live Now watch controls */
     document.getElementById('arena-live-now-list')
       ?.addEventListener('click', async event => {
@@ -1452,30 +1575,230 @@ document.getElementById('arena-create-choice')
       });
   },
 
+	async loadMyActivities() {
+  const list = document.getElementById(
+    'arena-my-activities-list'
+  );
+
+  if (!list) return;
+
+  list.innerHTML = this.skeletons(3);
+
+  try {
+    const data = await AURUM.ArenaAPI.getMyActivities();
+
+    this.myActivities = {
+      challenges: Array.isArray(data.challenges)
+        ? data.challenges
+        : [],
+
+      duels: Array.isArray(data.duels)
+        ? data.duels
+        : [],
+    };
+
+    this.renderMyActivities();
+
+  } catch (error) {
+    console.error('My Activities loading error:', error);
+
+    list.innerHTML = `
+      <div class="arena-activity-empty">
+        <h4>Unable to load your activities</h4>
+        <p>Please refresh and try again.</p>
+      </div>
+    `;
+  }
+},
+
+renderMyActivities() {
+  const list = document.getElementById(
+    'arena-my-activities-list'
+  );
+
+  const stats = document.getElementById(
+    'arena-activity-stats'
+  );
+
+  if (!list) return;
+
+  const activities = this.myActivities || {
+    challenges: [],
+    duels: [],
+  };
+
+  const challenges = activities.challenges;
+  const duels = activities.duels;
+
+  if (stats) {
+    stats.innerHTML = `
+      <div class="arena-activity-stat">
+        <strong>${challenges.length}</strong>
+        <span>Challenges</span>
+      </div>
+
+      <div class="arena-activity-stat">
+        <strong>${duels.length}</strong>
+        <span>Duels</span>
+      </div>
+
+      <div class="arena-activity-stat">
+        <strong>${challenges.length + duels.length}</strong>
+        <span>Total activities</span>
+      </div>
+    `;
+  }
+
+  const filter = this.container.querySelector(
+    '[data-activity-filter].active'
+  )?.dataset.activityFilter || 'all';
+
+  const challengeCards = filter !== 'duels'
+    ? challenges.map(challenge => {
+        const title = this.escapeHTML(
+          challenge.title || 'Untitled Challenge'
+        );
+
+        const status = this.escapeHTML(
+          challenge.status || 'unknown'
+        );
+
+        const moderation = challenge.moderation_status;
+
+        const relationship =
+          challenge.relationship === 'creator'
+            ? 'Created by you'
+            : challenge.relationship === 'creator_and_participant'
+              ? 'Created and joined by you'
+              : 'Joined by you';
+
+        const entryStatus = challenge.entry_status
+          ? this.escapeHTML(challenge.entry_status)
+          : '';
+
+        const statusLabel = moderation === 'pending'
+          ? 'Awaiting moderation'
+          : moderation === 'rejected'
+            ? 'Not approved'
+            : status.replace(/_/g, ' ');
+
+        return `
+          <article class="arena-activity-card">
+
+            <div class="arena-activity-card-top">
+              <span class="arena-activity-type">
+                CHALLENGE
+              </span>
+
+              <span class="arena-activity-status">
+                ${this.escapeHTML(statusLabel)}
+              </span>
+            </div>
+
+            <h4>${title}</h4>
+
+            <p class="arena-activity-relationship">
+              ${this.escapeHTML(relationship)}
+            </p>
+
+            <div class="arena-activity-meta">
+              ${challenge.category
+                ? `<span>${this.escapeHTML(
+                    String(challenge.category).replace(/_/g, ' ')
+                  )}</span>`
+                : ''}
+
+              ${challenge.primary_skill
+                ? `<span>${this.escapeHTML(challenge.primary_skill)}</span>`
+                : ''}
+
+              ${entryStatus
+                ? `<span>Entry: ${entryStatus.replace(/_/g, ' ')}</span>`
+                : ''}
+            </div>
+
+            <button
+              type="button"
+              class="btn btn-outline btn-full"
+              data-open-my-challenge="${this.escapeHTML(challenge.id)}"
+            >
+              Open Challenge
+            </button>
+
+          </article>
+        `;
+      })
+    : [];
+
+  const duelCards = filter !== 'challenges'
+    ? duels.map((duel, index) => `
+        <div class="arena-activity-duel">
+          ${this.duelHTML(duel, index)}
+        </div>
+      `)
+    : [];
+
+  const cards = [
+    ...challengeCards,
+    ...duelCards,
+  ];
+
+  if (!cards.length) {
+    list.innerHTML = `
+      <div class="arena-activity-empty">
+        <div class="arena-discovery-empty-icon">🏆</div>
+
+        <h4>No activities here yet</h4>
+
+        <p>
+          Your created and joined competitions
+          will appear here.
+        </p>
+      </div>
+    `;
+
+    return;
+  }
+
+  list.innerHTML = cards.join('');
+
+  this.bindDuelEvents();
+
+  list.querySelectorAll('[data-open-my-challenge]')
+    .forEach(button => {
+      button.addEventListener('click', () => {
+        this.openChallengeDetail(
+          button.dataset.openMyChallenge
+        );
+      });
+    });
+},
+
   switchSection(section) {
-  if (!['discover', 'live-now'].includes(section)) {
+  const allowedSections = [
+    'discover',
+    'live-now',
+    'my-activities',
+  ];
+
+  if (!allowedSections.includes(section)) {
     return;
   }
 
   this.activeTab = section;
 
-  const discoverPanel = document.getElementById(
-    'panel-challenges'
-  );
+  const panels = {
+    discover: document.getElementById('panel-challenges'),
+    'live-now': document.getElementById('panel-live-now'),
+    'my-activities': document.getElementById('panel-my-activities'),
+  };
 
-  const liveNowPanel = document.getElementById(
-    'panel-live-now'
-  );
-
-  if (discoverPanel) {
-    discoverPanel.style.display =
-      section === 'discover' ? 'block' : 'none';
-  }
-
-  if (liveNowPanel) {
-    liveNowPanel.style.display =
-      section === 'live-now' ? 'block' : 'none';
-  }
+  Object.entries(panels).forEach(([key, panel]) => {
+    if (panel) {
+      panel.style.display =
+        key === section ? 'block' : 'none';
+    }
+  });
 
   this.container
     .querySelectorAll('.arena-view-tab')
@@ -1483,13 +1806,14 @@ document.getElementById('arena-create-choice')
       const active = tab.dataset.arenaView === section;
 
       tab.classList.toggle('active', active);
+
       tab.setAttribute(
         'aria-pressed',
-        active ? 'true' : 'false'
+        String(active)
       );
     });
 
-  /* Stop hidden broadcasts from consuming viewer resources. */
+  // Stop hidden Live Now viewers from consuming resources.
   if (section !== 'live-now') {
     this.container
       .querySelectorAll('.arena-live-now-player')
@@ -1529,6 +1853,10 @@ document.getElementById('arena-create-choice')
 
   if (section === 'live-now') {
     this.loadLiveNow();
+  }
+
+  if (section === 'my-activities') {
+    this.loadMyActivities();
   }
 },
 
@@ -13383,6 +13711,212 @@ if (Number(prizeTarget) > 0) {
           font-size: 10px;
         }
       }
+
+	  /* =========================================
+   MY ACTIVITIES
+========================================= */
+
+.arena-my-activities {
+  width: 100%;
+  min-width: 0;
+  padding: 24px 0;
+}
+
+.arena-my-activities-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 28px;
+}
+
+.arena-my-activities-heading h3 {
+  margin: 5px 0 8px;
+  font-size: clamp(24px, 3vw, 34px);
+  font-weight: 800;
+}
+
+.arena-my-activities-heading p {
+  color: var(--color-text-muted);
+  line-height: 1.65;
+}
+
+.arena-activity-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 26px;
+}
+
+.arena-activity-stat {
+  padding: 20px;
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface-2);
+}
+
+.arena-activity-stat strong,
+.arena-activity-stat span {
+  display: block;
+}
+
+.arena-activity-stat strong {
+  font-size: 26px;
+  color: var(--color-gold);
+}
+
+.arena-activity-stat span {
+  margin-top: 5px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.arena-activity-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 22px;
+}
+
+.arena-activity-filter {
+  padding: 10px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 30px;
+  background: var(--color-surface-2);
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.arena-activity-filter.active {
+  color: var(--color-gold);
+  border-color: var(--color-gold);
+  background: var(--color-surface);
+}
+
+.arena-my-activities-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  min-width: 0;
+}
+
+.arena-activity-card {
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  background: var(--color-surface-2);
+  overflow-wrap: anywhere;
+}
+
+.arena-activity-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.arena-activity-type {
+  color: var(--color-gold);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .09em;
+}
+
+.arena-activity-status {
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 30px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  text-transform: capitalize;
+}
+
+.arena-activity-card h4 {
+  margin: 0 0 10px;
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.arena-activity-relationship {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.arena-activity-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.arena-activity-meta span {
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.arena-activity-empty {
+  grid-column: 1 / -1;
+  padding: 48px 20px;
+  text-align: center;
+  border: 1px dashed var(--color-border);
+  border-radius: 18px;
+}
+
+.arena-activity-empty p {
+  color: var(--color-text-muted);
+}
+
+.arena-activity-duel {
+  min-width: 0;
+}
+
+.arena-activity-duel .duel-card-v2 {
+  height: 100%;
+}
+
+@media (max-width: 760px) {
+  .arena-my-activities {
+    padding: 18px 0;
+  }
+
+  .arena-my-activities-heading {
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .arena-activity-stats {
+    gap: 10px;
+  }
+
+  .arena-activity-stat {
+    padding: 14px;
+  }
+
+  .arena-activity-stat strong {
+    font-size: 22px;
+  }
+
+  .arena-my-activities-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .arena-activity-card {
+    padding: 18px;
+  }
+}
+
+@media (max-width: 380px) {
+  .arena-activity-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 
     `;
     document.head.appendChild(style);
