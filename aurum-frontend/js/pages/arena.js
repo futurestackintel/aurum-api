@@ -10818,25 +10818,38 @@ if (Number(prizeTarget) > 0) {
         judge_reward_bps: judgeRewardBps,
       });
 
-      document.getElementById('create-modal').style.display = 'none';
-		window.ArenaChallengeStudio?.clearDraft();
+            document.getElementById('create-modal').style.display = 'none';
 
-      [
-  'ch-title',
-  'ch-description',
-  'ch-rules',
-  'ch-starts-at',
-  'ch-max-entries',
-  'ch-primary-skill',
-  'ch-skill-tags',
-  'ch-prize-target',
-'ch-funding-deadline',
-'ch-creator-reward',
-'ch-judge-reward',
-].forEach(id => {
+      window.ArenaChallengeStudio?.clearDraft();
+
+      const resetValues = {
+        'ch-title': '',
+        'ch-type': 'revenue',
+        'ch-arena-category': 'technology_programming',
+        'ch-primary-skill': '',
+        'ch-skill-tags': '',
+        'ch-competition-format': 'practical_task',
+        'ch-description': '',
+        'ch-rules': '',
+        'ch-verification': 'proof_upload',
+        'ch-starts-at': '',
+        'ch-max-entries': '',
+        'ch-currency': 'NGN',
+        'ch-prize-target': '0',
+        'ch-funding-deadline': '',
+        'ch-creator-reward': '0',
+        'ch-judge-reward': '0',
+        'ch-fee': '0',
+        'ch-duration': '24'
+      };
+
+      Object.entries(resetValues).forEach(([id, value]) => {
         const field = document.getElementById(id);
-        if (field) field.value = '';
+        if (field) field.value = value;
       });
+
+      window.ArenaChallengeStudio?.goTo(0);
+      window.ArenaChallengeStudio?.updateReview();
 
       AURUM.showToast(
         'Challenge submitted for review. You’ll be notified when approved.',
@@ -10850,7 +10863,7 @@ if (Number(prizeTarget) > 0) {
         'error'
       );
     } finally {
-      btn.textContent = 'Launch';
+            btn.textContent = 'Submit for Review';
       btn.disabled = false;
     }
   },
