@@ -593,9 +593,9 @@ this.isOwner = !!profile.is_owner;
         card.className = 'relationship-user-card';
 
         const avatar = AURUM.avatarInnerHTML(
-          user.avatar_url,
-          this.escape(user.username).charAt(0).toUpperCase()
-        );
+  user.profile_photo_url,
+  this.escape(user.username).charAt(0).toUpperCase()
+);
 
         card.innerHTML = `
           <a class="relationship-user-identity"
@@ -689,17 +689,25 @@ this.isOwner = !!profile.is_owner;
     }
     try {
       let userId = profile.user_id;
-      let avatar = profile.avatar_url;
-      if (!userId) {
-        const search = await SearchAPI.search(profile.username);
-        const user = search.users?.find(u => u.username === profile.username);
-        userId = user?.id;
-        avatar = avatar || user?.avatar_url;
-      }
+let profilePhoto = profile.profile_photo_url;
+
+if (!userId) {
+  const search = await SearchAPI.search(profile.username);
+  const user = search.users?.find(
+    u => u.username === profile.username
+  );
+
+  userId = user?.id;
+  profilePhoto = profilePhoto || user?.profile_photo_url;
+}
       if (!userId) throw new Error('This user is not available to message.');
       const { channel_id } = await AURUM.DmAPI.getOrCreateChannel(userId);
       App.navigate('messages');
-      window.DmPage?.openThread(channel_id, profile.username, avatar);
+      window.DmPage?.openThread(
+  channel_id,
+  profile.username,
+  profilePhoto
+);
     } catch (error) { AURUM.showToast(error.message || 'Could not start conversation.', 'error'); }
   },
   postHTML(post) {
