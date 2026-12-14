@@ -155,6 +155,69 @@ async function profileDetails(db, userId) {
   `).bind(userId).first();
 }
 
+async function cleanupUnreferencedProfileMedia(env, mediaId, ownerId) {
+  if (!mediaId || !env.AURUM_MEDIA) return;
+
+  try {
+    const asset = await env.DB.prepare(`
+      SELECT object_key
+      FROM profile_media_assets
+      WHERE id = ?
+        AND owner_id = ?
+    `).bind(mediaId, ownerId).first();
+
+    if (!asset) return;
+
+    const references = await env.DB.prepare(`
+      SELECT
+        EXISTS (
+          SELECT 1
+          FROM user_profile_details
+          WHERE user_id = ?
+            AND (
+              profile_photo_media_id = ?
+              OR cover_media_id = ?
+            )
+        ) AS profile_reference,
+
+        EXISTS (
+          SELECT 1
+          FROM portfolio_projects
+          WHERE owner_id = ?
+            AND cover_media_id = ?
+        ) AS project_reference
+    `).bind(
+      ownerId,
+      mediaId,
+      mediaId,
+      ownerId,
+      mediaId
+    ).first();
+
+    if (
+      references?.profile_reference ||
+      references?.project_reference
+    ) {
+      return;
+    }
+
+    await env.AURUM_MEDIA.delete(asset.object_key);
+
+    await env.DB.prepare(`
+      DELETE FROM profile_media_assets
+      WHERE id = ?
+        AND owner_id = ?
+    `).bind(mediaId, ownerId).run();
+
+  } catch (error) {
+    console.warn(
+      'Profile media cleanup deferred:',
+      mediaId,
+      error
+    );
+  }
+}
+
 async function mediaFileIsValid(file, mimeType) {
   const bytes = new Uint8Array(
     await file.slice(0, 16).arrayBuffer()
@@ -494,7 +557,25 @@ async function updateProfile(request, env) {
     merged.profile_photo_visible,
     now,
     now
-  ).run();
+    ).run();
+
+  const replacedMediaIds = [
+    current?.profile_photo_media_id !== merged.profile_photo_media_id
+      ? current?.profile_photo_media_id
+      : null,
+
+    current?.cover_media_id !== merged.cover_media_id
+      ? current?.cover_media_id
+      : null,
+  ].filter(Boolean);
+
+  for (const mediaId of replacedMediaIds) {
+    await cleanupUnreferencedProfileMedia(
+      env,
+      mediaId,
+      viewer.id
+    );
+  }
 
   return json({ success: true });
 	  }
@@ -873,6 +954,18 @@ async function saveProject(request, env, projectId = null) {
   ];
 
   if (projectId) {
+	      const existingProject = await env.DB.prepare(`
+      SELECT cover_media_id
+      FROM portfolio_projects
+      WHERE id = ?
+        AND owner_id = ?
+    `).bind(projectId, viewer.id).first();
+
+    if (!existingProject) {
+      return json({ error: 'Project not found.' }, 404);
+    }
+
+    const previousCoverId = existingProject.cover_media_id;
     const result = await env.DB.prepare(`
       UPDATE portfolio_projects
       SET
@@ -901,6 +994,17 @@ async function saveProject(request, env, projectId = null) {
 
     if (!result.meta?.changes) {
       return json({ error: 'Project not found.' }, 404);
+    }
+
+        if (
+      previousCoverId &&
+      previousCoverId !== coverId
+    ) {
+      await cleanupUnreferencedProfileMedia(
+        env,
+        previousCoverId,
+        viewer.id
+      );
     }
 
     return json({ success: true, id: projectId });
@@ -945,6 +1049,17 @@ async function deleteProject(id, request, env) {
 
   if (viewer.error) return viewer.error;
 
+  const project = await env.DB.prepare(`
+    SELECT cover_media_id
+    FROM portfolio_projects
+    WHERE id = ?
+      AND owner_id = ?
+  `).bind(id, viewer.id).first();
+
+  if (!project) {
+    return json({ error: 'Project not found.' }, 404);
+  }
+
   const result = await env.DB.prepare(`
     DELETE FROM portfolio_projects
     WHERE id = ?
@@ -953,6 +1068,14 @@ async function deleteProject(id, request, env) {
 
   if (!result.meta?.changes) {
     return json({ error: 'Project not found.' }, 404);
+  }
+
+  if (project.cover_media_id) {
+    await cleanupUnreferencedProfileMedia(
+      env,
+      project.cover_media_id,
+      viewer.id
+    );
   }
 
   return json({ success: true });
