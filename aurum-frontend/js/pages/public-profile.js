@@ -1,98 +1,490 @@
 window.PublicProfilePage = {
   username: null,
   standalone: false,
-  async open(containerId, username, standalone = false) {
-    this.container = document.getElementById(containerId);
-    this.username = username;
-    this.standalone = standalone;
-    if (!this.container) return;
-    this.applyStyles();
-    this.container.innerHTML = '<p class="dm-loading-text">Loading profile…</p>';
-    try {
-      const profile = await AURUM.ProfileAPI.getPassport(username);
-      if (this.username !== username) return;
-      const badges = (profile.badges || []).map(b => `<span class="badge badge-gold">${this.escape(b.badge_type)}</span>`).join(' ');
-      this.container.innerHTML = `
-        <section class="profile-wrap public-profile-view">
-          <button class="btn btn-ghost" id="public-profile-back">← Back</button>
-          <header class="profile-header">
-            <div class="avatar avatar-xl">${AURUM.avatarInnerHTML(profile.avatar_url, this.escape(profile.username).charAt(0).toUpperCase())}</div>
-            <div class="profile-identity"><h2 class="profile-username">${this.escape(profile.display_name || profile.username)}</h2><span>@${this.escape(profile.username)}</span>
-              ${profile.verified ? '<span class="badge badge-gold">Verified</span>' : ''}</div>
-          </header>
-          <div class="profile-stats">
-            <div class="profile-stat card card-sm"><span class="profile-stat-value">${profile.aurum_score == null ? 'Hidden' : this.escape(profile.aurum_score)}</span><span class="profile-stat-label">AURUM Score</span></div>
-            <div class="profile-stat card card-sm"><span class="profile-stat-value">${profile.league == null ? 'Hidden' : `${this.escape(profile.league)} League`}</span><span class="profile-stat-label">League</span></div>
-            <div class="profile-stat card card-sm"><span class="profile-stat-value">${this.escape(profile.challenge_wins ?? 0)}</span><span class="profile-stat-label">Challenge wins</span></div>
-            <div class="profile-stat card card-sm"><span class="profile-stat-value">${this.escape(profile.streak ?? 0)}</span><span class="profile-stat-label">Current streak</span></div>
-            <div class="profile-stat card card-sm"><span class="profile-stat-value">${this.escape(profile.total_tips_given ?? 0)}</span><span class="profile-stat-label">Tips given</span></div>
+  
+    async open(containerId, username, standalone = false) {
+  this.container = document.getElementById(containerId);
+  this.username = username;
+  this.standalone = standalone;
+
+  if (!this.container) return;
+
+  this.applyStyles();
+
+  this.container.innerHTML = `
+    <div class="aurum-profile-loading">
+      <div class="profile-loading-mark">A</div>
+      <p>Preparing your AURUM profile...</p>
+    </div>
+  `;
+
+  try {
+    const response = await AURUM.ProfileAPI.getProfile(username);
+    const profile = response.profile;
+
+    if (this.username !== username) return;
+
+    const name = profile.display_name || profile.username;
+
+    const photo = profile.profile_photo_url
+      ? `<img src="${this.escape(profile.profile_photo_url)}" alt="${this.escape(name)}" class="aurum-profile-photo">`
+      : `<div class="aurum-profile-photo-placeholder">${this.escape(name.charAt(0).toUpperCase())}</div>`;
+
+    const projects = profile.projects || [];
+    const skills = profile.skills || [];
+    const interests = profile.interests || [];
+
+    const links = profile.social_links || {};
+
+    const socialLinks = Object.entries(links)
+      .filter(([, url]) => url)
+      .map(([key, url]) => `
+        <a class="aurum-profile-link"
+           href="${this.escape(url)}"
+           target="_blank"
+           rel="noopener noreferrer">
+          ${this.escape(key)}
+        </a>
+      `).join('');
+
+    const skillTags = skills.map(skill => `
+      <span class="aurum-profile-tag">${this.escape(skill)}</span>
+    `).join('');
+
+    const interestTags = interests.map(item => `
+      <span class="aurum-profile-tag muted">${this.escape(item)}</span>
+    `).join('');
+
+    const projectCards = projects.length
+      ? projects.map(project => `
+          <article class="aurum-project-card">
+            ${
+              project.cover_image_url
+                ? `<div class="aurum-project-cover">
+                    <img src="${this.escape(project.cover_image_url)}"
+                         alt="${this.escape(project.title)}"
+                         loading="lazy">
+                  </div>`
+                : `<div class="aurum-project-cover project-placeholder">
+                    <span>PROJECT</span>
+                  </div>`
+            }
+
+            <div class="aurum-project-content">
+              <h4>${this.escape(project.title)}</h4>
+              <p>${this.escape(project.summary)}</p>
+
+              ${
+                project.technologies?.length
+                  ? `<div class="aurum-project-technologies">
+                      ${project.technologies.map(tech =>
+                        `<span>${this.escape(tech)}</span>`
+                      ).join('')}
+                    </div>`
+                  : ''
+              }
+
+              <div class="aurum-project-actions">
+                ${
+                  project.project_url
+                    ? `<a href="${this.escape(project.project_url)}"
+                         target="_blank" rel="noopener noreferrer">
+                         View project ↗
+                       </a>`
+                    : ''
+                }
+
+                ${
+                  project.repository_url
+                    ? `<a href="${this.escape(project.repository_url)}"
+                         target="_blank" rel="noopener noreferrer">
+                         Source code ↗
+                       </a>`
+                    : ''
+                }
+              </div>
+            </div>
+          </article>
+        `).join('')
+      : `
+        <div class="aurum-profile-empty">
+          <span class="empty-symbol">◇</span>
+          <h4>No portfolio projects yet</h4>
+          <p>Projects and demonstrated work will appear here.</p>
+        </div>
+      `;
+
+    this.container.innerHTML = `
+      <section class="aurum-profile-page">
+
+        <button class="btn btn-ghost profile-back-button"
+                id="public-profile-back">
+          ← Back
+        </button>
+
+        <header class="aurum-profile-hero">
+
+          <div class="aurum-profile-cover"
+               style="${
+                 profile.cover_image_url
+                   ? `background-image:url('${this.escape(profile.cover_image_url)}')`
+                   : ''
+               }">
           </div>
-          <section class="profile-section"><h3 class="profile-section-title">Badges</h3>${badges || '<p>No public badges.</p>'}</section>
-          <div class="public-profile-actions">
-            <button class="btn btn-primary" id="public-profile-follow">Follow</button>
-            <button class="btn btn-primary" id="public-profile-message">Message</button>
-            <a class="btn btn-outline" href="/passport/${encodeURIComponent(profile.username)}" target="_blank" rel="noopener">Wealth Passport</a>
-            <a class="btn btn-ghost" href="/public-profile.html?username=${encodeURIComponent(profile.username)}" target="_blank" rel="noopener">Share profile</a>
+
+          <div class="aurum-profile-identity">
+
+            <div class="aurum-profile-photo-wrap">
+              ${photo}
+            </div>
+
+            <div class="aurum-profile-identity-copy">
+
+              <div class="aurum-profile-name-line">
+                <h1>${this.escape(name)}</h1>
+
+                ${
+                  profile.verified
+                    ? '<span class="badge badge-gold">Verified</span>'
+                    : ''
+                }
+              </div>
+
+              <div class="aurum-profile-handle">
+                @${this.escape(profile.username)}
+              </div>
+
+              ${
+                profile.headline
+                  ? `<p class="aurum-profile-headline">
+                       ${this.escape(profile.headline)}
+                     </p>`
+                  : ''
+              }
+
+              ${
+                profile.location
+                  ? `<div class="aurum-profile-location">
+                       ◎ ${this.escape(profile.location)}
+                     </div>`
+                  : ''
+              }
+
+            </div>
+
           </div>
-          <section class="profile-section" id="public-profile-social-counts"><button class="btn btn-ghost btn-sm" data-relationship-list="followers">Followers</button> <button class="btn btn-ghost btn-sm" data-relationship-list="following">Following</button></section>
-          <section class="profile-section"><h3 class="profile-section-title">Public activity</h3><div id="public-profile-posts"><p>Loading posts…</p></div></section>
-        </section>`;
-      this.container.querySelector('#public-profile-back')?.addEventListener('click', () => this.close());
-      this.container.querySelector('#public-profile-message')?.addEventListener('click', () => this.startMessage(profile));
-      const followButton = this.container.querySelector('#public-profile-follow');
+
+          <div class="aurum-profile-action-row">
+
+            ${
+              profile.is_owner
+                ? `<a class="btn btn-primary"
+                     href="/profile-studio.html">
+                     Edit profile
+                   </a>`
+                : `<button class="btn btn-primary"
+                     id="public-profile-follow">
+                     Follow
+                   </button>`
+            }
+
+            ${
+              !profile.is_owner
+                ? `<button class="btn btn-outline"
+                     id="public-profile-message">
+                     Message
+                   </button>`
+                : ''
+            }
+
+            <button class="btn btn-ghost"
+                    id="public-profile-share">
+              Share profile
+            </button>
+
+            <a class="btn btn-ghost"
+               href="/passport/${encodeURIComponent(profile.username)}"
+               target="_blank" rel="noopener">
+              Wealth Passport ↗
+            </a>
+
+          </div>
+
+        </header>
+
+        <div class="aurum-profile-layout">
+
+          <main class="aurum-profile-main">
+
+            <section class="aurum-profile-section">
+              <div class="aurum-profile-section-heading">
+                <span class="profile-eyebrow">INTRODUCTION</span>
+                <h2>About</h2>
+              </div>
+
+              <p class="aurum-profile-bio">
+                ${this.escape(profile.bio || 'This member has not added an introduction yet.')}
+              </p>
+
+              ${
+                profile.website_url
+                  ? `<a class="aurum-profile-website"
+                       href="${this.escape(profile.website_url)}"
+                       target="_blank" rel="noopener noreferrer">
+                       Visit website ↗
+                     </a>`
+                  : ''
+              }
+
+              <div class="aurum-profile-social-links">
+                ${socialLinks}
+              </div>
+            </section>
+
+            <section class="aurum-profile-section">
+              <div class="aurum-profile-section-heading">
+                <span class="profile-eyebrow">CAPABILITIES</span>
+                <h2>Skills & expertise</h2>
+              </div>
+
+              <div class="aurum-profile-tags">
+                ${skillTags || '<p class="profile-muted">No skills added yet.</p>'}
+              </div>
+            </section>
+
+            ${
+              interests.length
+                ? `<section class="aurum-profile-section">
+                    <div class="aurum-profile-section-heading">
+                      <span class="profile-eyebrow">PERSONAL INTERESTS</span>
+                      <h2>Interests</h2>
+                    </div>
+                    <div class="aurum-profile-tags">
+                      ${interestTags}
+                    </div>
+                  </section>`
+                : ''
+            }
+
+            <section class="aurum-profile-section">
+              <div class="aurum-profile-section-heading">
+                <span class="profile-eyebrow">DEMONSTRATED WORK</span>
+                <h2>Portfolio</h2>
+                <p>Selected projects, experience and accomplishments.</p>
+              </div>
+
+              <div class="aurum-portfolio-grid">
+                ${projectCards}
+              </div>
+            </section>
+
+            <section class="aurum-profile-section">
+              <div class="aurum-profile-section-heading">
+                <span class="profile-eyebrow">COMMUNITY</span>
+                <h2>Public activity</h2>
+              </div>
+
+              <div id="public-profile-posts">
+                <p class="profile-muted">Loading public activity...</p>
+              </div>
+            </section>
+
+          </main>
+
+          <aside class="aurum-profile-sidebar">
+
+            <section class="aurum-profile-side-card">
+              <span class="profile-eyebrow">AURUM IDENTITY</span>
+
+              <div class="aurum-profile-stat">
+                <strong>
+                  ${profile.aurum_score == null
+                    ? 'Hidden'
+                    : this.escape(profile.aurum_score)}
+                </strong>
+                <span>AURUM Score</span>
+              </div>
+
+              <div class="aurum-profile-stat">
+                <strong>
+                  ${profile.league == null
+                    ? 'Hidden'
+                    : `${this.escape(profile.league)} League`}
+                </strong>
+                <span>League</span>
+              </div>
+
+              <div class="aurum-profile-stat">
+                <strong>${this.escape(profile.challenge_wins ?? 0)}</strong>
+                <span>Challenge wins</span>
+              </div>
+
+              <div class="aurum-profile-stat">
+                <strong>${this.escape(profile.streak ?? 0)}</strong>
+                <span>Current streak</span>
+              </div>
+
+            </section>
+
+            <section class="aurum-profile-side-card">
+              <span class="profile-eyebrow">COMMUNITY CONNECTIONS</span>
+
+              <div class="aurum-profile-connection-row"
+                   id="public-profile-social-counts">
+
+                <button data-relationship-list="followers">
+                  <strong>—</strong>
+                  <span>Followers</span>
+                </button>
+
+                <button data-relationship-list="following">
+                  <strong>—</strong>
+                  <span>Following</span>
+                </button>
+
+              </div>
+            </section>
+
+            <section class="aurum-profile-side-card">
+              <span class="profile-eyebrow">MEMBER SINCE</span>
+              <p>
+                ${profile.member_since
+                  ? this.escape(new Date(profile.member_since).toLocaleDateString(undefined, {
+                      month: 'long',
+                      year: 'numeric'
+                    }))
+                  : 'AURUM member'}
+              </p>
+            </section>
+
+          </aside>
+
+        </div>
+      </section>
+    `;
+
+    this.container.querySelector('#public-profile-back')
+      ?.addEventListener('click', () => this.close());
+
+    this.container.querySelector('#public-profile-message')
+      ?.addEventListener('click', () => this.startMessage(profile));
+
+    this.container.querySelector('#public-profile-share')
+      ?.addEventListener('click', async () => {
+        const url = `${location.origin}/public-profile.html?username=${encodeURIComponent(profile.username)}`;
+
+        try {
+          if (navigator.share) {
+            await navigator.share({
+              title: `${name} | AURUM`,
+              text: `View ${name}'s AURUM profile.`,
+              url,
+            });
+          } else {
+            await navigator.clipboard.writeText(url);
+            AURUM.showToast('Profile link copied.', 'gold');
+          }
+        } catch (error) {
+          if (error.name !== 'AbortError') {
+            AURUM.showToast('Unable to share this profile.', 'error');
+          }
+        }
+      });
+
+    const followButton = this.container.querySelector('#public-profile-follow');
+
+    if (followButton) {
       try {
         const relationship = await AURUM.ProfileAPI.getRelationship(username);
+
         if (this.username !== username) return;
+
         this.renderRelationship(relationship);
-        if (relationship.is_self) followButton?.remove();
-        else this.setFollowButton(!!relationship.following);
-      } catch (_) { followButton?.remove(); }
-      followButton?.addEventListener('click', async () => {
-        followButton.disabled = true;
-        try {
-          const updated = followButton.dataset.following === 'true'
-            ? await AURUM.ProfileAPI.unfollow(username)
-            : await AURUM.ProfileAPI.follow(username);
-          this.setFollowButton(updated.following);
-          this.renderRelationship(updated);
-        } catch (error) { AURUM.showToast(error.message || 'Could not update follow.', 'error'); }
-        finally { followButton.disabled = false; }
-      });
-      this.container.querySelectorAll('[data-relationship-list]').forEach(button => button.addEventListener('click', () => this.showRelationshipList(button.dataset.relationshipList)));
-      if (window.App?.pendingProfileMessage?.toLowerCase() === profile.username.toLowerCase()) {
-        window.App.pendingProfileMessage = null;
-        await this.startMessage(profile);
-        return;
-      }
-      try {
-        const { posts } = await AURUM.ProfileAPI.getPublicPosts(username);
-        if (this.username !== username) return;
-        const postsEl = this.container.querySelector('#public-profile-posts');
-        postsEl.innerHTML = posts?.length ? posts.map(post => this.postHTML(post)).join('') : '<p>No public posts yet.</p>';
+
+        this.setFollowButton(!!relationship.following);
+
+        followButton.addEventListener('click', async () => {
+          followButton.disabled = true;
+
+          try {
+            const updated = followButton.dataset.following === 'true'
+              ? await AURUM.ProfileAPI.unfollow(username)
+              : await AURUM.ProfileAPI.follow(username);
+
+            this.setFollowButton(updated.following);
+            this.renderRelationship(updated);
+          } catch (error) {
+            AURUM.showToast(error.message || 'Could not update follow.', 'error');
+          } finally {
+            followButton.disabled = false;
+          }
+        });
+
       } catch (_) {
-        const postsEl = this.container.querySelector('#public-profile-posts');
-        if (postsEl) postsEl.innerHTML = '<p>Public activity could not be loaded.</p>';
+        followButton.remove();
       }
-    } catch (error) {
-      if (this.username !== username) return;
-      const needsSignIn = /sign in/i.test(error.message || '');
-      const signInUrl = `/app.html?profile=${encodeURIComponent(username)}`;
-      this.container.innerHTML = `<section class="profile-wrap"><button class="btn btn-ghost" id="public-profile-back">← Back</button><div class="empty-state"><h3>Profile unavailable</h3><p>${this.escape(error.message || 'This profile cannot be viewed.')}</p>${needsSignIn ? `<a class="btn btn-primary" href="${signInUrl}">Sign in to AURUM</a>` : ''}</div></section>`;
-      this.container.querySelector('#public-profile-back')?.addEventListener('click', () => this.close());
+    } else if (!profile.is_owner) {
+      try {
+        const relationship = await AURUM.ProfileAPI.getRelationship(username);
+        this.renderRelationship(relationship);
+      } catch (_) {}
     }
-  },
-    setFollowButton(following) {
-    const button = this.container?.querySelector('#public-profile-follow');
-    if (!button) return;
 
-    button.dataset.following = String(!!following);
-    button.textContent = following ? 'Following' : 'Follow';
+    this.container.querySelectorAll('[data-relationship-list]')
+      .forEach(button => {
+        button.addEventListener('click', () =>
+          this.showRelationshipList(button.dataset.relationshipList)
+        );
+      });
 
-    button.classList.toggle('btn-primary', !following);
-    button.classList.toggle('btn-outline', !!following);
+    if (window.App?.pendingProfileMessage?.toLowerCase() === profile.username.toLowerCase()) {
+      window.App.pendingProfileMessage = null;
+      await this.startMessage(profile);
+      return;
+    }
 
-    button.setAttribute('aria-pressed', String(!!following));
-  },
+    try {
+      const { posts } = await AURUM.ProfileAPI.getPublicPosts(username);
+
+      if (this.username !== username) return;
+
+      const postsEl = this.container.querySelector('#public-profile-posts');
+
+      postsEl.innerHTML = posts?.length
+        ? posts.map(post => this.postHTML(post)).join('')
+        : '<p class="profile-muted">No public activity yet.</p>';
+
+    } catch (_) {
+      const postsEl = this.container.querySelector('#public-profile-posts');
+
+      if (postsEl) {
+        postsEl.innerHTML = '<p class="profile-muted">Public activity could not be loaded.</p>';
+      }
+    }
+
+  } catch (error) {
+    if (this.username !== username) return;
+
+    const needsSignIn = /sign in/i.test(error.message || '');
+    const signInUrl = `/app.html?profile=${encodeURIComponent(username)}`;
+
+    this.container.innerHTML = `
+      <section class="profile-wrap">
+        <button class="btn btn-ghost" id="public-profile-back">← Back</button>
+        <div class="empty-state">
+          <h3>Profile unavailable</h3>
+          <p>${this.escape(error.message || 'This profile cannot be viewed.')}</p>
+          ${needsSignIn
+            ? `<a class="btn btn-primary" href="${signInUrl}">Sign in to AURUM</a>`
+            : ''}
+        </div>
+      </section>
+    `;
+
+    this.container.querySelector('#public-profile-back')
+      ?.addEventListener('click', () => this.close());
+  }
+},
 
   renderRelationship(data) {
     const section = this.container?.querySelector('#public-profile-social-counts');
@@ -308,12 +700,458 @@ window.PublicProfilePage = {
     return `<article class="public-profile-post"><time>${this.escape(post.created_at ? new Date(post.created_at).toLocaleDateString() : '')}</time>${post.title ? `<h4>${this.escape(post.title)}</h4>` : ''}<p>${this.escape(post.content || '')}</p>${media}</article>`;
   },
   applyStyles() {
-    if (document.getElementById('public-profile-styles')) return;
-    const style = document.createElement('style');
-    style.id = 'public-profile-styles';
-    style.textContent = `.public-profile-view{display:grid;gap:20px;padding:var(--space-4)}.public-profile-view .profile-header{display:flex;align-items:center;gap:16px}.public-profile-view .profile-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:12px}.public-profile-view .profile-stat{padding:14px}.public-profile-actions{display:flex;flex-wrap:wrap;gap:12px}.public-profile-post{padding:14px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface)}.public-profile-post time{font-size:11px;color:var(--color-text-muted)}.public-profile-post p{white-space:pre-wrap;overflow-wrap:anywhere}.public-profile-post-media{display:block;max-width:100%;max-height:360px;object-fit:contain;border-radius:var(--radius-md);margin-top:10px}`;
-    document.head.appendChild(style);
-  },
+  if (document.getElementById('public-profile-styles')) return;
+
+  const style = document.createElement('style');
+  style.id = 'public-profile-styles';
+
+  style.textContent = `
+    .aurum-profile-page {
+      width: 100%;
+      max-width: 1240px;
+      margin: 0 auto;
+      display: grid;
+      gap: 28px;
+      color: var(--color-text);
+    }
+
+    .profile-back-button {
+      justify-self: start;
+    }
+
+    .aurum-profile-hero {
+      overflow: hidden;
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: 20px;
+    }
+
+    .aurum-profile-cover {
+      height: clamp(150px, 24vw, 270px);
+      background:
+        radial-gradient(circle at 75% 25%, #D4AF3725, transparent 38%),
+        linear-gradient(125deg, #211c14, #11100e 65%, #292113);
+      background-size: cover;
+      background-position: center;
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .aurum-profile-identity {
+      display: flex;
+      align-items: flex-end;
+      gap: 24px;
+      padding: 0 34px;
+      margin-top: -54px;
+      position: relative;
+    }
+
+    .aurum-profile-photo-wrap {
+      flex: 0 0 auto;
+      padding: 5px;
+      background: var(--color-surface);
+      border: 1px solid var(--color-border-gold);
+      border-radius: 50%;
+    }
+
+    .aurum-profile-photo,
+    .aurum-profile-photo-placeholder {
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+      object-fit: cover;
+      display: grid;
+      place-items: center;
+      background: var(--color-surface-3);
+      color: var(--color-gold);
+      font-family: var(--font-display);
+      font-size: 42px;
+    }
+
+    .aurum-profile-identity-copy {
+      min-width: 0;
+      padding-bottom: 8px;
+    }
+
+    .aurum-profile-name-line {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .aurum-profile-name-line h1 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(30px, 4vw, 44px);
+      font-weight: 500;
+      overflow-wrap: anywhere;
+    }
+
+    .aurum-profile-handle,
+    .aurum-profile-location {
+      color: var(--color-text-muted);
+      font-size: 14px;
+      margin-top: 5px;
+    }
+
+    .aurum-profile-headline {
+      font-size: 16px;
+      line-height: 1.6;
+      margin: 10px 0 0;
+    }
+
+    .aurum-profile-action-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 24px 34px 30px;
+    }
+
+    .aurum-profile-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 290px;
+      gap: 24px;
+      align-items: start;
+    }
+
+    .aurum-profile-main,
+    .aurum-profile-sidebar {
+      display: grid;
+      gap: 22px;
+      min-width: 0;
+    }
+
+    .aurum-profile-section,
+    .aurum-profile-side-card {
+      padding: clamp(22px, 3vw, 32px);
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: 16px;
+      min-width: 0;
+    }
+
+    .aurum-profile-section-heading {
+      margin-bottom: 22px;
+    }
+
+    .profile-eyebrow {
+      display: block;
+      color: var(--color-gold);
+      font-size: 11px;
+      letter-spacing: .18em;
+      font-weight: 600;
+      margin-bottom: 9px;
+    }
+
+    .aurum-profile-section-heading h2 {
+      font-family: var(--font-display);
+      font-size: 30px;
+      font-weight: 500;
+      margin: 0;
+    }
+
+    .aurum-profile-section-heading p {
+      color: var(--color-text-muted);
+      line-height: 1.6;
+      margin: 8px 0 0;
+    }
+
+    .aurum-profile-bio {
+      font-size: 15px;
+      line-height: 1.9;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      color: var(--color-text-muted);
+    }
+
+    .aurum-profile-website {
+      display: inline-block;
+      margin-top: 12px;
+      color: var(--color-gold);
+    }
+
+    .aurum-profile-social-links,
+    .aurum-profile-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .aurum-profile-link,
+    .aurum-profile-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 9px 14px;
+      border-radius: 30px;
+      border: 1px solid var(--color-border);
+      color: var(--color-text-muted);
+      font-size: 13px;
+      text-decoration: none;
+      overflow-wrap: anywhere;
+    }
+
+    .aurum-profile-link:hover {
+      border-color: var(--color-gold);
+      color: var(--color-gold);
+    }
+
+    .aurum-profile-tag {
+      color: var(--color-gold);
+      background: var(--color-gold-glow);
+      border-color: var(--color-border-gold);
+    }
+
+    .aurum-profile-tag.muted {
+      color: var(--color-text-muted);
+      background: var(--color-surface-2);
+    }
+
+    .aurum-portfolio-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .aurum-project-card {
+      min-width: 0;
+      overflow: hidden;
+      border: 1px solid var(--color-border);
+      border-radius: 14px;
+      background: var(--color-surface-2);
+    }
+
+    .aurum-project-cover {
+      height: 190px;
+      overflow: hidden;
+      background: linear-gradient(135deg, #292216, #15120e);
+    }
+
+    .aurum-project-cover img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .project-placeholder {
+      display: grid;
+      place-items: center;
+      color: var(--color-gold-dim);
+      letter-spacing: .2em;
+    }
+
+    .aurum-project-content {
+      padding: 20px;
+    }
+
+    .aurum-project-content h4 {
+      font-size: 18px;
+      margin: 0 0 10px;
+    }
+
+    .aurum-project-content p {
+      color: var(--color-text-muted);
+      font-size: 14px;
+      line-height: 1.7;
+      overflow-wrap: anywhere;
+    }
+
+    .aurum-project-technologies {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin: 14px 0;
+    }
+
+    .aurum-project-technologies span {
+      font-size: 11px;
+      color: var(--color-text-muted);
+      padding: 6px 9px;
+      background: var(--color-surface);
+      border-radius: 20px;
+    }
+
+    .aurum-project-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 18px;
+    }
+
+    .aurum-project-actions a {
+      color: var(--color-gold);
+      font-size: 13px;
+    }
+
+    .aurum-profile-empty {
+      padding: 38px 20px;
+      text-align: center;
+      border: 1px dashed var(--color-border);
+      border-radius: 14px;
+    }
+
+    .aurum-profile-empty .empty-symbol {
+      color: var(--color-gold);
+      font-size: 30px;
+    }
+
+    .aurum-profile-empty p,
+    .profile-muted {
+      color: var(--color-text-muted);
+      line-height: 1.7;
+    }
+
+    .aurum-profile-side-card {
+      display: grid;
+      gap: 18px;
+    }
+
+    .aurum-profile-stat {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .aurum-profile-stat:last-child {
+      border-bottom: 0;
+      padding-bottom: 0;
+    }
+
+    .aurum-profile-stat strong {
+      color: var(--color-gold);
+      font-size: 17px;
+    }
+
+    .aurum-profile-stat span {
+      color: var(--color-text-muted);
+      font-size: 13px;
+      text-align: right;
+    }
+
+    .aurum-profile-connection-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .aurum-profile-connection-row button {
+      display: grid;
+      gap: 7px;
+      padding: 16px 10px;
+      border: 1px solid var(--color-border);
+      border-radius: 12px;
+      background: var(--color-surface-2);
+      color: var(--color-text-muted);
+      cursor: pointer;
+    }
+
+    .aurum-profile-connection-row strong {
+      color: var(--color-gold);
+      font-size: 22px;
+    }
+
+    .aurum-profile-post {
+      padding: 18px;
+      border: 1px solid var(--color-border);
+      border-radius: 12px;
+      margin-bottom: 12px;
+      background: var(--color-surface-2);
+    }
+
+    .aurum-profile-post p {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      line-height: 1.7;
+    }
+
+    .aurum-profile-post-media {
+      display: block;
+      max-width: 100%;
+      max-height: 360px;
+      object-fit: contain;
+      border-radius: 10px;
+      margin-top: 12px;
+    }
+
+    .aurum-profile-loading {
+      min-height: 240px;
+      display: grid;
+      place-content: center;
+      text-align: center;
+      color: var(--color-text-muted);
+    }
+
+    .profile-loading-mark {
+      font-family: var(--font-display);
+      color: var(--color-gold);
+      font-size: 48px;
+    }
+
+    @media (max-width: 850px) {
+      .aurum-profile-layout {
+        grid-template-columns: 1fr;
+      }
+
+      .aurum-profile-sidebar {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 600px) {
+      .aurum-profile-page {
+        gap: 18px;
+      }
+
+      .aurum-profile-identity {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 14px;
+        padding: 0 20px;
+        margin-top: -42px;
+      }
+
+      .aurum-profile-photo,
+      .aurum-profile-photo-placeholder {
+        width: 88px;
+        height: 88px;
+      }
+
+      .aurum-profile-identity-copy {
+        padding-bottom: 0;
+      }
+
+      .aurum-profile-action-row {
+        padding: 22px 20px;
+      }
+
+      .aurum-profile-action-row .btn {
+        flex: 1 1 100%;
+      }
+
+      .aurum-profile-sidebar {
+        grid-template-columns: 1fr;
+      }
+
+      .aurum-portfolio-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .aurum-project-cover {
+        height: 210px;
+      }
+
+      .aurum-profile-section,
+      .aurum-profile-side-card {
+        padding: 22px 18px;
+      }
+    }
+  `;
+
+  document.head.appendChild(style);
+},
   close() {
     if (this.standalone) { history.back(); return; }
     const query = new URLSearchParams(location.search);
