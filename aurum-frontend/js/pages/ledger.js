@@ -2155,7 +2155,7 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
                   data-username="${escape(username)}"
                   aria-label="View profile"
                 >
-                  ${AURUM.avatarInnerHTML(post.avatar_url, initials)}
+                  ${AURUM.avatarInnerHTML(post.profile_photo_url, initials)}
                 </button>
               `
               : AURUM.avatarInnerHTML(post.profile_photo_url, initials)
