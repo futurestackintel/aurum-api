@@ -984,11 +984,20 @@ window.ArenaPage = {
 
         try {
           await this.mountLivePanel(
-            panel,
-            button.dataset.contextType,
-            button.dataset.contextId,
-            false
-          );
+  panel,
+  button.dataset.contextType,
+  button.dataset.contextId,
+  false
+);
+
+/* Start playback immediately after mounting the viewer. */
+const watchAction = panel.querySelector(
+  '[data-live-action="watch"]'
+);
+
+if (watchAction) {
+  watchAction.click();
+}
         } catch (error) {
           AURUM.showToast(
             'Unable to connect to this broadcast.',
@@ -6840,11 +6849,19 @@ layout.innerHTML = `
         return;
       }
 
-	        const sponsorPanel = document.getElementById(
-          'arena-sponsor-media-management'
-        );
+	        const sponsorBreakOwner =
+  panel._sponsorBreakPollOwner ||
+  document.getElementById('arena-sponsor-media-management') ||
+  panel;
 
-        this.stopSponsorBreakPolling(sponsorPanel, panel);
+this.stopSponsorBreakPolling(
+  sponsorBreakOwner,
+  panel
+);
+
+panel._sponsorBreakPollOwner = null;
+
+this.removeSponsorBreakOverlay(panel);
       const isHost = Boolean(session.is_host);
       const isLive = session.status === 'live';
       const isReady = session.status === 'ready';
@@ -7033,9 +7050,28 @@ layout.innerHTML = `
 	  }
 
           this.bindLivePanelButtons(panel);
-      this.bindLiveParticipantControls(panel);
-      await this.loadLiveParticipantControls(panel);
-		      this.startLiveRosterSync(panel);
+this.bindLiveParticipantControls(panel);
+
+await this.loadLiveParticipantControls(panel);
+
+/* Challenge sponsor intermissions */
+if (
+  isLive &&
+  session.context_type === 'challenge'
+) {
+  const sponsorBreakOwner =
+    document.getElementById('arena-sponsor-media-management') ||
+    panel;
+
+  panel._sponsorBreakPollOwner = sponsorBreakOwner;
+
+  this.startSponsorBreakPolling(
+    sponsorBreakOwner,
+    panel
+  );
+}
+
+this.startLiveRosterSync(panel);
 
             if (sponsorPanel?._sponsorChallenge?.id === contextId) {
         this.renderSponsorPlacements(sponsorPanel);
@@ -8793,9 +8829,20 @@ async closeLiveSfuViewer(panel) {
 },
 
   closeLivePeer(panel) {
-    if (!panel) return;
+  if (!panel) return;
 
-    this.stopLiveRosterSync(panel);
+  if (panel._sponsorBreakPollOwner) {
+    this.stopSponsorBreakPolling(
+      panel._sponsorBreakPollOwner,
+      panel
+    );
+
+    panel._sponsorBreakPollOwner = null;
+  }
+
+  this.removeSponsorBreakOverlay(panel);
+
+  this.stopLiveRosterSync(panel);
 	  clearTimeout(panel._liveSfuReconnectTimer);
 
 panel._liveSfuReconnectTimer = null;
