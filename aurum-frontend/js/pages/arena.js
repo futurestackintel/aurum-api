@@ -183,114 +183,156 @@ window.ArenaPage = {
         </nav>
 
         <!-- Arena Discovery -->
-<div class="arena-discovery-heading">
-  <div>
-    <p class="arena-discovery-eyebrow">EXPLORE THE ARENA</p>
-    <h3>Discover Competitions</h3>
-    <p>
-      Explore challenges and head-to-head duels happening across AURUM.
-    </p>
-  </div>
-</div>
+<section class="arena-discovery">
 
-        <!-- Challenges panel -->
-        <div id="panel-challenges">
-  <div style="display:flex;align-items:center;justify-content:space-between;
-  flex-wrap:wrap;gap:var(--space-3);margin-bottom:var(--space-3);">
-
-  <div style="
-  display:flex;
-  flex-direction:column;
-  gap:var(--space-3);
-  margin-bottom:var(--space-4);
-">
-  <div class="arena-tabs">
-    <button class="arena-tab active" data-status="active">Active</button>
-    <button class="arena-tab" data-status="upcoming">Upcoming</button>
-    <button class="arena-tab" data-status="completed">Completed</button>
-  </div>
-
-  <div style="
-    display:grid;
-    grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
-    gap:var(--space-2);
-  ">
-    <input
-      id="arena-skill-filter"
-      class="form-input"
-      type="search"
-      maxlength="80"
-      placeholder="Filter by skill..."
-    />
-
-    <select id="arena-challenge-type" class="form-input">
-      <option value="">All challenge types</option>
-      <option value="revenue">Revenue</option>
-      <option value="deals_closed">Deals Closed</option>
-      <option value="growth">Growth</option>
-      <option value="savings">Savings</option>
-      <option value="custom">Custom</option>
-      <option value="charity_brawl">Charity Brawl</option>
-    </select>
-
-	<select id="arena-category-filter" class="form-input">
-  <option value="">All Arena categories</option>
-  <option value="technology_programming">Technology & Programming</option>
-  <option value="business_entrepreneurship">Business & Entrepreneurship</option>
-  <option value="design_creativity">Design & Creativity</option>
-  <option value="gaming">Gaming</option>
-  <option value="education_knowledge">Education & Knowledge</option>
-  <option value="sports_fitness">Sports & Fitness</option>
-  <option value="social_impact">Social Impact</option>
-  <option value="other">Other</option>
-</select>
-
-    <select id="arena-format-filter" class="form-input">
-      <option value="">All formats</option>
-      <option value="practical_task">Practical Task</option>
-      <option value="project_submission">Project Submission</option>
-      <option value="live_demonstration">Live Demonstration</option>
-      <option value="timed_challenge">Timed Challenge</option>
-      <option value="head_to_head">Head-to-Head</option>
-      <option value="team_challenge">Team Challenge</option>
-    </select>
-  </div>
-</div>
-
-<div class="challenge-list" id="challenge-list"></div>
-
-<!-- Duel Discovery — part of Discover, not a separate Arena tab -->
-<section
-  class="arena-discovery-duels"
-  aria-labelledby="arena-duels-heading"
->
-  <div class="arena-discovery-section-heading">
+  <div class="arena-discovery-heading">
     <div>
-      <p class="arena-discovery-eyebrow">HEAD-TO-HEAD COMPETITIONS</p>
-      <h3 id="arena-duels-heading">Duels</h3>
+      <p class="arena-discovery-eyebrow">EXPLORE THE ARENA</p>
+      <h3>Discover Competitions</h3>
       <p>
-        Watch competitors face off or accept a duel invitation.
+        Find challenges, face opponents and discover competitions
+        happening across AURUM.
       </p>
     </div>
-
-    <span class="arena-discovery-duel-badge">
-      DUEL ARENA
-    </span>
   </div>
 
-  <div class="duel-marquee-wrap">
-    <div class="duel-marquee-track">
-      🎮 More game types coming soon: Reaction Time · Typing Speed
-      &nbsp;&nbsp;&nbsp;&nbsp;
-      🎮 More game types coming soon: Reaction Time · Typing Speed
-    </div>
+  <!-- Competition type selector -->
+  <div class="arena-discovery-switch" role="group"
+       aria-label="Competition type">
+
+    <button type="button"
+            class="arena-discovery-filter active"
+            data-discovery-type="all"
+            aria-pressed="true">
+      All
+    </button>
+
+    <button type="button"
+            class="arena-discovery-filter"
+            data-discovery-type="challenges"
+            aria-pressed="false">
+      <span>🏆</span> Challenges
+    </button>
+
+    <button type="button"
+            class="arena-discovery-filter"
+            data-discovery-type="duels"
+            aria-pressed="false">
+      <span>⚔️</span> Duels
+    </button>
+
   </div>
 
-  <div class="challenge-list" id="duel-list"></div>
-</section>
+  <!-- Unified discovery layout -->
+  <div class="arena-discovery-grid">
 
+    <!-- Challenges -->
+    <section class="arena-discovery-column"
+             id="arena-discovery-challenges"
+             aria-labelledby="arena-discovery-challenges-title">
+
+      <div class="arena-discovery-column-heading">
+        <div>
+          <span class="arena-discovery-column-icon">🏆</span>
+          <div>
+            <h4 id="arena-discovery-challenges-title">
+              Challenges
+            </h4>
+            <p>Open competitions and skill contests</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="arena-challenge-controls">
+
+        <div class="arena-tabs">
+          <button class="arena-tab active"
+                  data-status="active"
+                  type="button">Active</button>
+
+          <button class="arena-tab"
+                  data-status="upcoming"
+                  type="button">Upcoming</button>
+
+          <button class="arena-tab"
+                  data-status="completed"
+                  type="button">Completed</button>
         </div>
 
+        <input
+          id="arena-skill-filter"
+          class="form-input"
+          type="search"
+          maxlength="80"
+          placeholder="Search by skill..."
+        />
+
+        <select id="arena-challenge-type" class="form-input">
+          <option value="">All objectives</option>
+          <option value="revenue">Revenue</option>
+          <option value="deals_closed">Deals Closed</option>
+          <option value="growth">Growth</option>
+          <option value="savings">Savings</option>
+          <option value="custom">Custom</option>
+          <option value="charity_brawl">Charity Brawl</option>
+        </select>
+
+        <select id="arena-category-filter" class="form-input">
+          <option value="">All categories</option>
+          <option value="technology_programming">Technology & Programming</option>
+          <option value="business_entrepreneurship">Business & Entrepreneurship</option>
+          <option value="design_creativity">Design & Creativity</option>
+          <option value="gaming">Gaming</option>
+          <option value="education_knowledge">Education & Knowledge</option>
+          <option value="sports_fitness">Sports & Fitness</option>
+          <option value="social_impact">Social Impact</option>
+          <option value="other">Other</option>
+        </select>
+
+        <select id="arena-format-filter" class="form-input">
+          <option value="">All formats</option>
+          <option value="practical_task">Practical Task</option>
+          <option value="project_submission">Project Submission</option>
+          <option value="live_demonstration">Live Demonstration</option>
+          <option value="timed_challenge">Timed Challenge</option>
+          <option value="head_to_head">Head-to-Head</option>
+          <option value="team_challenge">Team Challenge</option>
+        </select>
+
+      </div>
+
+      <div class="challenge-list"
+           id="challenge-list"></div>
+
+    </section>
+
+    <!-- Duels -->
+    <section class="arena-discovery-column arena-discovery-duels"
+             id="arena-discovery-duels"
+             aria-labelledby="arena-duels-heading">
+
+      <div class="arena-discovery-column-heading">
+        <div>
+          <span class="arena-discovery-column-icon">⚔️</span>
+          <div>
+            <h4 id="arena-duels-heading">Duels</h4>
+            <p>Head-to-head competitions</p>
+          </div>
+        </div>
+
+        <span class="arena-discovery-duel-badge">
+          DUEL ARENA
+        </span>
+      </div>
+
+      <div class="challenge-list"
+           id="duel-list"></div>
+
+    </section>
+
+  </div>
+
+</section>
 		      <!-- AURUM ARENA — LIVE NOW -->
       <section
         id="panel-live-now"
@@ -1052,6 +1094,68 @@ document.getElementById('arena-skill-filter')
     clearTimeout(skillFilterTimer);
     skillFilterTimer = setTimeout(reloadChallengeFilters, 350);
   });
+	      /* Discover competition type selector */
+    this.container
+      .querySelectorAll('[data-discovery-type]')
+      .forEach(button => {
+        button.addEventListener('click', () => {
+          const selected = button.dataset.discoveryType;
+
+          this.container
+            .querySelectorAll('[data-discovery-type]')
+            .forEach(item => {
+              const active = item === button;
+
+              item.classList.toggle('active', active);
+              item.setAttribute(
+                'aria-pressed',
+                String(active)
+              );
+            });
+
+          const challenges = document.getElementById(
+            'arena-discovery-challenges'
+          );
+
+          const duels = document.getElementById(
+            'arena-discovery-duels'
+          );
+
+          if (challenges) {
+            challenges.style.display =
+              selected === 'duels' ? 'none' : '';
+          }
+
+          if (duels) {
+            duels.style.display =
+              selected === 'challenges' ? 'none' : '';
+          }
+
+          const grid = this.container.querySelector(
+            '.arena-discovery-grid'
+          );
+
+          if (grid) {
+            grid.dataset.discoveryMode = selected;
+          }
+        });
+      });
+
+    /* Open existing Challenge detail flow */
+    document.getElementById('challenge-list')
+      ?.addEventListener('click', event => {
+        const button = event.target.closest(
+          '[data-challenge-id]'
+        );
+
+        if (!button) return;
+
+        const challengeId = button.dataset.challengeId;
+
+        if (challengeId) {
+          this.openChallengeDetail(challengeId);
+        }
+      });
     /* Create challenge modal */
     /* AURUM Challenge Studio */
 /* Unified Arena creation selector */
@@ -1727,6 +1831,181 @@ const format =
       this.updateStats([]);
       AURUM.showToast('Could not load challenges.', 'error');
     }
+  },
+
+	  renderChallenges(challenges = []) {
+    const list = document.getElementById('challenge-list');
+    if (!list) return;
+
+    if (!Array.isArray(challenges) || !challenges.length) {
+      list.innerHTML = `
+        <div class="arena-discovery-empty">
+          <div class="arena-discovery-empty-icon">🏆</div>
+          <h4>No challenges found</h4>
+          <p>
+            There are no competitions matching these filters.
+            Try another category or check back soon.
+          </p>
+        </div>
+      `;
+      return;
+    }
+
+    const escape = value => {
+      const element = document.createElement('div');
+      element.textContent = value == null ? '' : String(value);
+      return element.innerHTML;
+    };
+
+    const categoryLabels = {
+      technology_programming: 'Technology & Programming',
+      business_entrepreneurship: 'Business & Entrepreneurship',
+      design_creativity: 'Design & Creativity',
+      gaming: 'Gaming',
+      education_knowledge: 'Education & Knowledge',
+      sports_fitness: 'Sports & Fitness',
+      social_impact: 'Social Impact',
+      other: 'Other'
+    };
+
+    const objectiveLabels = {
+      revenue: 'Revenue Competition',
+      deals_closed: 'Deals Closed',
+      growth: 'Growth',
+      savings: 'Cost Savings',
+      custom: 'Custom Competition',
+      charity_brawl: 'Charity Challenge'
+    };
+
+    const formatLabels = {
+      practical_task: 'Practical Task',
+      project_submission: 'Project Submission',
+      live_demonstration: 'Live Demonstration',
+      timed_challenge: 'Timed Challenge',
+      head_to_head: 'Head-to-Head',
+      team_challenge: 'Team Challenge'
+    };
+
+    list.innerHTML = challenges.map((challenge, index) => {
+      const id = escape(challenge.id);
+      const title = escape(challenge.title || 'Untitled Challenge');
+
+      const category = categoryLabels[challenge.category]
+        || 'Other';
+
+      const objective = objectiveLabels[challenge.type]
+        || escape(String(challenge.type || 'Competition')
+          .replace(/_/g, ' '));
+
+      const format = formatLabels[challenge.competition_format]
+        || 'Competition';
+
+      const status = escape(
+        String(challenge.status || 'open').replace(/_/g, ' ')
+      );
+
+      const participants = Number(
+        challenge.entries ?? challenge.participant_count ?? 0
+      ) || 0;
+
+      const currency = challenge.currency_code || 'USD';
+
+      const pool = this.formatChallengeMoney(
+        challenge.pool_amount || 0,
+        currency
+      );
+
+      const skill = escape(
+        challenge.primary_skill || 'Open to skilled participants'
+      );
+
+      const description = escape(
+        challenge.description || 'Explore the competition details.'
+      );
+
+      const timeLeft = this.getTimeLeft(challenge.ends_at);
+
+      const tags = Array.isArray(challenge.skill_tags)
+        ? challenge.skill_tags.slice(0, 4)
+        : [];
+
+      return `
+        <article class="challenge-card arena-challenge-card card fade-in"
+                 data-challenge-card="${id}"
+                 style="animation-delay:${index * 55}ms;">
+
+          <div class="arena-challenge-card-top">
+
+            <span class="arena-challenge-type-badge">
+              🏆 CHALLENGE
+            </span>
+
+            <span class="arena-challenge-status">
+              ${status}
+            </span>
+
+          </div>
+
+          <div class="arena-challenge-card-heading">
+
+            <div class="arena-challenge-card-icon">
+              🏆
+            </div>
+
+            <div class="arena-challenge-card-copy">
+              <h4>${title}</h4>
+              <p>${skill}</p>
+            </div>
+
+          </div>
+
+          <p class="arena-challenge-description">
+            ${description}
+          </p>
+
+          <div class="arena-challenge-tags">
+            <span>${escape(category)}</span>
+            <span>${escape(objective)}</span>
+            <span>${escape(format)}</span>
+          </div>
+
+          ${tags.length ? `
+            <div class="arena-challenge-skills">
+              ${tags.map(tag => `
+                <span>${escape(tag)}</span>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          <div class="arena-challenge-prize">
+
+            <div>
+              <span>PRIZE POOL</span>
+              <strong>${escape(pool)}</strong>
+            </div>
+
+            <div>
+              <span>PARTICIPANTS</span>
+              <strong>${participants}</strong>
+            </div>
+
+            <div>
+              <span>TIME LEFT</span>
+              <strong>${escape(timeLeft)}</strong>
+            </div>
+
+          </div>
+
+          <button
+            type="button"
+            class="btn btn-primary btn-full arena-open-challenge"
+            data-challenge-id="${id}">
+            View Challenge →
+          </button>
+
+        </article>
+      `;
+    }).join('');
   },
 	
   async openChallengeDetail(id) {
@@ -12639,6 +12918,458 @@ if (Number(prizeTarget) > 0) {
     transition-duration: 0.01ms !important;
   }
 }
+
+      /* =========================================
+         PREMIUM DISCOVER EXPERIENCE
+      ========================================= */
+
+      .arena-wrap,
+      .arena-discovery,
+      .arena-discovery-grid,
+      .arena-discovery-column {
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      .arena-discovery {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        width: 100%;
+      }
+
+      .arena-discovery-heading h3 {
+        font-size: clamp(21px, 3vw, 29px);
+        font-weight: 600;
+        letter-spacing: -0.035em;
+        margin: 4px 0;
+      }
+
+      .arena-discovery-heading p:last-child {
+        max-width: 580px;
+        color: var(--color-text-muted);
+        font-size: 13px;
+        line-height: 1.6;
+      }
+
+      .arena-discovery-switch {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px;
+        width: fit-content;
+        max-width: 100%;
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: 14px;
+      }
+
+      .arena-discovery-filter {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        min-height: 39px;
+        padding: 8px 15px;
+        border: 1px solid transparent;
+        border-radius: 10px;
+        background: transparent;
+        color: var(--color-text-muted);
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: all .2s ease;
+      }
+
+      .arena-discovery-filter.active {
+        color: var(--color-gold);
+        background: var(--color-gold-glow);
+        border-color: var(--color-border-gold);
+      }
+
+      .arena-discovery-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+        gap: 18px;
+        width: 100%;
+      }
+
+      .arena-discovery-column {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        min-width: 0;
+        padding: 15px;
+        border: 1px solid var(--color-border);
+        border-radius: 17px;
+        background: var(--color-surface);
+      }
+
+      .arena-discovery-column-heading,
+      .arena-discovery-column-heading > div {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .arena-discovery-column-heading {
+        justify-content: space-between;
+        padding-bottom: 13px;
+        border-bottom: 1px solid var(--color-border);
+      }
+
+      .arena-discovery-column-heading h4 {
+        font-size: 15px;
+        font-weight: 650;
+        margin: 0;
+      }
+
+      .arena-discovery-column-heading p {
+        color: var(--color-text-muted);
+        font-size: 11px;
+        margin-top: 3px;
+      }
+
+      .arena-discovery-column-icon {
+        display: grid;
+        place-items: center;
+        width: 39px;
+        height: 39px;
+        flex-shrink: 0;
+        border-radius: 12px;
+        background: var(--color-gold-glow);
+        border: 1px solid var(--color-border-gold);
+        font-size: 18px;
+      }
+
+      .arena-discovery-duel-badge {
+        color: var(--color-gold);
+        border: 1px solid var(--color-border-gold);
+        background: var(--color-gold-glow);
+        border-radius: 20px;
+        padding: 5px 8px;
+        font-size: 8px;
+        letter-spacing: .08em;
+        white-space: nowrap;
+      }
+
+      .arena-challenge-controls {
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        min-width: 0;
+      }
+
+      .arena-challenge-controls .form-input {
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      .arena-challenge-controls .arena-tabs {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 4px;
+        padding: 4px;
+        background: var(--color-surface-2);
+        border-radius: 10px;
+      }
+
+      .arena-challenge-controls .arena-tab {
+        padding: 9px 5px;
+        text-align: center;
+        font-size: 11px;
+        white-space: nowrap;
+      }
+
+      .arena-discovery-column .challenge-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-width: 0;
+        width: 100%;
+      }
+
+      .arena-challenge-card {
+        min-width: 0;
+        width: 100%;
+        padding: 15px;
+        gap: 13px;
+        border: 1px solid var(--color-border);
+        border-radius: 14px;
+        background: var(--color-surface-2);
+      }
+
+      .arena-challenge-card-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 7px;
+      }
+
+      .arena-challenge-type-badge,
+      .arena-challenge-status {
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: .07em;
+        text-transform: uppercase;
+      }
+
+      .arena-challenge-type-badge {
+        color: var(--color-gold);
+      }
+
+      .arena-challenge-status {
+        padding: 5px 8px;
+        border-radius: 20px;
+        background: var(--color-gold-glow);
+        color: var(--color-gold);
+      }
+
+      .arena-challenge-card-heading {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        min-width: 0;
+      }
+
+      .arena-challenge-card-icon {
+        display: grid;
+        place-items: center;
+        width: 42px;
+        height: 42px;
+        flex-shrink: 0;
+        border-radius: 12px;
+        background: var(--color-gold-glow);
+        font-size: 20px;
+      }
+
+      .arena-challenge-card-copy {
+        min-width: 0;
+      }
+
+      .arena-challenge-card-copy h4 {
+        font-size: 14px;
+        font-weight: 650;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+      }
+
+      .arena-challenge-card-copy p {
+        margin-top: 3px;
+        color: var(--color-text-muted);
+        font-size: 11px;
+      }
+
+      .arena-challenge-description {
+        color: var(--color-text-muted);
+        font-size: 12px;
+        line-height: 1.6;
+        overflow-wrap: anywhere;
+      }
+
+      .arena-challenge-tags,
+      .arena-challenge-skills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .arena-challenge-tags span,
+      .arena-challenge-skills span {
+        max-width: 100%;
+        padding: 5px 8px;
+        border-radius: 7px;
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        color: var(--color-text-muted);
+        font-size: 9px;
+        overflow-wrap: anywhere;
+      }
+
+      .arena-challenge-prize {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 7px;
+        padding: 11px 8px;
+        border-radius: 10px;
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+      }
+
+      .arena-challenge-prize > div {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        min-width: 0;
+        text-align: center;
+      }
+
+      .arena-challenge-prize span {
+        color: var(--color-text-muted);
+        font-size: 8px;
+        letter-spacing: .05em;
+      }
+
+      .arena-challenge-prize strong {
+        color: var(--color-text);
+        font-size: 11px;
+        overflow-wrap: anywhere;
+      }
+
+      .arena-challenge-prize > div:first-child strong {
+        color: var(--color-gold);
+      }
+
+      .arena-discovery-empty {
+        padding: 25px 14px;
+        text-align: center;
+        border: 1px dashed var(--color-border);
+        border-radius: 13px;
+      }
+
+      .arena-discovery-empty-icon {
+        font-size: 27px;
+        margin-bottom: 9px;
+      }
+
+      .arena-discovery-empty h4 {
+        font-size: 14px;
+        margin-bottom: 5px;
+      }
+
+      .arena-discovery-empty p {
+        color: var(--color-text-muted);
+        font-size: 11px;
+        line-height: 1.6;
+      }
+
+      .arena-discovery-grid[data-discovery-mode="challenges"] {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .arena-discovery-grid[data-discovery-mode="duels"] {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .arena-discovery-grid[data-discovery-mode="challenges"]
+      #arena-discovery-duels,
+      .arena-discovery-grid[data-discovery-mode="duels"]
+      #arena-discovery-challenges {
+        display: none;
+      }
+
+      .arena-wrap,
+      .arena-wrap * {
+        box-sizing: border-box;
+      }
+
+      @media (max-width: 760px) {
+        .arena-wrap {
+          padding: 12px;
+          gap: 15px;
+          width: 100%;
+          overflow-x: clip;
+        }
+
+        .arena-header {
+          align-items: center;
+          gap: 10px;
+        }
+
+        .arena-title {
+          font-size: 25px;
+        }
+
+        .arena-header-description {
+          font-size: 11px;
+          line-height: 1.5;
+        }
+
+        .arena-stats {
+          gap: 7px;
+          padding: 11px 7px;
+        }
+
+        .arena-stat-value {
+          font-size: 13px;
+        }
+
+        .arena-stat-label {
+          font-size: 8px;
+          text-align: center;
+        }
+
+        .arena-discovery-grid {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 13px;
+        }
+
+        .arena-discovery-column {
+          padding: 12px;
+          border-radius: 14px;
+        }
+
+        .arena-discovery-switch {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          width: 100%;
+        }
+
+        .arena-discovery-filter {
+          min-width: 0;
+          padding: 9px 4px;
+          font-size: 11px;
+        }
+
+        .arena-challenge-card {
+          padding: 12px;
+        }
+
+        .duel-vs-row-v2 {
+          padding: 12px 7px;
+        }
+
+        .duel-combatant-name {
+          max-width: 100px;
+        }
+
+        .arena-discovery-column .challenge-title {
+          white-space: normal;
+          overflow-wrap: anywhere;
+        }
+      }
+
+      @media (max-width: 380px) {
+        .arena-wrap {
+          padding: 9px;
+        }
+
+        .arena-discovery-column {
+          padding: 10px;
+        }
+
+        .arena-challenge-prize {
+          gap: 3px;
+          padding: 9px 4px;
+        }
+
+        .arena-challenge-prize span {
+          font-size: 7px;
+        }
+
+        .arena-challenge-prize strong {
+          font-size: 10px;
+        }
+
+        .arena-discovery-column-heading p {
+          font-size: 10px;
+        }
+      }
 
     `;
     document.head.appendChild(style);
