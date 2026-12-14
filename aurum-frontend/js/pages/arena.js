@@ -116,6 +116,18 @@ window.ArenaPage = {
       <option value="charity_brawl">Charity Brawl</option>
     </select>
 
+	<select id="arena-category-filter" class="form-input">
+  <option value="">All Arena categories</option>
+  <option value="technology_programming">Technology & Programming</option>
+  <option value="business_entrepreneurship">Business & Entrepreneurship</option>
+  <option value="design_creativity">Design & Creativity</option>
+  <option value="gaming">Gaming</option>
+  <option value="education_knowledge">Education & Knowledge</option>
+  <option value="sports_fitness">Sports & Fitness</option>
+  <option value="social_impact">Social Impact</option>
+  <option value="other">Other</option>
+</select>
+
     <select id="arena-format-filter" class="form-input">
       <option value="">All formats</option>
       <option value="practical_task">Practical Task</option>
@@ -770,6 +782,9 @@ const reloadChallengeFilters = () => {
   this.loadChallenges(activeTab);
 };
 
+	  document.getElementById('arena-category-filter')
+  ?.addEventListener('change', reloadChallengeFilters);
+
 document.getElementById('arena-challenge-type')
   ?.addEventListener('change', reloadChallengeFilters);
 
@@ -784,10 +799,11 @@ document.getElementById('arena-skill-filter')
     skillFilterTimer = setTimeout(reloadChallengeFilters, 350);
   });
     /* Create challenge modal */
-    document.getElementById('btn-create-challenge')
-      ?.addEventListener('click', () => {
-        document.getElementById('create-modal').style.display = 'flex';
-      });
+    /* AURUM Challenge Studio */
+document.getElementById('btn-create-challenge')
+  ?.addEventListener('click', () => {
+    window.ArenaChallengeStudio?.open();
+  });
     document.getElementById('btn-cancel-challenge')
       ?.addEventListener('click', () => {
         document.getElementById('create-modal').style.display = 'none';
@@ -1090,6 +1106,8 @@ const skill =
 
 const format =
   document.getElementById('arena-format-filter')?.value || undefined;
+		const category =
+  document.getElementById('arena-category-filter')?.value || undefined;
 
     try {
       const data = await AURUM.ArenaAPI.getChallenges(
@@ -1098,7 +1116,8 @@ const format =
   backendStatus,
   challengeType,
   skill,
-  format
+  format,
+  category
 );
 
       const challenges = data.challenges || [];
@@ -10676,6 +10695,7 @@ if (Number(prizeTarget) > 0) {
       });
 
       document.getElementById('create-modal').style.display = 'none';
+		window.ArenaChallengeStudio?.clearDraft();
 
       [
   'ch-title',
