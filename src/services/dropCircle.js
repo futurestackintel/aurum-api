@@ -7285,28 +7285,17 @@ export async function getMyArenaActivities(userId, db) {
     userId
   ).all();
 
-  const { results: duels = [] } = await db.prepare(`
+    const { results: duels = [] } = await db.prepare(`
     SELECT
-      d.id,
-      d.title,
-      d.status,
-      d.created_at,
-      d.ends_at,
-      d.duel_type,
-      d.quick_game_type,
-      d.challenger_id,
-      d.target_id,
-      d.winner_id,
-      d.dispute_status,
-      d.dispute_deadline,
-      d.duel_tip_amount,
-      d.resolved_at,
+      d.*,
 
       uc.username AS challenger_username,
       uc.avatar_url AS challenger_avatar_url,
 
       ut.username AS target_username,
       ut.avatar_url AS target_avatar_url,
+
+      uw.username AS winner_username,
 
       CASE
         WHEN d.challenger_id = ? THEN 1
@@ -7332,8 +7321,14 @@ export async function getMyArenaActivities(userId, db) {
 
     FROM duels d
 
-    JOIN users uc ON uc.id = d.challenger_id
-    JOIN users ut ON ut.id = d.target_id
+    JOIN users uc
+      ON uc.id = d.challenger_id
+
+    JOIN users ut
+      ON ut.id = d.target_id
+
+    LEFT JOIN users uw
+      ON uw.id = d.winner_id
 
     WHERE d.challenger_id = ?
        OR d.target_id = ?
