@@ -309,7 +309,6 @@ async function publicProfile(pathUsername, request, env) {
 
 async function updateProfile(request, env) {
   const viewer = await resolveViewer(request, env, true);
-
   if (viewer.error) return viewer.error;
 
   let body;
@@ -344,31 +343,22 @@ async function updateProfile(request, env) {
     values[field] = value || null;
   }
 
-  if (
-    values.website_url &&
-    !validWebURL(values.website_url)
-  ) {
-    return json({ error: 'Website URL must use HTTP or HTTPS.' }, 400);
+  if (values.website_url && !validWebURL(values.website_url)) {
+    return json({
+      error: 'Website URL must use HTTP or HTTPS.',
+    }, 400);
   }
 
-  if (body.skills !== undefined) {
-    values.skills_json = cleanList(body.skills, 20, 40);
+  for (const field of ['skills', 'interests']) {
+    if (body[field] === undefined) continue;
 
-    if (!values.skills_json) {
-      return json({ error: 'Invalid skills list.' }, 400);
+    const cleaned = cleanList(body[field], 20, 40);
+
+    if (!cleaned) {
+      return json({ error: `Invalid ${field} list.` }, 400);
     }
 
-    values.skills_json = JSON.stringify(values.skills_json);
-  }
-
-  if (body.interests !== undefined) {
-    values.interests_json = cleanList(body.interests, 20, 40);
-
-    if (!values.interests_json) {
-      return json({ error: 'Invalid interests list.' }, 400);
-    }
-
-    values.interests_json = JSON.stringify(values.interests_json);
+    values[`${field}_json`] = JSON.stringify(cleaned);
   }
 
   if (body.social_links !== undefined) {
@@ -380,12 +370,22 @@ async function updateProfile(request, env) {
 
     const cleanLinks = {};
 
-    for (const key of ['linkedin', 'github', 'x', 'instagram', 'website']) {
+    for (const key of [
+      'linkedin',
+      'github',
+      'x',
+      'instagram',
+      'website',
+    ]) {
       const value = links[key];
 
       if (!value) continue;
 
-      if (typeof value !== 'string' || value.length > 2048 || !validWebURL(value)) {
+      if (
+        typeof value !== 'string' ||
+        value.length > 2048 ||
+        !validWebURL(value)
+      ) {
         return json({ error: `Invalid ${key} link.` }, 400);
       }
 
@@ -397,14 +397,44 @@ async function updateProfile(request, env) {
 
   if (body.profile_photo_visible !== undefined) {
     if (typeof body.profile_photo_visible !== 'boolean') {
-      return json({ error: 'Photo visibility must be a boolean.' }, 400);
+      return json({
+        error: 'Photo visibility must be a boolean.',
+      }, 400);
     }
 
     values.profile_photo_visible = body.profile_photo_visible ? 1 : 0;
   }
 
-  const now = new Date().toISOString();
+  // Only media owned by this member and uploaded for the correct
+  // purpose can become a profile photo or cover image.
+  for (const [field, purpose] of [
+    ['profile_photo_media_id', 'photo'],
+    ['cover_media_id', 'cover'],
+  ]) {
+    if (body[field] === undefined) continue;
 
+    const mediaId = body[field] || null;
+
+    if (mediaId !== null) {
+      const media = await env.DB.prepare(`
+        SELECT id
+        FROM profile_media_assets
+        WHERE id = ?
+          AND owner_id = ?
+          AND purpose = ?
+      `).bind(mediaId, viewer.id, purpose).first();
+
+      if (!media) {
+        return json({
+          error: `Invalid ${field.replaceAll('_', ' ')}.`,
+        }, 400);
+      }
+    }
+
+    values[field] = mediaId;
+  }
+
+  const now = new Date().toISOString();
   const current = await profileDetails(env.DB, viewer.id);
 
   const merged = {
@@ -414,6 +444,8 @@ async function updateProfile(request, env) {
     skills_json: current?.skills_json || '[]',
     interests_json: current?.interests_json || '[]',
     social_links_json: current?.social_links_json || '{}',
+    profile_photo_media_id: current?.profile_photo_media_id || null,
+    cover_media_id: current?.cover_media_id || null,
     profile_photo_visible: current?.profile_photo_visible ?? 1,
     ...values,
   };
@@ -427,11 +459,13 @@ async function updateProfile(request, env) {
       skills_json,
       interests_json,
       social_links_json,
+      profile_photo_media_id,
+      cover_media_id,
       profile_photo_visible,
       created_at,
       updated_at
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(user_id) DO UPDATE SET
       headline = excluded.headline,
       location = excluded.location,
@@ -439,6 +473,8 @@ async function updateProfile(request, env) {
       skills_json = excluded.skills_json,
       interests_json = excluded.interests_json,
       social_links_json = excluded.social_links_json,
+      profile_photo_media_id = excluded.profile_photo_media_id,
+      cover_media_id = excluded.cover_media_id,
       profile_photo_visible = excluded.profile_photo_visible,
       updated_at = excluded.updated_at
   `).bind(
@@ -449,124 +485,15 @@ async function updateProfile(request, env) {
     merged.skills_json,
     merged.interests_json,
     merged.social_links_json,
+    merged.profile_photo_media_id,
+    merged.cover_media_id,
     merged.profile_photo_visible,
     now,
     now
   ).run();
 
   return json({ success: true });
-}
-
-async function uploadProfileMedia(request, env) {
-  const viewer = await resolveViewer(request, env, true);
-
-  if (viewer.error) return viewer.error;
-
-  const bucket = env.AURUM_MEDIA;
-
-  if (!bucket) {
-    return json({ error: 'Profile media storage is unavailable.' }, 503);
-  }
-
-  const contentType = request.headers.get('Content-Type') || '';
-
-  if (!contentType.toLowerCase().includes('multipart/form-data')) {
-    return json({ error: 'Multipart image upload required.' }, 415);
-  }
-
-  let form;
-
-  try {
-    form = await request.formData();
-  } catch {
-    return json({ error: 'Could not read uploaded image.' }, 400);
-  }
-
-  const file = form.get('file');
-  const purpose = String(form.get('purpose') || '');
-
-  if (!file || typeof file.arrayBuffer !== 'function') {
-    return json({ error: 'Choose an image first.' }, 400);
-  }
-
-  if (!['photo', 'cover', 'project'].includes(purpose)) {
-    return json({ error: 'Invalid image purpose.' }, 400);
-  }
-
-  const mimeType = String(file.type || '').toLowerCase();
-
-  if (!IMAGE_TYPES[mimeType]) {
-    return json({ error: 'Use JPEG, PNG or WebP images.' }, 415);
-  }
-
-  if (!file.size || file.size > MAX_IMAGE_BYTES) {
-    return json({ error: 'Images must not exceed 8 MB.' }, 413);
-  }
-
-  if (!await mediaFileIsValid(file, mimeType)) {
-    return json({ error: 'The image file is invalid.' }, 415);
-  }
-
-  const id = crypto.randomUUID();
-  const extension = IMAGE_TYPES[mimeType];
-  const objectKey = `profiles/${viewer.id}/${id}.${extension}`;
-  const now = new Date().toISOString();
-
-  try {
-    await bucket.put(objectKey, file.stream(), {
-      httpMetadata: {
-        contentType: mimeType,
-        cacheControl: 'private, no-store',
-        contentDisposition: 'inline',
-      },
-      customMetadata: {
-        assetId: id,
-        ownerId: viewer.id,
-        purpose,
-      },
-    });
-
-    try {
-      await env.DB.prepare(`
-        INSERT INTO profile_media_assets (
-          id,
-          owner_id,
-          object_key,
-          purpose,
-          mime_type,
-          size_bytes,
-          created_at
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `).bind(
-        id,
-        viewer.id,
-        objectKey,
-        purpose,
-        mimeType,
-        file.size,
-        now
-      ).run();
-    } catch (error) {
-      await bucket.delete(objectKey);
-      throw error;
-    }
-
-    return json({
-      asset: {
-        id,
-        purpose,
-        media_url: profileMediaURL(id),
-      },
-    }, 201);
-  } catch (error) {
-    console.error('Profile media upload failed:', error?.name);
-
-    return json({
-      error: 'Unable to upload this image. Please try again.',
-    }, 500);
-  }
-}
+	  }
 
 async function serveProfileMedia(id, request, env) {
   const bucket = env.AURUM_MEDIA;
