@@ -179,7 +179,7 @@ window.PublicProfilePage = {
             ${
               profile.is_owner
                 ? `<a class="btn btn-primary"
-                     href="/profile-studio.html">
+                     href="/js/pages/profile-studio.html">
                      Edit profile
                    </a>`
                 : `<button class="btn btn-primary"
