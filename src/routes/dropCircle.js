@@ -333,8 +333,11 @@ export async function handleChallengeRoutes(path, method, request, env) {
       const skill =
         url.searchParams.get('skill') ?? undefined;
 
-      const format =
+            const format =
         url.searchParams.get('format') ?? undefined;
+
+      const category =
+        url.searchParams.get('category') ?? undefined;
 
       const challenges = await getChallenges(
         limit,
@@ -344,7 +347,8 @@ export async function handleChallengeRoutes(path, method, request, env) {
         type,
         skill,
         format,
-        viewer?.id ?? null
+        viewer?.id ?? null,
+        category
       );
 
       return jsonResponse({ challenges });
