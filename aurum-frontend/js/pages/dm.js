@@ -40,8 +40,8 @@ const DmPage = {
         </div>
         <div id="dm-list" class="dm-list">
           ${channels.map(c => `
-            <div class="dm-list-item" data-channel-id="${c.channel_id}" data-username="${this.escapeHTML(c.other_username)}" data-avatar="${this.escapeHTML(c.other_avatar_url || '')}">
-              <div class="avatar avatar-sm dm-list-avatar">${AURUM.avatarInnerHTML(c.other_avatar_url, this.escapeHTML(c.other_username).charAt(0).toUpperCase())}</div>
+            <div class="dm-list-item" data-channel-id="${c.channel_id}" data-username="${this.escapeHTML(c.other_username)}" data-profile-photo="${this.escapeHTML(c.other_profile_photo_url || '')}">
+  <div class="avatar avatar-sm dm-list-avatar">${AURUM.avatarInnerHTML(c.other_profile_photo_url, this.escapeHTML(c.other_username).charAt(0).toUpperCase())}</div>
               <div class="dm-list-info">
                 <p class="dm-list-name">${this.escapeHTML(c.other_username)}</p>
               <p class="dm-list-preview">${c.last_message ? this.escapeHTML(c.last_message) : 'No messages yet'}</p>
@@ -52,7 +52,11 @@ const DmPage = {
         </div>`;
       document.querySelectorAll('.dm-list-item').forEach(item => {
         item.addEventListener('click', () => {
-          this.openThread(item.dataset.channelId, item.dataset.username, item.dataset.avatar);
+          this.openThread(
+  item.dataset.channelId,
+  item.dataset.username,
+  item.dataset.profilePhoto
+);
         });
       });
     } catch (err) {
@@ -399,7 +403,11 @@ const DmPage = {
       const channel = (channels || []).find(c => String(c.channel_id) === String(channelId));
       if (!channel) throw new Error('Conversation is unavailable.');
       App.navigate('messages');
-      this.openThread(channel.channel_id, channel.other_username, channel.other_avatar_url);
+      this.openThread(
+  channel.channel_id,
+  channel.other_username,
+  channel.other_profile_photo_url
+);
     } catch (error) { AURUM.showToast(error.message || 'Could not open conversation.', 'error'); }
   },
 
