@@ -277,14 +277,20 @@ export async function getSkillRankings(
     combined AS (
       SELECT
         u.id AS user_id,
-        u.username,
-        u.avatar_url,
+u.username,
+CASE
+  WHEN COALESCE(upd.profile_photo_visible, 1) = 0 THEN NULL
+  WHEN upd.profile_photo_media_id IS NULL THEN NULL
+  ELSE '/api/profile/media/' || upd.profile_photo_media_id
+END AS profile_photo_url,
         COALESCE(c.first_places, 0) AS first_places,
         COALESCE(c.second_places, 0) AS second_places,
         COALESCE(c.third_places, 0) AS third_places,
         COALESCE(e.verified_work, 0) AS verified_work,
         COALESCE(e.verified_credentials, 0) AS verified_credentials
       FROM users u
+			LEFT JOIN user_profile_details upd
+  ON upd.user_id = u.id
       LEFT JOIN competition c ON c.user_id = u.id
       LEFT JOIN evidence e ON e.user_id = u.id
             WHERE u.account_deleted = 0
