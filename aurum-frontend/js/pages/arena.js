@@ -31,9 +31,10 @@ window.ArenaPage = {
   init(containerId) {
     this.container = document.getElementById(containerId);
     if (!this.container) return;
-    if (!this.initialized) {
+        if (!this.initialized) {
       this.render();
       this.loadChallenges('active');
+      this.loadDuels();
       this.initialized = true;
     }
   },
@@ -43,13 +44,100 @@ window.ArenaPage = {
       <div class="arena-wrap">
 
         <!-- Header -->
-        <div class="arena-header">
-          <div>
-            <p class="section-eyebrow">Drop Circles</p>
-            <h2 class="arena-title">The Arena</h2>
-          </div>
-          <button class="btn btn-primary btn-sm" id="btn-create-challenge">+ Create</button>
-        </div>
+<div class="arena-header">
+  <div>
+    <p class="section-eyebrow">DROP CIRCLES</p>
+    <h2 class="arena-title">The Arena</h2>
+    <p class="arena-header-description">
+      Discover competitions. Challenge abilities. Prove excellence.
+    </p>
+  </div>
+
+  <button
+    class="btn btn-primary btn-sm"
+    id="btn-create-challenge"
+    type="button"
+  >
+    + Create
+  </button>
+</div>
+
+<!-- Unified Competition Creation Selector -->
+<div
+  class="modal-overlay arena-create-choice"
+  id="arena-create-choice"
+  style="display:none;"
+>
+  <div
+    class="modal arena-create-choice-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="arena-create-choice-title"
+  >
+    <div class="modal-handle"></div>
+
+    <div class="arena-create-choice-heading">
+      <div>
+        <p class="arena-create-choice-eyebrow">AURUM ARENA</p>
+        <h3 id="arena-create-choice-title">
+          What would you like to create?
+        </h3>
+        <p>
+          Choose your competition format to continue.
+        </p>
+      </div>
+
+      <button
+        type="button"
+        class="arena-create-choice-close"
+        id="btn-close-create-choice"
+        aria-label="Close"
+      >
+        ×
+      </button>
+    </div>
+
+    <div class="arena-create-choice-grid">
+
+      <button
+        type="button"
+        class="arena-create-choice-card"
+        id="btn-create-challenge-studio"
+      >
+        <span class="arena-create-choice-icon">🏆</span>
+
+        <span class="arena-create-choice-copy">
+          <strong>Create a Challenge</strong>
+          <span>
+            Build an open competition with objectives,
+            rules, participants and a prize structure.
+          </span>
+        </span>
+
+        <span class="arena-create-choice-arrow">→</span>
+      </button>
+
+      <button
+        type="button"
+        class="arena-create-choice-card"
+        id="btn-create-duel"
+      >
+        <span class="arena-create-choice-icon">⚔️</span>
+
+        <span class="arena-create-choice-copy">
+          <strong>Create a Duel</strong>
+          <span>
+            Challenge a specific opponent to a
+            head-to-head competition.
+          </span>
+        </span>
+
+        <span class="arena-create-choice-arrow">→</span>
+      </button>
+
+    </div>
+  </div>
+</div>
 
         <!-- Stats bar -->
         <div class="arena-stats">
@@ -69,12 +157,16 @@ window.ArenaPage = {
           </div>
         </div>
 
-        <!-- Section tabs: Challenges / Duels / Crews -->
-        <div class="arena-section-tabs">
-          <button class="arena-section-tab active" data-section="challenges">Challenges</button>
-          <button class="arena-section-tab" data-section="duels">Duels</button>
-          <button class="arena-section-tab" data-section="crews">Crews</button>
-        </div>
+        <!-- Arena Discovery -->
+<div class="arena-discovery-heading">
+  <div>
+    <p class="arena-discovery-eyebrow">EXPLORE THE ARENA</p>
+    <h3>Discover Competitions</h3>
+    <p>
+      Explore challenges and head-to-head duels happening across AURUM.
+    </p>
+  </div>
+</div>
 
         <!-- Challenges panel -->
         <div id="panel-challenges">
@@ -141,29 +233,38 @@ window.ArenaPage = {
 </div>
 
 <div class="challenge-list" id="challenge-list"></div>
-        </div>
 
-                <!-- Duels panel -->
-        <div id="panel-duels" style="display:none;">
-          <div class="duel-marquee-wrap">
-            <div class="duel-marquee-track">🎮 More game types coming soon: Reaction Time · Typing Speed &nbsp;&nbsp;&nbsp;&nbsp; 🎮 More game types coming soon: Reaction Time · Typing Speed</div>
-          </div>
-          <div style="display:flex;justify-content:flex-end;margin-bottom:var(--space-3);">
-            <button class="btn btn-outline btn-sm" id="btn-create-duel">+ New Duel</button>
-          </div>
-          <div class="challenge-list" id="duel-list"></div>
-        </div>
+<!-- Duel Discovery — part of Discover, not a separate Arena tab -->
+<section
+  class="arena-discovery-duels"
+  aria-labelledby="arena-duels-heading"
+>
+  <div class="arena-discovery-section-heading">
+    <div>
+      <p class="arena-discovery-eyebrow">HEAD-TO-HEAD COMPETITIONS</p>
+      <h3 id="arena-duels-heading">Duels</h3>
+      <p>
+        Watch competitors face off or accept a duel invitation.
+      </p>
+    </div>
 
-                <!-- Crews panel -->
-        <div id="panel-crews" style="display:none;">
-          <div style="display:flex;justify-content:flex-end;gap:var(--space-2);margin-bottom:var(--space-3);">
-            <button class="btn btn-ghost btn-sm" id="btn-my-crew-invites">📨 My Invites</button>
-            <button class="btn btn-outline btn-sm" id="btn-create-crew">+ New Crew</button>
-          </div>
-          <div class="challenge-list" id="crew-list"></div>
-        </div>
+    <span class="arena-discovery-duel-badge">
+      DUEL ARENA
+    </span>
+  </div>
 
-      </div>
+  <div class="duel-marquee-wrap">
+    <div class="duel-marquee-track">
+      🎮 More game types coming soon: Reaction Time · Typing Speed
+      &nbsp;&nbsp;&nbsp;&nbsp;
+      🎮 More game types coming soon: Reaction Time · Typing Speed
+    </div>
+  </div>
+
+  <div class="challenge-list" id="duel-list"></div>
+</section>
+
+        </div>
 
       <!-- Create Crew Battle Modal -->
       <div class="modal-overlay" id="create-crew-battle-modal" style="display:none;">
@@ -800,9 +901,34 @@ document.getElementById('arena-skill-filter')
   });
     /* Create challenge modal */
     /* AURUM Challenge Studio */
+/* Unified Arena creation selector */
 document.getElementById('btn-create-challenge')
   ?.addEventListener('click', () => {
+    const choice = document.getElementById('arena-create-choice');
+    if (choice) choice.style.display = 'flex';
+  });
+
+/* Open Challenge Studio */
+document.getElementById('btn-create-challenge-studio')
+  ?.addEventListener('click', () => {
+    const choice = document.getElementById('arena-create-choice');
+    if (choice) choice.style.display = 'none';
+
     window.ArenaChallengeStudio?.open();
+  });
+
+/* Close creation selector */
+document.getElementById('btn-close-create-choice')
+  ?.addEventListener('click', () => {
+    const choice = document.getElementById('arena-create-choice');
+    if (choice) choice.style.display = 'none';
+  });
+
+document.getElementById('arena-create-choice')
+  ?.addEventListener('click', e => {
+    if (e.target.id === 'arena-create-choice') {
+      e.currentTarget.style.display = 'none';
+    }
   });
     document.getElementById('btn-cancel-challenge')
       ?.addEventListener('click', () => {
@@ -825,18 +951,17 @@ document.getElementById('btn-create-challenge')
 
     /* Create duel modal */
     document.getElementById('btn-create-duel')
-      ?.addEventListener('click', () => {
-        document.getElementById('create-duel-modal').style.display = 'flex';
-      });
-    document.getElementById('btn-cancel-duel')
-      ?.addEventListener('click', () => {
-        document.getElementById('create-duel-modal').style.display = 'none';
-      });
-    document.getElementById('create-duel-modal')
-      ?.addEventListener('click', e => {
-        if (e.target.id === 'create-duel-modal')
-          e.target.style.display = 'none';
-      });
+  ?.addEventListener('click', () => {
+    const choice = document.getElementById('arena-create-choice');
+
+    if (choice) choice.style.display = 'none';
+
+    const duelModal = document.getElementById('create-duel-modal');
+
+    if (duelModal) {
+      duelModal.style.display = 'flex';
+    }
+  });
     document.getElementById('btn-submit-duel')
       ?.addEventListener('click', () => this.submitDuel());
     document.getElementById('duel-format')
@@ -1071,15 +1196,13 @@ document.getElementById('btn-create-challenge')
   },
 
   switchSection(section) {
-    ['challenges', 'duels', 'crews'].forEach(s => {
-      const el = document.getElementById(`panel-${s}`);
-      if (el) el.style.display = s === section ? 'block' : 'none';
-    });
-    this.activeTab = section;
-    if (section === 'challenges') this.loadChallenges('active');
-    if (section === 'duels')      this.loadDuels();
-    if (section === 'crews')      this.loadCrews();
-  },
+  if (section !== 'discover') return;
+
+  this.activeTab = 'discover';
+
+  this.loadChallenges('active');
+  this.loadDuels();
+},
 
   /* --------------------------------------------------
      CHALLENGES
