@@ -816,6 +816,16 @@
       <p id="signup-error" style="color:var(--color-danger);font-size:var(--text-sm);text-align:center;display:none;"></p>
     </div>
 
+	        <div id="account-recovery" style="display:none;margin-top:16px;">
+        <p style="font-size:var(--text-sm);text-align:center;color:var(--color-text-secondary);margin-bottom:12px;">
+          Your sign-in account is ready, but AURUM account setup needs another attempt.
+          Your registration details have been retained.
+        </p>
+        <button class="btn btn-primary btn-full" id="btn-retry-registration">
+          Retry Account Setup
+        </button>
+			</div>
+
     <!-- OTP Verification -->
     <div class="auth-form-panel" id="panel-verify">
       <div class="verify-icon">✉️</div>
@@ -1212,6 +1222,106 @@
   ============================================ */
 
     let pendingSignUp = null;
+	      const AURUM_REGISTRATION_KEY = 'aurum_pending_registration';
+
+    function savePendingRegistration(username, email) {
+      sessionStorage.setItem(
+        AURUM_REGISTRATION_KEY,
+        JSON.stringify({ username, email })
+      );
+    }
+
+    function getPendingRegistration() {
+      try {
+        return JSON.parse(
+          sessionStorage.getItem(AURUM_REGISTRATION_KEY) || 'null'
+        );
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function completeAurumRegistration(username, email) {
+      if (!window.Clerk?.session) {
+        throw new Error('Your sign-in session is unavailable. Please sign in again.');
+      }
+
+      const token = await window.Clerk.session.getToken();
+
+      if (!token) {
+        throw new Error('Could not verify your sign-in session.');
+      }
+
+      AURUM.Auth.setToken(token);
+
+      const refCode = sessionStorage.getItem('aurum_ref_code') || undefined;
+
+      await AURUM.AuthAPI.register({
+        username,
+        email,
+        ref_code: refCode
+      });
+
+      // Registration must be confirmed by the authenticated account endpoint.
+      const account = await AURUM.AuthAPI.me();
+
+      if (!account?.user?.id) {
+        throw new Error('AURUM account verification was incomplete. Please retry.');
+      }
+
+      sessionStorage.removeItem(AURUM_REGISTRATION_KEY);
+      sessionStorage.removeItem('aurum_ref_code');
+
+      AURUM.ProfileCache.clear();
+
+      App.user = window.Clerk.user;
+
+      await Promise.all([
+        App.loadUserProfile(),
+        App.loadWalletBalance()
+      ]);
+
+      const recovery = document.getElementById('account-recovery');
+      if (recovery) recovery.style.display = 'none';
+
+      App.showApp();
+    }
+
+    async function retryAurumRegistration() {
+      const pending = getPendingRegistration();
+
+      if (!pending?.username || !pending?.email) {
+        AURUM.showToast(
+          'Registration details are unavailable. Please sign up again.',
+          'error'
+        );
+        return;
+      }
+
+      const button = document.getElementById('btn-retry-registration');
+      const error = document.getElementById('signup-error');
+
+      button.disabled = true;
+      button.textContent = 'Recovering Account...';
+      error.style.display = 'none';
+
+      try {
+        await completeAurumRegistration(
+          pending.username,
+          pending.email
+        );
+      } catch (err) {
+        console.error('AURUM registration recovery failed:', err);
+
+        error.textContent =
+          err.message || 'Account setup failed. Please try again.';
+
+        error.style.display = 'block';
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Retry Account Setup';
+      }
+	}
 
   // Capture referral code from URL (?ref=CODE) and persist it across
   // the signup -> OTP-verify flow, since the URL may not carry it
@@ -1329,12 +1439,34 @@
           const token = await window.Clerk.session.getToken();
           if (token) {
             AURUM.Auth.setToken(token);
-            this.user = window.Clerk.user;
-            /* Parallel: load profile + wallet simultaneously */
+                        this.user = window.Clerk.user;
+
+            const pendingRegistration = getPendingRegistration();
+
+            if (pendingRegistration) {
+              const recovery = document.getElementById('account-recovery');
+              const signupError = document.getElementById('signup-error');
+
+              if (recovery) recovery.style.display = 'block';
+
+              if (signupError) {
+                signupError.textContent =
+                  'Your AURUM account setup is incomplete. Please retry.';
+                signupError.style.display = 'block';
+              }
+
+              this.showAuth();
+              document.getElementById('auth-tabs').style.display = 'none';
+
+              return;
+            }
+
+            /* Existing authenticated account */
             await Promise.all([
               this.loadUserProfile(),
               this.loadWalletBalance(),
             ]);
+
             this.showApp();
             return;
           }
@@ -1971,24 +2103,14 @@ updateWalletInBar() {
         emailAddress: email, password, username
       });
 
-      if (attempt.status === 'complete') {
-        await window.Clerk.setActive({ session: attempt.createdSessionId });
-        const token = await window.Clerk.session.getToken();
-        AURUM.Auth.setToken(token);
-                App.user = window.Clerk.user;
-        try {
-          const refCode = sessionStorage.getItem('aurum_ref_code') || undefined;
-          await AURUM.AuthAPI.register({ username, email, ref_code: refCode });
-          sessionStorage.removeItem('aurum_ref_code');
-        } catch (regErr) {
-          console.error('Registration failed:', regErr);
-          AURUM.showToast(
-            'Account created, but profile setup failed: ' + (regErr.message || 'unknown error') +
-            '. Please contact support if features seem broken.',
-            'error', 6000
-          );
-        }
-        App.showApp();
+            if (attempt.status === 'complete') {
+        await window.Clerk.setActive({
+          session: attempt.createdSessionId
+        });
+
+        savePendingRegistration(username, email);
+
+        await completeAurumRegistration(username, email);
       } else if (attempt.status === 'missing_requirements') {
         pendingSignUp = attempt;
         await pendingSignUp.prepareEmailAddressVerification({ strategy: 'email_code' });
@@ -2032,27 +2154,19 @@ updateWalletInBar() {
 
     try {
       const result = await pendingSignUp.attemptEmailAddressVerification({ code });
-      if (result.status === 'complete') {
-        await window.Clerk.setActive({ session: result.createdSessionId });
-        const token = await window.Clerk.session.getToken();
-        AURUM.Auth.setToken(token);
-        App.user = window.Clerk.user;
+            if (result.status === 'complete') {
+        await window.Clerk.setActive({
+          session: result.createdSessionId
+        });
+
         const username = document.getElementById('signup-username').value.trim();
-        const email    = document.getElementById('signup-email').value.trim();
-        try {
-          const refCode = sessionStorage.getItem('aurum_ref_code') || undefined;
-          await AURUM.AuthAPI.register({ username, email, ref_code: refCode });
-          sessionStorage.removeItem('aurum_ref_code');
-        } catch (regErr) {
-          console.error('Registration failed:', regErr);
-          AURUM.showToast(
-            'Account created, but profile setup failed: ' + (regErr.message || 'unknown error') +
-            '. Please contact support if features seem broken.',
-            'error', 6000
-          );
-        }
+        const email = document.getElementById('signup-email').value.trim();
+
+        savePendingRegistration(username, email);
+
         pendingSignUp = null;
-        App.showApp();
+
+        await completeAurumRegistration(username, email);
       } else {
         errEl.textContent   = 'Verification incomplete. Try again.';
         errEl.style.display = 'block';
@@ -2066,6 +2180,9 @@ updateWalletInBar() {
     }
   });
 
+	    document
+    .getElementById('btn-retry-registration')
+    .addEventListener('click', retryAurumRegistration);
   /* =====================================================
      RESEND OTP
   ===================================================== */
