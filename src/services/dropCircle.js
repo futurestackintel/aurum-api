@@ -5965,7 +5965,8 @@ export async function getChallenges(
   type,
   skill,
   format,
-  viewerClerkId = null
+  viewerClerkId = null,
+  arenaCategory = null
 ) {
   const now = nowISO();
 
@@ -5981,6 +5982,22 @@ export async function getChallenges(
     'custom',
     'charity_brawl',
   ]);
+
+	  const allowedArenaCategories = new Set([
+    'technology_programming',
+    'business_entrepreneurship',
+    'design_creativity',
+    'gaming',
+    'education_knowledge',
+    'sports_fitness',
+    'social_impact',
+    'other',
+  ]);
+
+  const normalizedArenaCategory =
+    allowedArenaCategories.has(arenaCategory)
+      ? arenaCategory
+      : '';
 
   const normalizedType = allowedTypes.has(type) ? type : null;
 
@@ -6067,6 +6084,13 @@ export async function getChallenges(
     params.push(normalizedFormat);
   }
 
+	  let categoryClause = '';
+
+  if (normalizedArenaCategory) {
+    categoryClause = `AND c.arena_category = ?`;
+    params.push(normalizedArenaCategory);
+  }
+
   const { results = [] } = await db.prepare(`
      SELECT
       c.id,
@@ -6076,6 +6100,7 @@ export async function getChallenges(
       c.primary_skill,
       c.skill_tags,
       c.competition_format,
+	  c.arena_category,
       c.status,
       c.currency_code,
       c.financial_status,
@@ -6109,6 +6134,7 @@ export async function getChallenges(
       ${typeClause}
       ${skillClause}
       ${formatClause}
+	  ${categoryClause}
     GROUP BY c.id
     ORDER BY
       is_boosted DESC,
