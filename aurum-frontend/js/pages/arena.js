@@ -10405,18 +10405,23 @@ panel._liveEverConnected = false;
      Previously sent opponent_username, stake_amount, type,
      duration_hours, none of which matched the backend contract,
      and never sent a title at all despite it being required. */
-    async submitDuel() {
-    const title = document.getElementById('duel-title')?.value.trim();
-    const opponent = document.getElementById('duel-opponent')?.value.trim();
-    const stake = Number(document.getElementById('duel-stake')?.value);
+   
+        async submitDuel() {
+    const title =
+      document.getElementById('duel-title')?.value.trim();
+
+    const opponent =
+      document.getElementById('duel-opponent')?.value.trim();
+
+    const stake =
+      Number(document.getElementById('duel-stake')?.value);
+
     const currencyCode =
       document.getElementById('duel-currency')?.value || 'USD';
+
     const description =
       document.getElementById('duel-description')?.value.trim();
-    const duelFormat =
-      document.getElementById('duel-format')?.value || 'proof';
-    const quickGame =
-      document.getElementById('duel-quick-game')?.value;
+
     const btn = document.getElementById('btn-submit-duel');
 
     const minimumStakes = {
@@ -10430,12 +10435,16 @@ panel._liveEverConnected = false;
     const minimumStake = minimumStakes[currencyCode];
 
     if (!title) {
-      AURUM.showToast('Add a duel title.', 'error');
+      window.ArenaDuelStudio?.showError(
+        'Add a Duel title before sending.'
+      );
       return;
     }
 
     if (!opponent) {
-      AURUM.showToast('Enter opponent username.', 'error');
+      window.ArenaDuelStudio?.showError(
+        'Enter the username of your opponent.'
+      );
       return;
     }
 
@@ -10444,9 +10453,8 @@ panel._liveEverConnected = false;
       !Number.isFinite(stake) ||
       stake < minimumStake
     ) {
-      AURUM.showToast(
-        `The minimum stake is ${minimumStake || 0} ${currencyCode}.`,
-        'error'
+      window.ArenaDuelStudio?.showError(
+        `The minimum stake is ${minimumStake || 0} ${currencyCode}.`
       );
       return;
     }
@@ -10457,14 +10465,13 @@ panel._liveEverConnected = false;
       !Number.isSafeInteger(stakeAmountMinor) ||
       Math.abs(stake - stakeAmountMinor / 100) > 0.0000001
     ) {
-      AURUM.showToast(
-        'Enter a valid stake with no more than two decimal places.',
-        'error'
+      window.ArenaDuelStudio?.showError(
+        'Enter a valid stake with no more than two decimal places.'
       );
       return;
     }
 
-    btn.textContent = 'Sending...';
+    btn.textContent = 'Sending invitation...';
     btn.disabled = true;
 
     try {
@@ -10474,28 +10481,35 @@ panel._liveEverConnected = false;
         description: description || null,
         currency_code: currencyCode,
         stake_amount_minor: stakeAmountMinor,
-        duel_type: duelFormat,
-        quick_game_type:
-          duelFormat === 'quick' ? quickGame : null,
+        duel_type: 'proof',
+        quick_game_type: null,
       });
 
-      document.getElementById('create-duel-modal').style.display = 'none';
+      window.ArenaDuelStudio?.clearDraft();
+      window.ArenaDuelStudio?.close();
+
       document.getElementById('duel-title').value = '';
       document.getElementById('duel-opponent').value = '';
       document.getElementById('duel-description').value = '';
-      document.getElementById('duel-format').value = 'proof';
-      document.getElementById('duel-quick-game-group').style.display = 'none';
+      document.getElementById('duel-stake').value = '10';
+      document.getElementById('duel-currency').value = 'USD';
 
-      AURUM.showToast('Duel challenge sent!', 'gold');
+      window.ArenaDuelStudio?.updateStakeMinimum();
+
+      AURUM.showToast(
+        'Your Duel invitation has been sent!',
+        'gold'
+      );
+
       this.loadDuels();
 
     } catch (err) {
-      AURUM.showToast(
-        err.message || 'Could not create duel.',
-        'error'
+      window.ArenaDuelStudio?.showError(
+        err.message || 'Could not create your Duel.'
       );
+
     } finally {
-      btn.textContent = 'Challenge';
+      btn.textContent = 'Send Duel Invitation';
       btn.disabled = false;
     }
   },
