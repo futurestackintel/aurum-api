@@ -18,18 +18,31 @@ export async function handleSearchRoutes(path, method, request, env) {
 
       const [usersResult, crewsResult, postsResult, challengesResult] = await Promise.all([
         db.prepare(`
-          SELECT id, username, league, aurum_score, hide_aurum_score, hide_league, avatar_url
-          FROM users
-          WHERE username LIKE ? || '%'
-  AND account_deleted = 0
-  AND is_suspended = 0
-  AND deleted_at IS NULL
-  AND COALESCE(profile_visibility, 'members')
-      IN ('public', 'members')
-  AND stealth_mode = 0
-          ORDER BY username ASC
-          LIMIT 10
-        `).bind(q).all(),
+  SELECT
+    u.id,
+    u.username,
+    u.league,
+    u.aurum_score,
+    u.hide_aurum_score,
+    u.hide_league,
+    CASE
+      WHEN COALESCE(upd.profile_photo_visible, 1) != 0
+        AND upd.profile_photo_media_id IS NOT NULL
+      THEN '/api/profile/media/' || upd.profile_photo_media_id
+      ELSE NULL
+    END AS profile_photo_url
+  FROM users u
+  LEFT JOIN user_profile_details upd ON upd.user_id = u.id
+  WHERE u.username LIKE ? || '%'
+    AND u.account_deleted = 0
+    AND u.is_suspended = 0
+    AND u.deleted_at IS NULL
+    AND COALESCE(u.profile_visibility, 'members')
+        IN ('public', 'members')
+    AND u.stealth_mode = 0
+  ORDER BY u.username ASC
+  LIMIT 10
+`).bind(q).all(),
         db.prepare(`
           SELECT id, name, description, member_count
           FROM crews
@@ -77,12 +90,12 @@ AND u.stealth_mode = 0
       ]);
 
       const users = usersResult.results.map(u => ({
-        id: u.id,
-        username: u.username,
-        league: u.hide_league ? null : u.league,
-        aurum_score: u.hide_aurum_score ? null : u.aurum_score,
-        avatar_url: u.avatar_url,
-      }));
+  id: u.id,
+  username: u.username,
+  league: u.hide_league ? null : u.league,
+  aurum_score: u.hide_aurum_score ? null : u.aurum_score,
+  profile_photo_url: u.profile_photo_url,
+}));
 
       const crews = crewsResult.results.map(c => ({
         id: c.id,
