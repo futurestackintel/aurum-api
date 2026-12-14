@@ -7225,3 +7225,136 @@ export async function getMyArenaHistory(userId, db, limit = 50, offset = 0) {
     offset: safeOffset,
   };
 }
+
+// ── MY ARENA ACTIVITIES ─────────────────────────────────────
+
+export async function getMyArenaActivities(userId, db) {
+  const { results: challenges = [] } = await db.prepare(`
+    SELECT
+      c.id,
+      c.title,
+      c.description,
+      c.primary_skill,
+      c.challenge_type,
+      c.category,
+      c.status,
+      c.moderation_status,
+      c.funding_status,
+      c.currency_code,
+      c.pool_funded_minor,
+      c.created_at,
+      c.starts_at,
+      c.ends_at,
+      c.creator_id,
+
+      ce.status AS entry_status,
+      ce.submitted_at,
+
+      CASE
+        WHEN c.creator_id = ? AND ce.user_id IS NOT NULL
+          THEN 'creator_and_participant'
+        WHEN c.creator_id = ?
+          THEN 'creator'
+        ELSE 'participant'
+      END AS relationship,
+
+      (
+        SELECT COUNT(*)
+        FROM challenge_entries count_entries
+        WHERE count_entries.challenge_id = c.id
+      ) AS participant_count
+
+    FROM challenges c
+
+    LEFT JOIN challenge_entries ce
+      ON ce.challenge_id = c.id
+      AND ce.user_id = ?
+
+    WHERE c.deleted_at IS NULL
+      AND (
+        c.creator_id = ?
+        OR ce.user_id IS NOT NULL
+      )
+
+    ORDER BY c.created_at DESC
+    LIMIT 100
+  `).bind(
+    userId,
+    userId,
+    userId,
+    userId
+  ).all();
+
+  const { results: duels = [] } = await db.prepare(`
+    SELECT
+      d.id,
+      d.title,
+      d.status,
+      d.created_at,
+      d.ends_at,
+      d.duel_type,
+      d.quick_game_type,
+      d.challenger_id,
+      d.target_id,
+      d.winner_id,
+      d.dispute_status,
+      d.dispute_deadline,
+      d.duel_tip_amount,
+      d.resolved_at,
+
+      uc.username AS challenger_username,
+      uc.avatar_url AS challenger_avatar_url,
+
+      ut.username AS target_username,
+      ut.avatar_url AS target_avatar_url,
+
+      CASE
+        WHEN d.challenger_id = ? THEN 1
+        ELSE 0
+      END AS is_challenger,
+
+      CASE
+        WHEN d.target_id = ? THEN 1
+        ELSE 0
+      END AS is_opponent,
+
+      CASE
+        WHEN d.winner_id = ? THEN 1
+        ELSE 0
+      END AS is_winner,
+
+      CASE
+        WHEN d.winner_id IS NOT NULL
+          AND d.winner_id != ?
+        THEN 1
+        ELSE 0
+      END AS is_loser
+
+    FROM duels d
+
+    JOIN users uc ON uc.id = d.challenger_id
+    JOIN users ut ON ut.id = d.target_id
+
+    WHERE d.challenger_id = ?
+       OR d.target_id = ?
+
+    ORDER BY d.created_at DESC
+    LIMIT 100
+  `).bind(
+    userId,
+    userId,
+    userId,
+    userId,
+    userId,
+    userId
+  ).all();
+
+  return {
+    challenges,
+    duels,
+    totals: {
+      challenges: challenges.length,
+      duels: duels.length,
+    },
+  };
+}
