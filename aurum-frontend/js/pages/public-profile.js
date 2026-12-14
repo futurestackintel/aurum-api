@@ -180,7 +180,6 @@ this.isOwner = !!profile.is_owner;
 
           <div class="aurum-profile-action-row">
 
-            ${
               ${
   profile.is_owner
     ? `
