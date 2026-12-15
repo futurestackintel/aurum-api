@@ -149,70 +149,7 @@ window.ProfilePage = {
           </div>
         </div>
 
-        <!-- Wealth Passport -->
-        <div class="card">
-          <p class="profile-section-title">Wealth Passport</p>
-          <p style="font-size:var(--text-sm);color:var(--color-text-muted);
-            margin-bottom:var(--space-4);">
-            Your shareable achievement card.
-          </p>
-
-          <!-- Passport card -->
-          <div class="passport-card" id="passport-card">
-            <div class="passport-bg-grid"></div>
-            <div class="passport-content">
-              <div class="passport-top">
-                <span class="passport-logo">AURUM</span>
-                <span class="passport-tier" id="passport-tier">Explorer</span>
-              </div>
-              <div class="passport-avatar" id="passport-avatar">—</div>
-              <div class="passport-name" id="passport-name">—</div>
-              <div class="passport-league" id="passport-league">Bronze League</div>
-              <div class="passport-stats">
-                <div class="passport-stat">
-                  <span class="passport-stat-value" id="pp-score">—</span>
-                  <span class="passport-stat-label">Score</span>
-                </div>
-                <div class="passport-stat-div"></div>
-                <div class="passport-stat">
-                  <span class="passport-stat-value" id="pp-wins">—</span>
-                  <span class="passport-stat-label">Wins</span>
-                </div>
-                <div class="passport-stat-div"></div>
-                <div class="passport-stat">
-                  <span class="passport-stat-value" id="pp-streak">—</span>
-                  <span class="passport-stat-label">Streak</span>
-                </div>
-              </div>
-              <div class="passport-footer">
-                <span style="font-size:9px;letter-spacing:0.1em;
-                  color:rgba(201,168,76,0.5);">tryaurum.store</span>
-                <span class="passport-streak" id="pp-since">Member since —</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Share button -->
-          <button class="btn btn-outline btn-full"
-            style="margin-top:var(--space-4);" id="btn-share-passport">
-            Share Wealth Passport
-          </button>
-
-          <!-- Desktop share buttons — hidden until share triggered -->
-          <div id="passport-share-links" style="display:none;
-            margin-top:var(--space-3);display:none;">
-            <p style="font-size:var(--text-xs);letter-spacing:0.08em;
-              text-transform:uppercase;color:var(--color-text-muted);
-              margin-bottom:var(--space-3);">Share on</p>
-            <div style="display:flex;gap:var(--space-2);flex-wrap:wrap;">
-              <button class="btn btn-ghost btn-sm" id="share-twitter">𝕏 Twitter</button>
-              <button class="btn btn-ghost btn-sm" id="share-linkedin">LinkedIn</button>
-              <button class="btn btn-ghost btn-sm" id="share-facebook">Facebook</button>
-              <button class="btn btn-ghost btn-sm" id="share-copy">Copy Link</button>
-            </div>
-          </div>
-        </div>
-
+        
         <!-- ==========================================
              AURUM WEALTH PASSPORT CENTRE
         =========================================== -->
@@ -417,10 +354,18 @@ window.ProfilePage = {
             </div>
           </div>
 
-          <div class="passport-centre-footer">
+                    <div class="passport-centre-footer">
             <span>✦ AURUM PROFESSIONAL IDENTITY</span>
             <span>Your work. Your proof. Your reputation.</span>
           </div>
+
+          <a
+            href="/passport/${encodeURIComponent(this.user?.username || '')}"
+            class="btn btn-primary btn-full"
+            style="margin-top:18px;"
+          >
+            View Public Wealth Passport ↗
+          </a>
 
         </section>
 		
@@ -1333,19 +1278,7 @@ window.ProfilePage = {
         }
       });
 
-    /* Share passport */
-    document.getElementById('btn-share-passport')
-      ?.addEventListener('click', () => this.sharePassport());
-
-    /* Desktop share buttons */
-    document.getElementById('share-twitter')
-      ?.addEventListener('click', () => this.shareViaTwitter());
-    document.getElementById('share-linkedin')
-      ?.addEventListener('click', () => this.shareViaLinkedIn());
-    document.getElementById('share-facebook')
-      ?.addEventListener('click', () => this.shareViaFacebook());
-        document.getElementById('share-copy')
-      ?.addEventListener('click', () => this.copyPassportLink());
+    
         document.getElementById('btn-copy-referral')
       ?.addEventListener('click', () => this.copyReferralLink());
 
@@ -1357,23 +1290,7 @@ window.ProfilePage = {
     });
   },
 
-  /* --------------------------------------------------
-     SHARE LOGIC
-  -------------------------------------------------- */
-  getPassportURL() {
-    const username = this.user?.username || 'member';
-    return `https://tryaurum.store/passport/${username}`;
-  },
-
-  getShareText() {
-    const username = this.user?.username || 'member';
-    const league   = this.user?.hide_league ? 'Hidden' : (this.user?.league || 'Bronze');
-    const score    = this.user?.hide_aurum_score
-      ? 'Hidden'
-      : AURUM.formatNumber(this.user?.aurum_score || 0);
-    const url      = this.getPassportURL();
-    return `My AURUM Wealth Passport ðŸ† League: ${league} | Score: ${score} ${url} #AURUM`;
-  },
+  
     async copyReferralLink() {
     const code = this.user?.referral_code;
     if (!code) {
@@ -1387,69 +1304,6 @@ window.ProfilePage = {
       AURUM.showToast('Referral message copied!', 'success');
     } catch (err) {
       AURUM.showToast('Could not copy link. Long-press to copy manually.', 'error');
-    }
-  },
-  async sharePassport() {
-    const url  = this.getPassportURL();
-    const text = this.getShareText();
-
-    /* Web Share API — works on mobile */
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: 'My AURUM Wealth Passport',
-          text,
-          url,
-        });
-        return;
-      } catch (err) {
-        /* User cancelled or API failed — fall through to desktop buttons */
-        if (err.name === 'AbortError') return;
-      }
-    }
-
-    /* Desktop fallback — show share buttons */
-    const linksEl = document.getElementById('passport-share-links');
-    if (linksEl) {
-      linksEl.style.display = linksEl.style.display === 'none' ? 'block' : 'none';
-    }
-  },
-
-  shareViaTwitter() {
-    const tweet = encodeURIComponent(this.getShareText());
-    window.open(
-      `https://twitter.com/intent/tweet?text=${tweet}`,
-      '_blank',
-      'noopener,noreferrer'
-    );
-  },
-
-  shareViaLinkedIn() {
-    const url = encodeURIComponent(this.getPassportURL());
-    window.open(
-      `https://www.linkedin.com/sharing/share-offsite/?url=${url}`,
-      '_blank',
-      'noopener,noreferrer'
-    );
-  },
-
-  shareViaFacebook() {
-    const url = encodeURIComponent(this.getPassportURL());
-    window.open(
-      `https://www.facebook.com/sharer/sharer.php?u=${url}`,
-      '_blank',
-      'noopener,noreferrer'
-    );
-  },
-
-  async copyPassportLink() {
-    const url = this.getPassportURL();
-    try {
-      await navigator.clipboard.writeText(url);
-      AURUM.showToast('Link copied!', 'gold');
-    } catch (err) {
-      /* Clipboard API not available */
-      AURUM.showToast(url, 'default', 5000);
     }
   },
 
@@ -2050,138 +1904,6 @@ window.ProfilePage = {
           flex-direction: column;
           line-height: 1.6;
         }
-      }
-
-      /* Passport card */
-      .passport-card {
-        position: relative;
-        background: linear-gradient(135deg, #0F0F0F, #1A1500);
-        border: 1px solid var(--color-gold-dim);
-        border-radius: var(--radius-xl);
-        padding: var(--space-6);
-        overflow: hidden;
-        box-shadow: var(--shadow-gold);
-      }
-
-      .passport-bg-grid {
-        position: absolute;
-        inset: 0;
-        background-image:
-          linear-gradient(rgba(201,168,76,0.04) 1px, transparent 1px),
-          linear-gradient(90deg, rgba(201,168,76,0.04) 1px, transparent 1px);
-        background-size: 24px 24px;
-        pointer-events: none;
-      }
-
-      .passport-content {
-        position: relative;
-        z-index: 1;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: var(--space-3);
-      }
-
-      .passport-top {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        width: 100%;
-      }
-
-      .passport-logo {
-        font-family: var(--font-display);
-        font-size: var(--text-xl);
-        letter-spacing: 0.2em;
-        color: var(--color-gold);
-      }
-
-      .passport-tier {
-        font-size: var(--text-xs);
-        letter-spacing: 0.1em;
-        text-transform: uppercase;
-        color: var(--color-gold-dim);
-        border: 1px solid var(--color-border-gold);
-        padding: 2px var(--space-3);
-        border-radius: var(--radius-full);
-      }
-
-      .passport-avatar {
-        width: 64px;
-        height: 64px;
-        border-radius: 50%;
-        background: var(--color-surface-3);
-        border: 2px solid var(--color-gold-dim);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-family: var(--font-display);
-        font-size: var(--text-3xl);
-        color: var(--color-gold);
-      }
-
-      .passport-name {
-        font-family: var(--font-display);
-        font-size: var(--text-2xl);
-        font-weight: var(--weight-light);
-        letter-spacing: 0.08em;
-        color: var(--color-text);
-      }
-
-      .passport-league {
-        font-size: var(--text-xs);
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-        color: var(--color-gold-dim);
-      }
-
-      .passport-stats {
-        display: flex;
-        align-items: center;
-        gap: var(--space-4);
-        width: 100%;
-        justify-content: center;
-        padding: var(--space-3) 0;
-        border-top: 1px solid rgba(201,168,76,0.15);
-        border-bottom: 1px solid rgba(201,168,76,0.15);
-      }
-
-      .passport-stat {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 2px;
-      }
-
-      .passport-stat-value {
-        font-family: var(--font-mono);
-        font-size: var(--text-base);
-        color: var(--color-gold);
-      }
-
-      .passport-stat-label {
-        font-size: 9px;
-        letter-spacing: 0.1em;
-        text-transform: uppercase;
-        color: rgba(201,168,76,0.5);
-      }
-
-      .passport-stat-div {
-        width: 1px;
-        height: 28px;
-        background: rgba(201,168,76,0.15);
-      }
-
-      .passport-footer {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        width: 100%;
-      }
-
-      .passport-streak {
-        font-size: 10px;
-        color: var(--color-text-muted);
       }
 
             .upgrade-card {
