@@ -345,12 +345,13 @@ window.ProfilePage = {
           </div>
 
           <a
-            href="/passport/${encodeURIComponent(this.user?.username || '')}"
-            class="btn btn-primary btn-full"
-            style="margin-top:18px;"
-          >
-            View Public Wealth Passport ↗
-          </a>
+  id="passport-public-link"
+  href="/app.html"
+  class="btn btn-primary btn-full"
+  style="margin-top:18px;"
+>
+  View Public Wealth Passport ↗
+</a>
 
         </section>
 		
@@ -406,9 +407,11 @@ window.ProfilePage = {
 		      try {
         const profileData = await AURUM.ProfileAPI.getMyProfile();
 
-        this.user.profile_photo_url =
-          profileData.profile?.profile_photo_url || null;
+this.user.username =
+  profileData.profile?.username || this.user.username;
 
+this.user.profile_photo_url =
+  profileData.profile?.profile_photo_url || null;
       } catch (profileError) {
         this.user.profile_photo_url = null;
 			  }
@@ -467,6 +470,13 @@ window.ProfilePage = {
   populateProfile() {
     const u        = this.user || {};
     const username = u.username  || u.firstName || 'Member';
+	  const passportLink =
+  document.getElementById('passport-public-link');
+
+if (passportLink && u.username) {
+  passportLink.href =
+    `/passport/${encodeURIComponent(u.username)}`;
+}
     const league   = u.league    || 'Bronze';
     const score    = u.aurum_score || 0;
     const streak   = u.streak_current ?? 0;
