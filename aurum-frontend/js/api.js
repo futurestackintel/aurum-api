@@ -232,6 +232,13 @@ const AuthAPI = {
   me:       ()     => apiRequest('GET',  '/api/auth/me'),
 };
 
+const OrganizationAPI = {
+  apply: (data) =>
+    apiRequest('POST', '/api/organizations/apply', data),
+
+  getStatus: () =>
+    apiRequest('GET', '/api/organizations/status'),
+};
 /* --- Leaderboard --- */
 const LeaderboardAPI = {
   getPublic: ()     => apiRequest('GET', '/leaderboard/public', null, false),
@@ -796,6 +803,24 @@ const AdminAPI = {
       }
     ),
 
+	  /* Organization verification */
+  getOrganizationApplications: () =>
+    apiRequest('GET', '/api/admin/organizations'),
+
+  approveOrganization: (id) =>
+    apiRequest(
+      'POST',
+      `/api/admin/organizations/${encodeURIComponent(id)}/approve`,
+      {}
+    ),
+
+  rejectOrganization: (id, reviewNote) =>
+    apiRequest(
+      'POST',
+      `/api/admin/organizations/${encodeURIComponent(id)}/reject`,
+      { review_note: reviewNote }
+    ),
+	
   /* Disputed posts + appeals */
   getDisputes: () =>
     apiRequest('GET', '/api/admin/disputes'),
@@ -1906,6 +1931,7 @@ setTimeout(() => {
 window.AURUM = {
   Auth,
   AuthAPI,
+  OrganizationAPI,
   BackNav,
   AdminAPI,
   LeaderboardAPI,
