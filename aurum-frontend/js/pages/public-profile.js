@@ -212,10 +212,10 @@ this.isOwner = !!profile.is_owner;
             </button>
 
             <a class="btn btn-ghost"
-               href="/passport/${encodeURIComponent(profile.username)}"
-               target="_blank" rel="noopener">
-              Wealth Passport ↗
-            </a>
+   href="/passport.html?username=${encodeURIComponent(profile.username)}"
+   id="public-profile-passport-link">
+  Wealth Passport ↗
+</a>
 
           </div>
 
@@ -374,6 +374,25 @@ this.isOwner = !!profile.is_owner;
 
     this.container.querySelector('#public-profile-back')
       ?.addEventListener('click', () => this.close());
+	  this.container
+  .querySelector('#public-profile-passport-link')
+  ?.addEventListener('click', event => {
+    event.preventDefault();
+
+    sessionStorage.setItem(
+      'aurum_passport_return_url',
+      window.location.href
+    );
+
+    sessionStorage.setItem(
+      'aurum_passport_username',
+      profile.username
+    );
+
+    window.location.assign(
+      `/passport.html?username=${encodeURIComponent(profile.username)}`
+    );
+  });
 		    this.container.querySelector('#public-profile-dashboard')
       ?.addEventListener('click', () => {
         App.navigate('dashboard');
