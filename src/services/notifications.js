@@ -8,6 +8,8 @@ export const NOTIFICATION_PREFERENCES = [
   'duel_challenges',
   'league_promotions',
   'badge_awards',
+  'credential_updates',
+  'achievement_awards',
   'weekly_summary',
 ];
 
@@ -142,8 +144,17 @@ export async function notificationEnabled(userId, preference, db) {
 export async function getNotificationPreferences(userId, env) {
   const row = await env.DB
     .prepare(`
-      SELECT tips_received, challenge_updates, messages, crew_updates,
-             duel_challenges, league_promotions, badge_awards, weekly_summary
+      SELECT
+  tips_received,
+  challenge_updates,
+  messages,
+  crew_updates,
+  duel_challenges,
+  league_promotions,
+  badge_awards,
+  credential_updates,
+  achievement_awards,
+  weekly_summary
       FROM notification_preferences
       WHERE user_id = ?
     `)
