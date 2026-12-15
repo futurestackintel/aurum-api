@@ -822,41 +822,49 @@ window.ProfilePage = {
   },
 
   renderPassportReputation(reputation) {
-    const container = document.getElementById(
-      'passport-reputation-reviews'
-    );
+  const container = document.getElementById(
+    'passport-reputation-reviews'
+  );
 
-    if (!container) return;
+  if (!container) return;
 
-    const reviews = reputation.reviews || [];
+  const reviewCount = Number(reputation.review_count || 0);
+  const averageRating = reputation.average_rating == null
+    ? null
+    : Number(reputation.average_rating);
 
-    if (!reviews.length) {
-      container.innerHTML = `
-        <div class="passport-empty">
-          <span class="passport-empty-icon">★</span>
-          <strong>No public reviews yet</strong>
-          <p>Verified Work reviews will appear here as you complete engagements.</p>
-        </div>`;
-      return;
-    }
+  if (!reviewCount || averageRating === null) {
+    container.innerHTML = `
+      <div class="passport-empty">
+        <span class="passport-empty-icon">★</span>
+        <strong>No completed Work reviews yet</strong>
+        <p>Verified Work reputation will appear here as engagements are completed.</p>
+      </div>
+    `;
+    return;
+  }
 
-    container.innerHTML = reviews.map(review => `
-      <article class="passport-review">
-        <div class="passport-review-stars">
-          ${'★'.repeat(Number(review.rating || 0))}
-          ${'☆'.repeat(5 - Number(review.rating || 0))}
-        </div>
-        <p>${this.passportEscape(review.review_text || 'Verified Work review')}</p>
-        <small>
-          ${review.created_at
-            ? this.passportEscape(
-                new Date(review.created_at).toLocaleDateString()
-              )
-            : 'Verified review'}
-        </small>
-      </article>
-    `).join('');
-  },
+  const safeRating = Math.max(
+    0,
+    Math.min(5, Math.round(averageRating))
+  );
+
+  container.innerHTML = `
+    <article class="passport-review">
+      <div class="passport-review-stars">
+        ${'★'.repeat(safeRating)}
+        ${'☆'.repeat(5 - safeRating)}
+      </div>
+
+      <strong>${averageRating.toFixed(2)} / 5.00</strong>
+
+      <p>
+        Based on ${reviewCount}
+        completed Work ${reviewCount === 1 ? 'review' : 'reviews'}.
+      </p>
+    </article>
+  `;
+},
 
   async submitPassportCredential(form) {
     const button = form.querySelector('[type="submit"]');
