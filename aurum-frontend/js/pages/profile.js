@@ -625,9 +625,13 @@ window.ProfilePage = {
       item => !item.revoked_at
     );
 
-    const verifiedCredentials = credentials.filter(
-      item => item.status === 'verified' && !item.revoked_at
-    );
+    const today = new Date().toISOString().slice(0, 10);
+
+const verifiedCredentials = credentials.filter(item =>
+  item.status === 'verified' &&
+  !item.revoked_at &&
+  (!item.expires_on || item.expires_on >= today)
+);
 
     const rating = Number(reputation.average_rating || 0);
     const reviewCount = Number(reputation.review_count || 0);
@@ -659,6 +663,7 @@ window.ProfilePage = {
       verified: 'Verified',
       rejected: 'Not approved',
       revoked: 'Revoked',
+	 expired: 'Expired',
     };
 
     return labels[status] || 'Unknown';
@@ -677,7 +682,15 @@ window.ProfilePage = {
       }
 
       return items.map(item => {
-        const status = item.revoked_at ? 'revoked' : item.status;
+        const today = new Date().toISOString().slice(0, 10);
+
+const status = item.revoked_at
+  ? 'revoked'
+  : item.status === 'verified' &&
+    item.expires_on &&
+    item.expires_on < today
+      ? 'expired'
+      : item.status;
         const canPublish =
           status === 'verified' &&
           (!item.expires_on || item.expires_on >=
@@ -1265,30 +1278,43 @@ window.ProfilePage = {
         }
       });
 
-	      document.getElementById('passport-achievements-list')
-      ?.addEventListener('change', event => {
-        const input = event.target.closest(
-          '[data-achievement-visibility]'
-        );
+	      [
+  'passport-overview-achievements',
+  'passport-achievements-list',
+].forEach(id => {
+  document.getElementById(id)
+    ?.addEventListener('change', event => {
+      const input = event.target.closest(
+        '[data-achievement-visibility]'
+      );
 
-        if (input) {
-          this.updatePassportAchievementVisibility(
-            input.dataset.achievementVisibility,
-            input.checked ? 'public' : 'private'
-          );
-        }
-      });
+      if (!input) return;
 
-    document.getElementById('passport-credentials-list')
-      ?.addEventListener('change', event => {
-        const input = event.target.closest('[data-credential-visibility]');
-        if (input) {
-          this.updatePassportVisibility(
-            input.dataset.credentialVisibility,
-            input.checked ? 'public' : 'private'
-          );
-        }
-      });
+      this.updatePassportAchievementVisibility(
+        input.dataset.achievementVisibility,
+        input.checked ? 'public' : 'private'
+      );
+    });
+});
+
+[
+  'passport-overview-credentials',
+  'passport-credentials-list',
+].forEach(id => {
+  document.getElementById(id)
+    ?.addEventListener('change', event => {
+      const input = event.target.closest(
+        '[data-credential-visibility]'
+      );
+
+      if (!input) return;
+
+      this.updatePassportVisibility(
+        input.dataset.credentialVisibility,
+        input.checked ? 'public' : 'private'
+      );
+    });
+});
     /* Sign out */
     document.getElementById('btn-sign-out')
       ?.addEventListener('click', async () => {
@@ -1298,27 +1324,6 @@ window.ProfilePage = {
         AURUM.Auth.clearToken();
         AURUM.ProfileCache.clear();
         location.reload();
-      });
-
-    /* Upgrade button */
-    document.getElementById('btn-upgrade-contender')
-      ?.addEventListener('click', async () => {
-        const btn = document.getElementById('btn-upgrade-contender');
-        btn.textContent = 'Processing...';
-        btn.disabled    = true;
-        try {
-          const data = await AURUM.SubAPI.upgrade({ tier: 'contender' });
-          if (data.authorization_url) window.location.href = data.authorization_url;
-          else {
-            AURUM.showToast('Upgrade failed to start. Please try again.', 'error');
-            btn.textContent = 'Upgrade — $9/mo';
-            btn.disabled    = false;
-          }
-        } catch (err) {
-          AURUM.showToast(err.message || 'Upgrade failed.', 'error');
-          btn.textContent = 'Upgrade — $9/mo';
-          btn.disabled    = false;
-        }
       });
 
     
