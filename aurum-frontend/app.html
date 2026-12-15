@@ -1958,10 +1958,25 @@ updateWalletInBar() {
       document.getElementById('auth-screen').style.display = 'none';
       document.getElementById('app-shell').style.display   = '';
       const query = new URLSearchParams(location.search);
-      const requestedMessage = query.get('message');
-      const requestedProfile = query.get('profile');
-      const requestedPost = query.get('post');
-      if (requestedMessage) {
+const requestedMessage = query.get('message');
+const requestedProfile = query.get('profile');
+const requestedPost = query.get('post');
+const returnView = query.get('returnView');
+
+if (returnView === 'dashboard') {
+  query.delete('returnView');
+
+  const remainingQuery = query.toString();
+
+  history.replaceState(
+    history.state,
+    '',
+    `${location.pathname}${remainingQuery ? `?${remainingQuery}` : ''}${location.hash}`
+  );
+
+  this.navigate('dashboard');
+
+} else if (requestedMessage) {
         this.pendingProfileMessage = requestedMessage;
         window.PublicProfilePage.username = requestedMessage;
         this.navigate('public-profile');
