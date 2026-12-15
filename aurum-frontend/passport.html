@@ -392,6 +392,153 @@
     }
 
     .fade-in { animation: fadeIn 0.5s ease forwards; }
+		    /* ---- Public Passport sections ---- */
+    .pp-section {
+      width: 100%;
+      padding: var(--space-5);
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-xl);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-4);
+    }
+
+    .pp-section-heading {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .pp-section-title {
+      font-family: var(--font-display);
+      font-size: var(--text-2xl);
+      font-weight: var(--weight-light);
+      color: var(--color-gold);
+    }
+
+    .pp-section-subtitle,
+    .pp-empty {
+      color: var(--color-text-muted);
+      font-size: var(--text-sm);
+      line-height: 1.6;
+    }
+
+    .pp-record-list {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+    }
+
+    .pp-record {
+      padding: var(--space-4);
+      background: rgba(201,168,76,0.035);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-lg);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .pp-record-title {
+      color: var(--color-text);
+      font-size: var(--text-base);
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+
+    .pp-record-meta {
+      color: var(--color-text-muted);
+      font-size: var(--text-xs);
+      line-height: 1.6;
+    }
+
+    .pp-record-description {
+      color: var(--color-text-muted);
+      font-size: var(--text-sm);
+      line-height: 1.6;
+      overflow-wrap: anywhere;
+    }
+
+    .pp-record-link {
+      color: var(--color-gold);
+      font-size: var(--text-xs);
+      text-decoration: none;
+      width: fit-content;
+    }
+
+    .pp-record-link:hover {
+      text-decoration: underline;
+    }
+
+    .pp-rating {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-3);
+      padding: var(--space-4);
+      border: 1px solid var(--color-border-gold);
+      border-radius: var(--radius-lg);
+      background: rgba(201,168,76,0.05);
+    }
+
+    .pp-rating-value {
+      font-family: var(--font-mono);
+      font-size: var(--text-3xl);
+      color: var(--color-gold);
+    }
+
+    .pp-rating-label {
+      color: var(--color-text-muted);
+      font-size: var(--text-xs);
+    }
+
+    .pp-avatar-photo {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 50%;
+    }
+
+    .pp-profile-bio {
+      max-width: 580px;
+      text-align: center;
+      color: var(--color-text-muted);
+      font-size: var(--text-sm);
+      line-height: 1.7;
+      overflow-wrap: anywhere;
+    }
+
+    .pp-profile-headline {
+      color: var(--color-gold-dim);
+      font-size: var(--text-sm);
+      text-align: center;
+    }
+
+    .pp-section-count {
+      color: var(--color-gold-dim);
+      font-family: var(--font-mono);
+      font-size: var(--text-xs);
+    }
+
+    @media (max-width: 480px) {
+      .passport-card {
+        padding: var(--space-5);
+      }
+
+      .passport-stats-row {
+        gap: var(--space-3);
+      }
+
+      .passport-stat-value {
+        font-size: var(--text-lg);
+      }
+
+      .pp-section {
+        padding: var(--space-4);
+      }
+		}
   </style>
 </head>
 <body>
@@ -423,325 +570,27 @@
       to   { width: 100%; }
     }
   </style>
-
-  <script src="js/api.js"></script>
+<script src="js/api.js"></script>
   <script>
   /* ============================================
-     AURUM — Wealth Passport Page
-     Reads /passport/:username from URL.
-     Fetches public passport data and renders.
+     AURUM — PUBLIC WEALTH PASSPORT
+     Uses the public profile and Passport APIs.
   ============================================ */
 
-  /* --------------------------------------------------
-     Parse username from URL
-     Supports:
-       /passport/username
-       /passport.html?u=username
-       ?username=username
-  -------------------------------------------------- */
   function getUsernameFromURL() {
-    /* Try path segments first: /passport/username */
     const parts = window.location.pathname.split('/').filter(Boolean);
-    const ppIdx = parts.indexOf('passport');
-    if (ppIdx !== -1 && parts[ppIdx + 1]) {
-      return decodeURIComponent(parts[ppIdx + 1]);
-    }
+    const index = parts.indexOf('passport');
 
-    /* Try query params */
-    const params = new URLSearchParams(window.location.search);
-    return params.get('u') || params.get('username') || null;
-  }
-
-  /* --------------------------------------------------
-     Helpers
-  -------------------------------------------------- */
-  function formatAurum(amount) {
-    if (!amount) return '₳0';
-    if (amount >= 1000000) return `₳${(amount / 1000000).toFixed(1)}M`;
-    if (amount >= 1000)    return `₳${(amount / 1000).toFixed(1)}K`;
-    return `₳${Number(amount).toFixed(2)}`;
-  }
-
-  function formatNumber(num) {
-    return Number(num || 0).toLocaleString();
-  }
-
-  function getLeagueBadge(league) {
-    const map = {
-      bronze:    'badge-bronze',
-      silver:    'badge-silver',
-      gold:      'badge-gold-lg',
-      sovereign: 'badge-sovereign',
-    };
-    return map[league?.toLowerCase()] || 'badge-muted';
-  }
-
-  function capitalize(str) {
-    if (!str) return '';
-    return str.charAt(0).toUpperCase() + str.slice(1);
-  }
-
-  /* --------------------------------------------------
-     Update OG / Twitter meta tags dynamically
-     (helps when page is shared directly from browser)
-  -------------------------------------------------- */
-  function updateMeta(passport) {
-    const username = passport.username || 'Member';
-    const league   = passport.league ? capitalize(passport.league) : 'Hidden';
-    const score    = passport.aurum_score == null ? 'Hidden' : formatNumber(passport.aurum_score);
-    const url      = `https://tryaurum.store/passport/${username}`;
-
-    const title = `${username}'s AURUM Wealth Passport`;
-    const desc  = `League: ${league} | Score: ${score} | Challenge Wins: ${passport.challenge_wins || 0}`;
-
-    document.title = title;
-
-    const setMeta = (id, attr, val) => {
-      const el = document.getElementById(id);
-      if (el) el.setAttribute(attr, val);
-    };
-
-    setMeta('og-title',  'content', title);
-    setMeta('og-desc',   'content', desc);
-    setMeta('og-url',    'content', url);
-    setMeta('tw-title',  'content', title);
-    setMeta('tw-desc',   'content', desc);
-  }
-
-  /* --------------------------------------------------
-     Share helpers
-  -------------------------------------------------- */
-  function getShareText(passport) {
-    const username = passport.username || 'member';
-    const league   = passport.league ? capitalize(passport.league) : 'Hidden';
-    const score    = passport.aurum_score == null ? 'Hidden' : formatNumber(passport.aurum_score);
-    const url      = `https://tryaurum.store/passport/${username}`;
-    return {
-      text: `My AURUM Wealth Passport 🏆 League: ${league} | Score: ${score} ${url} #AURUM`,
-      url,
-    };
-  }
-
-  async function handleShare(passport) {
-    const { text, url } = getShareText(passport);
-
-    if (navigator.share) {
+    if (index !== -1 && parts[index + 1]) {
       try {
-        await navigator.share({
-          title: `${passport.username}'s AURUM Wealth Passport`,
-          text,
-          url,
-        });
-        return;
-      } catch (err) {
-        if (err.name === 'AbortError') return;
+        return decodeURIComponent(parts[index + 1]);
+      } catch {
+        return null;
       }
     }
 
-    /* Fallback — show desktop buttons */
-    const btnsEl = document.getElementById('share-desktop-buttons');
-    if (btnsEl) {
-      btnsEl.style.display = btnsEl.style.display === 'none'
-        ? 'flex' : 'none';
-    }
-  }
-
-  function shareTwitter(passport) {
-    const { text } = getShareText(passport);
-    window.open(
-      `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`,
-      '_blank', 'noopener,noreferrer'
-    );
-  }
-
-  function shareLinkedIn(passport) {
-    const { url } = getShareText(passport);
-    window.open(
-      `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`,
-      '_blank', 'noopener,noreferrer'
-    );
-  }
-
-  function shareFacebook(passport) {
-    const { url } = getShareText(passport);
-    window.open(
-      `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`,
-      '_blank', 'noopener,noreferrer'
-    );
-  }
-
-  async function copyLink(passport) {
-    const { url } = getShareText(passport);
-    try {
-      await navigator.clipboard.writeText(url);
-      AURUM.showToast('Link copied!', 'gold');
-    } catch (err) {
-      AURUM.showToast(url, 'default', 5000);
-    }
-  }
-
-  /* --------------------------------------------------
-     Render passport
-  -------------------------------------------------- */
-  function renderPassport(passport) {
-    const wrap    = document.getElementById('pp-wrap');
-    const loading = document.getElementById('pp-loading');
-    if (loading) loading.remove();
-
-    const username    = passport.username || 'Member';
-    const safeUsername = escapeHTML(username);
-    const leagueValue = passport.league;
-    const league      = leagueValue ? capitalize(leagueValue) : 'Hidden';
-    const tier        = passport.tier ? capitalize(passport.tier) : null;
-    const score       = passport.aurum_score == null ? 'Hidden' : formatNumber(passport.aurum_score);
-    const streak      = passport.streak           ?? 0;
-    const wins        = passport.challenge_wins   ?? 0;
-    const given       = AURUM.formatAmount(passport.total_tips_given ?? 0);
-    const sinceValue  = passport.member_since || passport.created_at;
-    const memberSince = sinceValue
-      ? new Date(sinceValue).getFullYear()
-      : '—';
-    const badges      = (passport.badges || []).map(b => b?.badge_type || b?.type || b?.key || b);
-    const initial     = escapeHTML(username.charAt(0).toUpperCase());
-
-    const badgeMap = {
-      verified_builder:     { icon: '🥉', name: 'Verified Builder'     },
-      verified_founder:     { icon: '🥈', name: 'Verified Founder'     },
-      verified_millionaire: { icon: '🥇', name: 'Verified Millionaire' },
-      sovereign:            { icon: '💎', name: 'Sovereign'            },
-    };
-
-    badgeMap.founding_member = { icon: '✦', name: 'Founding Member' };
-    const badgesHTML = badges.length
-      ? badges.map(b => {
-          const def = badgeMap[b?.key || b] || { icon: '✦', name: b?.key || b };
-          return `
-            <div class="passport-badge-chip">
-              ${def.icon} ${escapeHTML(def.name)}
-            </div>`;
-        }).join('')
-      : '';
-
-    const avatarContent = ['raven', 'serpent', 'eye', 'crown', 'sigil', 'anonymous'].includes(passport.avatar_url)
-      ? `<img src="assets/stickers/${passport.avatar_url}.svg" alt="" class="passport-avatar-img">`
-      : initial;
-    wrap.innerHTML = `
-      <!-- Passport card -->
-      <div class="passport-card fade-in">
-        <div class="passport-bg-grid"></div>
-        <div class="passport-bg-corner"></div>
-        <div class="passport-content">
-
-          <!-- Header -->
-          <div class="passport-header-row">
-            <span class="passport-logo">AURUM</span>
-            ${tier ? `<span class="passport-tier-badge">${escapeHTML(tier)}</span>` : ''}
-          </div>
-
-          <!-- Avatar -->
-          <div class="passport-avatar-ring">${avatarContent}</div>
-
-          <!-- Identity -->
-          <p class="passport-name">${safeUsername}</p>
-          <div class="passport-league-line">
-            <span class="badge ${leagueValue ? getLeagueBadge(leagueValue) : 'badge-muted'}"
-              style="font-size:10px;">${escapeHTML(league)}</span>
-            <span class="passport-league-text">League</span>
-            ${passport.verified
-              ? '<span style="color:var(--color-gold);font-size:12px;">✦ Verified</span>'
-              : ''}
-          </div>
-
-          <div class="passport-divider"></div>
-
-          <!-- Stats -->
-          <div class="passport-stats-row">
-            <div class="passport-stat">
-              <span class="passport-stat-value">${score}</span>
-              <span class="passport-stat-label">Score</span>
-            </div>
-            <div class="passport-stat-div"></div>
-            <div class="passport-stat">
-              <span class="passport-stat-value">${wins}</span>
-              <span class="passport-stat-label">Wins</span>
-            </div>
-            <div class="passport-stat-div"></div>
-            <div class="passport-stat">
-              <span class="passport-stat-value">${streak}</span>
-              <span class="passport-stat-label">Streak</span>
-            </div>
-            <div class="passport-stat-div"></div>
-            <div class="passport-stat">
-              <span class="passport-stat-value">${given}</span>
-              <span class="passport-stat-label">Tips Given</span>
-            </div>
-          </div>
-
-          <div class="passport-divider"></div>
-
-          ${badgesHTML ? `
-            <div class="passport-badges-row">${badgesHTML}</div>
-          ` : ''}
-
-          <!-- Footer -->
-          <div class="passport-footer-row">
-            <span class="passport-footer-left">tryaurum.store</span>
-            <span class="passport-footer-right">Member since ${memberSince}</span>
-          </div>
-
-        </div>
-      </div>
-
-      <!-- Share section -->
-      <div class="share-section">
-        <p class="share-title">Share this Passport</p>
-
-        <!-- Primary share button -->
-        <button class="btn btn-primary btn-full" id="btn-share-main">
-          Share Wealth Passport
-        </button>
-
-        <!-- Desktop buttons — hidden by default -->
-        <div id="share-desktop-buttons" style="display:none;gap:var(--space-2);"
-          class="share-buttons">
-          <button class="btn btn-ghost btn-sm share-btn-twitter"
-            id="btn-share-twitter">𝕏 Twitter</button>
-          <button class="btn btn-ghost btn-sm share-btn-linkedin"
-            id="btn-share-linkedin">LinkedIn</button>
-          <button class="btn btn-ghost btn-sm share-btn-facebook"
-            id="btn-share-facebook">Facebook</button>
-          <button class="btn btn-ghost btn-sm share-btn-copy"
-            id="btn-share-copy">Copy Link</button>
-        </div>
-      </div>
-
-      <!-- Join CTA -->
-      <div class="join-cta fade-in">
-        <p class="join-cta-title">Compete on AURUM</p>
-        <p class="join-cta-sub">
-          Post verified wins, enter Drop Circles, and earn real money.
-          Your Wealth Passport is waiting.
-        </p>
-        <a href="/app.html#signup" class="btn btn-primary btn-full">
-          Claim Your Spot
-        </a>
-        <a href="/" class="btn btn-ghost btn-full btn-sm">
-          Learn more →
-        </a>
-      </div>
-    `;
-
-    /* Bind share events */
-    document.getElementById('btn-share-main')
-      ?.addEventListener('click', () => handleShare(passport));
-    document.getElementById('btn-share-twitter')
-      ?.addEventListener('click', () => shareTwitter(passport));
-    document.getElementById('btn-share-linkedin')
-      ?.addEventListener('click', () => shareLinkedIn(passport));
-    document.getElementById('btn-share-facebook')
-      ?.addEventListener('click', () => shareFacebook(passport));
-    document.getElementById('btn-share-copy')
-      ?.addEventListener('click', () => copyLink(passport));
+    const params = new URLSearchParams(window.location.search);
+    return params.get('u') || params.get('username') || null;
   }
 
   function escapeHTML(value) {
@@ -750,37 +599,561 @@
     return node.innerHTML;
   }
 
-  /* --------------------------------------------------
-     Render error state
-  -------------------------------------------------- */
-  function renderError(username) {
-    const wrap    = document.getElementById('pp-wrap');
+  function safeExternalURL(value) {
+    if (!value) return null;
+
+    try {
+      const url = new URL(value, window.location.origin);
+
+      if (!['http:', 'https:'].includes(url.protocol)) {
+        return null;
+      }
+
+      return url.href;
+    } catch {
+      return null;
+    }
+  }
+
+  function formatNumber(value) {
+    return Number(value || 0).toLocaleString();
+  }
+
+  function formatDate(value) {
+    if (!value) return '—';
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) return '—';
+
+    return date.toLocaleDateString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric'
+    });
+  }
+
+  function capitalize(value) {
+    if (!value) return '';
+
+    return String(value).charAt(0).toUpperCase() +
+      String(value).slice(1);
+  }
+
+  function getLeagueBadge(league) {
+    const map = {
+      bronze: 'badge-bronze',
+      silver: 'badge-silver',
+      gold: 'badge-gold-lg',
+      sovereign: 'badge-sovereign'
+    };
+
+    return map[String(league || '').toLowerCase()] || 'badge-muted';
+  }
+
+  function passportURL(username) {
+    return `https://tryaurum.store/passport/${encodeURIComponent(username)}`;
+  }
+
+  function updateMeta(profile) {
+    const username = profile.username || 'Member';
+    const title = `${username}'s AURUM Wealth Passport`;
+    const description =
+      `Explore ${username}'s public AURUM credentials, achievements and professional reputation.`;
+
+    document.title = title;
+
+    const setMeta = (id, attribute, value) => {
+      const element = document.getElementById(id);
+
+      if (element) {
+        element.setAttribute(attribute, value);
+      }
+    };
+
+    setMeta('og-title', 'content', title);
+    setMeta('og-desc', 'content', description);
+    setMeta('og-url', 'content', passportURL(username));
+
+    setMeta('tw-title', 'content', title);
+    setMeta('tw-desc', 'content', description);
+  }
+
+  function getShareText(profile) {
+    const username = profile.username || 'member';
+    const url = passportURL(username);
+
+    return {
+      text: `Explore my AURUM Wealth Passport — credentials, achievements and professional reputation. ${url} #AURUM`,
+      url
+    };
+  }
+
+  async function handleShare(profile) {
+    const { text, url } = getShareText(profile);
+
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `${profile.username}'s AURUM Wealth Passport`,
+          text,
+          url
+        });
+
+        return;
+      } catch (error) {
+        if (error.name === 'AbortError') return;
+      }
+    }
+
+    const buttons = document.getElementById('share-desktop-buttons');
+
+    if (buttons) {
+      buttons.style.display =
+        buttons.style.display === 'none' ? 'flex' : 'none';
+    }
+  }
+
+  function shareTwitter(profile) {
+    const { text } = getShareText(profile);
+
+    window.open(
+      `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`,
+      '_blank',
+      'noopener,noreferrer'
+    );
+  }
+
+  function shareLinkedIn(profile) {
+    const { url } = getShareText(profile);
+
+    window.open(
+      `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`,
+      '_blank',
+      'noopener,noreferrer'
+    );
+  }
+
+  function shareFacebook(profile) {
+    const { url } = getShareText(profile);
+
+    window.open(
+      `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`,
+      '_blank',
+      'noopener,noreferrer'
+    );
+  }
+
+  async function copyLink(profile) {
+    const { url } = getShareText(profile);
+
+    try {
+      await navigator.clipboard.writeText(url);
+      AURUM.showToast('Link copied!', 'gold');
+    } catch {
+      AURUM.showToast(url, 'default', 5000);
+    }
+  }
+
+  function renderEmpty(message) {
+    return `<p class="pp-empty">${escapeHTML(message)}</p>`;
+  }
+
+  function renderCredentials(credentials) {
+    const records = Array.isArray(credentials) ? credentials : [];
+
+    if (!records.length) {
+      return renderEmpty('No public verified credentials available yet.');
+    }
+
+    return records.map(item => {
+      const name = escapeHTML(item.credential_name || 'Professional credential');
+      const issuer = escapeHTML(item.issuing_organization || 'Issuer not specified');
+      const type = escapeHTML(capitalize(item.credential_type || 'Credential'));
+      const description = escapeHTML(item.description || '');
+      const issued = formatDate(item.issued_on);
+      const expires = item.expires_on
+        ? ` · Expires ${formatDate(item.expires_on)}`
+        : '';
+
+      const credentialURL = safeExternalURL(item.credential_url);
+
+      return `
+        <article class="pp-record">
+          <p class="pp-record-title">${name}</p>
+
+          <p class="pp-record-meta">
+            ${type} · Issued by ${issuer}
+          </p>
+
+          ${description
+            ? `<p class="pp-record-description">${description}</p>`
+            : ''}
+
+          <p class="pp-record-meta">
+            Issued ${escapeHTML(issued)}${escapeHTML(expires)}
+          </p>
+
+          ${credentialURL
+            ? `<a class="pp-record-link"
+                 href="${escapeHTML(credentialURL)}"
+                 target="_blank"
+                 rel="noopener noreferrer">
+                 View credential ↗
+               </a>`
+            : ''}
+        </article>
+      `;
+    }).join('');
+  }
+
+  function renderAchievements(achievements) {
+    const records = Array.isArray(achievements) ? achievements : [];
+
+    if (!records.length) {
+      return renderEmpty('No public achievements available yet.');
+    }
+
+    return records.map(item => `
+      <article class="pp-record">
+        <p class="pp-record-title">
+          ✦ ${escapeHTML(item.title || 'AURUM Achievement')}
+        </p>
+
+        ${item.category
+          ? `<p class="pp-record-meta">${escapeHTML(capitalize(item.category))}</p>`
+          : ''}
+
+        ${item.description
+          ? `<p class="pp-record-description">${escapeHTML(item.description)}</p>`
+          : ''}
+
+        <p class="pp-record-meta">
+          Awarded ${escapeHTML(formatDate(item.awarded_at))}
+        </p>
+      </article>
+    `).join('');
+  }
+
+  function renderReputation(reputation) {
+    const data = reputation || {};
+    const count = Number(data.review_count || 0);
+    const rating = data.average_rating == null
+      ? null
+      : Number(data.average_rating);
+
+    if (!count || rating === null || !Number.isFinite(rating)) {
+      return renderEmpty(
+        'Verified Work reviews and reputation will appear here as they are earned.'
+      );
+    }
+
+    return `
+      <div class="pp-rating">
+        <span class="pp-rating-value">
+          ${escapeHTML(rating.toFixed(2))}
+        </span>
+
+        <div>
+          <p class="pp-record-title">★ Work Reputation</p>
+          <p class="pp-rating-label">
+            Based on ${formatNumber(count)}
+            completed Work review${count === 1 ? '' : 's'}
+          </p>
+        </div>
+      </div>
+
+      <p class="pp-section-subtitle">
+        Reputation is calculated from Work reviews recorded on AURUM.
+      </p>
+    `;
+  }
+
+  function renderPassport(profile, credentials, achievements, reputation) {
+    const wrap = document.getElementById('pp-wrap');
     const loading = document.getElementById('pp-loading');
+
+    if (loading) loading.remove();
+
+    const username = profile.username || 'Member';
+    const displayName = profile.display_name || username;
+    const safeUsername = escapeHTML(username);
+    const safeDisplayName = escapeHTML(displayName);
+
+    const league = profile.league
+      ? capitalize(profile.league)
+      : 'Hidden';
+
+    const score = profile.aurum_score == null
+      ? 'Hidden'
+      : formatNumber(profile.aurum_score);
+
+    const wins = formatNumber(profile.challenge_wins || 0);
+    const streak = formatNumber(profile.streak || 0);
+
+    const memberSince = profile.member_since
+      ? new Date(profile.member_since).getFullYear()
+      : '—';
+
+    const initial = escapeHTML(displayName.charAt(0).toUpperCase() || 'A');
+
+    const photoURL = safeExternalURL(profile.profile_photo_url);
+
+    const avatar = photoURL
+      ? `<img src="${escapeHTML(photoURL)}"
+              alt="${safeDisplayName}"
+              class="pp-avatar-photo"
+              referrerpolicy="no-referrer">`
+      : initial;
+
+    const badges = Array.isArray(profile.badges)
+      ? profile.badges
+      : [];
+
+    const badgeHTML = badges.map(badge => {
+      const label = typeof badge === 'string'
+        ? badge
+        : badge?.badge_type || badge?.type || badge?.key || '';
+
+      if (!label) return '';
+
+      return `
+        <div class="passport-badge-chip">
+          ✦ ${escapeHTML(capitalize(label.replace(/_/g, ' ')))}
+        </div>
+      `;
+    }).join('');
+
+    const headline = profile.headline
+      ? `<p class="pp-profile-headline">${escapeHTML(profile.headline)}</p>`
+      : '';
+
+    const bio = profile.bio
+      ? `<p class="pp-profile-bio">${escapeHTML(profile.bio)}</p>`
+      : '';
+
+    const location = profile.location
+      ? `<p class="pp-record-meta">${escapeHTML(profile.location)}</p>`
+      : '';
+
+    const verified = profile.verified
+      ? `<span style="color:var(--color-gold);font-size:12px;">✦ Verified</span>`
+      : '';
+
+    wrap.innerHTML = `
+      <div class="passport-card fade-in">
+        <div class="passport-bg-grid"></div>
+        <div class="passport-bg-corner"></div>
+
+        <div class="passport-content">
+
+          <div class="passport-header-row">
+            <span class="passport-logo">AURUM</span>
+            <span class="passport-tier-badge">WEALTH PASSPORT</span>
+          </div>
+
+          <div class="passport-avatar-ring">
+            ${avatar}
+          </div>
+
+          <p class="passport-name">${safeDisplayName}</p>
+
+          <p class="passport-record-meta">
+            @${safeUsername}
+          </p>
+
+          ${headline}
+          ${bio}
+          ${location}
+
+          <div class="passport-league-line">
+            <span class="badge ${profile.league
+              ? getLeagueBadge(profile.league)
+              : 'badge-muted'}"
+              style="font-size:10px;">
+              ${escapeHTML(league)}
+            </span>
+
+            <span class="passport-league-text">League</span>
+            ${verified}
+          </div>
+
+          <div class="passport-divider"></div>
+
+          <div class="passport-stats-row">
+            <div class="passport-stat">
+              <span class="passport-stat-value">${escapeHTML(score)}</span>
+              <span class="passport-stat-label">Aurum Score</span>
+            </div>
+
+            <div class="passport-stat-div"></div>
+
+            <div class="passport-stat">
+              <span class="passport-stat-value">${wins}</span>
+              <span class="passport-stat-label">Challenge Wins</span>
+            </div>
+
+            <div class="passport-stat-div"></div>
+
+            <div class="passport-stat">
+              <span class="passport-stat-value">${streak}</span>
+              <span class="passport-stat-label">Streak</span>
+            </div>
+          </div>
+
+          ${badgeHTML
+            ? `<div class="passport-divider"></div>
+               <div class="passport-badges-row">${badgeHTML}</div>`
+            : ''}
+
+          <div class="passport-footer-row">
+            <span class="passport-footer-left">TRYAURUM.STORE</span>
+            <span class="passport-footer-right">
+              Member since ${escapeHTML(memberSince)}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <section class="pp-section fade-in">
+        <div class="pp-section-heading">
+          <h2 class="pp-section-title">Verified Credentials</h2>
+          <p class="pp-section-subtitle">
+            Public professional qualifications verified by AURUM.
+          </p>
+        </div>
+
+        <div class="pp-record-list">
+          ${renderCredentials(credentials)}
+        </div>
+      </section>
+
+      <section class="pp-section fade-in">
+        <div class="pp-section-heading">
+          <h2 class="pp-section-title">Achievements</h2>
+          <p class="pp-section-subtitle">
+            Public milestones earned through activity on AURUM.
+          </p>
+        </div>
+
+        <div class="pp-record-list">
+          ${renderAchievements(achievements)}
+        </div>
+      </section>
+
+      <section class="pp-section fade-in">
+        <div class="pp-section-heading">
+          <h2 class="pp-section-title">Professional Reputation</h2>
+          <p class="pp-section-subtitle">
+            Reputation from completed Work engagements.
+          </p>
+        </div>
+
+        ${renderReputation(reputation)}
+      </section>
+
+      <div class="share-section">
+        <p class="share-title">Share this Passport</p>
+
+        <button class="btn btn-primary btn-full" id="btn-share-main">
+          Share Wealth Passport
+        </button>
+
+        <div id="share-desktop-buttons"
+             style="display:none;gap:var(--space-2);"
+             class="share-buttons">
+
+          <button class="btn btn-ghost btn-sm share-btn-twitter"
+                  id="btn-share-twitter">
+            𝕏 Twitter
+          </button>
+
+          <button class="btn btn-ghost btn-sm share-btn-linkedin"
+                  id="btn-share-linkedin">
+            LinkedIn
+          </button>
+
+          <button class="btn btn-ghost btn-sm share-btn-facebook"
+                  id="btn-share-facebook">
+            Facebook
+          </button>
+
+          <button class="btn btn-ghost btn-sm share-btn-copy"
+                  id="btn-share-copy">
+            Copy Link
+          </button>
+        </div>
+      </div>
+
+      <div class="join-cta fade-in">
+        <p class="join-cta-title">Build Your Reputation on AURUM</p>
+
+        <p class="join-cta-sub">
+          Showcase your professional identity, earn verified
+          credentials and build a reputation through real work.
+        </p>
+
+        <a href="/app.html#signup" class="btn btn-primary btn-full">
+          Join AURUM
+        </a>
+
+        <a href="/" class="btn btn-ghost btn-full btn-sm">
+          Learn more →
+        </a>
+      </div>
+    `;
+
+    document.getElementById('btn-share-main')
+      ?.addEventListener('click', () => handleShare(profile));
+
+    document.getElementById('btn-share-twitter')
+      ?.addEventListener('click', () => shareTwitter(profile));
+
+    document.getElementById('btn-share-linkedin')
+      ?.addEventListener('click', () => shareLinkedIn(profile));
+
+    document.getElementById('btn-share-facebook')
+      ?.addEventListener('click', () => shareFacebook(profile));
+
+    document.getElementById('btn-share-copy')
+      ?.addEventListener('click', () => copyLink(profile));
+  }
+
+  function renderError(username) {
+    const wrap = document.getElementById('pp-wrap');
+    const loading = document.getElementById('pp-loading');
+
     if (loading) loading.remove();
 
     wrap.innerHTML = `
       <div class="pp-error fade-in">
         <div class="pp-error-icon">🔍</div>
+
         <p class="pp-error-title">Passport not found</p>
+
         <p class="pp-error-sub">
           ${username
-            ? `No AURUM member with username <strong>${escapeHTML(username)}</strong> was found.`
-            : 'No username provided in the URL.'}
+            ? `No AURUM member with username <strong>${escapeHTML(username)}</strong> was found, or their profile is not publicly accessible.`
+            : 'No username was provided in the URL.'}
         </p>
-        <div style="display:flex;flex-direction:column;gap:var(--space-3);
-          width:100%;margin-top:var(--space-4);">
-          <a href="/app.html#signup" class="btn btn-primary btn-full">
-            Claim Your Spot on AURUM
+
+        <div style="display:flex;flex-direction:column;
+                    gap:var(--space-3);width:100%;
+                    margin-top:var(--space-4);">
+
+          <a href="/app.html#signup"
+             class="btn btn-primary btn-full">
+            Join AURUM
           </a>
-          <a href="/" class="btn btn-ghost btn-full">Back to Home</a>
+
+          <a href="/" class="btn btn-ghost btn-full">
+            Back to Home
+          </a>
         </div>
       </div>
     `;
   }
 
-  /* --------------------------------------------------
-     INIT
-  -------------------------------------------------- */
   async function init() {
     const username = getUsernameFromURL();
 
@@ -790,22 +1163,58 @@
     }
 
     try {
-      const data     = await AURUM.ProfileAPI.getPassport(username);
-      const passport = data.passport || data.user || data;
+      const profileResponse =
+        await AURUM.ProfileAPI.getProfile(username);
 
-      if (!passport || (!passport.username && !passport.aurum_score)) {
+      const profile = profileResponse?.profile;
+
+      if (!profile || !profile.username) {
         renderError(username);
         return;
       }
 
-      updateMeta(passport);
-      renderPassport(passport);
-    } catch (err) {
+      updateMeta(profile);
+
+      const optionalRequest = async request => {
+        try {
+          return await request;
+        } catch (error) {
+          console.warn(
+            '[AURUM Passport] Optional section unavailable:',
+            error?.message || 'Request failed'
+          );
+
+          return null;
+        }
+      };
+
+      const [credentialResponse, achievementResponse, reputationResponse] =
+        await Promise.all([
+          optionalRequest(
+            AURUM.ProfileAPI.getPassportCredentials(username)
+          ),
+          optionalRequest(
+            AURUM.ProfileAPI.getPassportAchievements(username)
+          ),
+          optionalRequest(
+            AURUM.ProfileAPI.getPassportReputation(username)
+          )
+        ]);
+
+      renderPassport(
+        profile,
+        credentialResponse?.credentials || [],
+        achievementResponse?.achievements || [],
+        reputationResponse?.reputation || null
+      );
+
+    } catch (error) {
+      console.error('[AURUM Passport]', error);
       renderError(username);
     }
   }
 
   window.addEventListener('load', init);
-  </script>
+			</script>
 </body>
 </html>
