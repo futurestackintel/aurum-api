@@ -174,6 +174,74 @@ async function listMyCredentials(userId, db) {
   return results;
 }
 
+// ============================================================
+// CREDENTIAL VISIBILITY
+// Owners can publish only verified, valid credentials.
+// ============================================================
+
+async function updateCredentialVisibility(
+  request,
+  credentialId,
+  user,
+  env
+) {
+  let body;
+
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: 'Invalid request body.' }, 400);
+  }
+
+  if (!['public', 'private'].includes(body.visibility)) {
+    return json({ error: 'Invalid visibility setting.' }, 400);
+  }
+
+  const credential = await env.DB.prepare(`
+    SELECT id, status, expires_on
+    FROM professional_credentials
+    WHERE id = ?
+      AND user_id = ?
+    LIMIT 1
+  `).bind(credentialId, user.id).first();
+
+  if (!credential) {
+    return json({ error: 'Credential not found.' }, 404);
+  }
+
+  if (
+    body.visibility === 'public' &&
+    (
+      credential.status !== 'verified' ||
+      credential.expires_on &&
+      credential.expires_on < new Date().toISOString().slice(0, 10)
+    )
+  ) {
+    return json({
+      error: 'Only verified, valid credentials can be made public.',
+    }, 409);
+  }
+
+  await env.DB.prepare(`
+    UPDATE professional_credentials
+    SET visibility = ?,
+        updated_at = ?
+    WHERE id = ?
+      AND user_id = ?
+  `).bind(
+    body.visibility,
+    now(),
+    credentialId,
+    user.id
+  ).run();
+
+  return json({
+    success: true,
+    credential_id: credentialId,
+    visibility: body.visibility,
+  });
+}
+
 async function createCredential(request, user, env) {
   let body;
 
@@ -765,6 +833,26 @@ export async function handlePassportRoutes(path, method, request, env) {
     return createCredential(request, owner, env);
   }
 
+	  // ----------------------------------------------------------
+  // OWNER: UPDATE CREDENTIAL VISIBILITY
+  // ----------------------------------------------------------
+
+  const visibilityMatch = path.match(
+    /^\/api\/credentials\/([^/]+)\/visibility$/
+  );
+
+  if (visibilityMatch && method === 'PATCH') {
+    const owner = await getOwner(request, env);
+    if (owner.error) return owner.error;
+
+    return updateCredentialVisibility(
+      request,
+      decodeURIComponent(visibilityMatch[1]),
+      owner.user,
+      env
+    );
+	}
+	
   // ----------------------------------------------------------
   // OWNER: ADD EVIDENCE
   // ----------------------------------------------------------
