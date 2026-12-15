@@ -482,7 +482,59 @@ async function listMyAchievements(userId, db) {
   return results || [];
 }
 
+async function updateAchievementVisibility(
+  request,
+  achievementId,
+  user,
+  env
+) {
+  let body;
 
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: 'Invalid request body.' }, 400);
+  }
+
+  if (!['public', 'private'].includes(body.visibility)) {
+    return json({ error: 'Invalid visibility setting.' }, 400);
+  }
+
+  const achievement = await env.DB.prepare(`
+    SELECT id, revoked_at
+    FROM professional_achievements
+    WHERE id = ?
+      AND user_id = ?
+    LIMIT 1
+  `).bind(achievementId, user.id).first();
+
+  if (!achievement) {
+    return json({ error: 'Achievement not found.' }, 404);
+  }
+
+  if (body.visibility === 'public' && achievement.revoked_at) {
+    return json({
+      error: 'Revoked achievements cannot be made public.',
+    }, 409);
+  }
+
+  await env.DB.prepare(`
+    UPDATE professional_achievements
+    SET visibility = ?
+    WHERE id = ?
+      AND user_id = ?
+  `).bind(
+    body.visibility,
+    achievementId,
+    user.id
+  ).run();
+
+  return json({
+    success: true,
+    achievement_id: achievementId,
+    visibility: body.visibility,
+  });
+}
 // ============================================================
 // PUBLIC CREDENTIALS
 // Only verified, public, unexpired, non-revoked records.
@@ -1056,6 +1108,21 @@ export async function handlePassportRoutes(path, method, request, env) {
     return json({ achievements });
   }
 
+	  const achievementVisibilityMatch = path.match(
+    /^\/api\/achievements\/([^/]+)\/visibility$/
+  );
+
+  if (achievementVisibilityMatch && method === 'PATCH') {
+    const owner = await getOwner(request, env);
+    if (owner.error) return owner.error;
+
+    return updateAchievementVisibility(
+      request,
+      decodeURIComponent(achievementVisibilityMatch[1]),
+      owner.user,
+      env
+    );
+  }
   // ----------------------------------------------------------
   // PUBLIC: CREDENTIALS / ACHIEVEMENTS / REPUTATION
   // ----------------------------------------------------------
