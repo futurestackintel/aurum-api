@@ -7,8 +7,8 @@
   <!-- Dynamic OG tags — overwritten by JS for real data,
        these are the safe fallbacks for crawlers -->
   <title>AURUM Wealth Passport</title>
-  <meta name="description"
-    content="View this member's AURUM Wealth Passport — league, score, badges, and wins." />
+    <meta name="description" id="page-description"
+    content="Explore this member's public AURUM credentials, achievements and professional reputation." />
 
   <!-- Open Graph -->
   <meta property="og:site_name"   content="AURUM" />
@@ -16,7 +16,7 @@
   <meta property="og:title"       id="og-title"
     content="AURUM Wealth Passport" />
   <meta property="og:description" id="og-desc"
-    content="League, Aurum Score, challenge wins and more." />
+    content="Explore public credentials, achievements and professional reputation on AURUM." />
   <meta property="og:url"         id="og-url"
     content="https://tryaurum.store/passport/" />
   <meta property="og:image"       id="og-image"
@@ -27,8 +27,8 @@
   <meta name="twitter:site"        content="@tryaurum" />
   <meta name="twitter:title"       id="tw-title"
     content="AURUM Wealth Passport" />
-  <meta name="twitter:description" id="tw-desc"
-    content="League, Aurum Score, challenge wins and more." />
+    <meta name="twitter:description" id="tw-desc"
+    content="Explore public credentials, achievements and professional reputation on AURUM." />
   <meta name="twitter:image"       id="tw-image"
     content="https://tryaurum.store/og-passport.png" />
 
@@ -671,6 +671,7 @@
       }
     };
 
+   setMeta('page-description', 'content', description);
     setMeta('og-title', 'content', title);
     setMeta('og-desc', 'content', description);
     setMeta('og-url', 'content', passportURL(username));
@@ -958,7 +959,7 @@
 
           <p class="passport-name">${safeDisplayName}</p>
 
-          <p class="passport-record-meta">
+                    <p class="pp-record-meta">
             @${safeUsername}
           </p>
 
