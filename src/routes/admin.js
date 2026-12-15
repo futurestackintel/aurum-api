@@ -148,6 +148,259 @@ export async function handleAdminRoutes(path, method, request, env) {
 
   const admin = await requireAdmin(request, env);
   if (admin.error) return json({ error: admin.error }, 403);
+	  // ============================================================
+  // ORGANIZATION VERIFICATION QUEUE
+  // ============================================================
+
+  if (
+    path === '/api/admin/organizations' &&
+    method === 'GET'
+  ) {
+    const { results } = await env.DB.prepare(`
+      SELECT
+        id,
+        username,
+        email,
+        legal_name,
+        registration_number,
+        country,
+        industry,
+        website_url,
+        description,
+        evidence_url,
+        status,
+        created_at
+      FROM organization_applications
+      WHERE status = 'pending'
+      ORDER BY created_at ASC
+    `).all();
+
+    return json({ applications: results || [] });
+  }
+
+
+  const organizationReviewMatch = path.match(
+    /^\/api\/admin\/organizations\/([^/]+)\/(approve|reject)$/
+  );
+
+  if (organizationReviewMatch && method === 'POST') {
+    const applicationId = organizationReviewMatch[1];
+    const decision = organizationReviewMatch[2];
+
+    let body = {};
+
+    try {
+      body = await request.json();
+    } catch {
+      body = {};
+    }
+
+    const reviewNote = String(body.review_note || '').trim();
+
+    if (
+      decision === 'reject' &&
+      reviewNote.length < 10
+    ) {
+      return json({
+        error: 'Please provide a rejection reason of at least 10 characters.'
+      }, 400);
+    }
+
+    const application = await env.DB.prepare(`
+      SELECT *
+      FROM organization_applications
+      WHERE id = ?
+        AND status = 'pending'
+    `).bind(applicationId).first();
+
+    if (!application) {
+      return json({
+        error: 'Pending organization application not found.'
+      }, 404);
+    }
+
+    const now = new Date().toISOString();
+
+    if (decision === 'reject') {
+      await env.DB.prepare(`
+        UPDATE organization_applications
+        SET
+          status = 'rejected',
+          review_note = ?,
+          reviewed_by = ?,
+          reviewed_at = ?,
+          updated_at = ?
+        WHERE id = ?
+          AND status = 'pending'
+      `).bind(
+        reviewNote,
+        admin.id,
+        now,
+        now,
+        applicationId
+      ).run();
+
+      await auditAdminAction(
+        request,
+        env,
+        admin,
+        'organization.application_rejected',
+        'organization_application',
+        applicationId
+      );
+
+      return json({
+        success: true,
+        status: 'rejected'
+      });
+    }
+
+    const existing = await env.DB.prepare(`
+      SELECT id
+      FROM users
+      WHERE clerk_id = ?
+         OR username = ?
+         OR email = ?
+    `).bind(
+      application.clerk_id,
+      application.username,
+      application.email
+    ).first();
+
+    if (existing) {
+      return json({
+        error: 'The applicant identity, username or email is already associated with an AURUM account.'
+      }, 409);
+    }
+
+    const userId = crypto.randomUUID();
+
+    const statements = [
+      env.DB.prepare(`
+        INSERT INTO users (
+          id,
+          clerk_id,
+          email,
+          username,
+          display_name,
+          account_type,
+          is_verified,
+          tier,
+          league,
+          aurum_score,
+          created_at,
+          updated_at
+        )
+        VALUES (
+          ?, ?, ?, ?, ?, 'organization', 1,
+          'explorer', 'bronze', 0, ?, ?
+        )
+      `).bind(
+        userId,
+        application.clerk_id,
+        application.email,
+        application.username,
+        application.legal_name,
+        now,
+        now
+      ),
+
+      env.DB.prepare(`
+        INSERT INTO organization_profiles (
+          user_id,
+          legal_name,
+          registration_number,
+          country,
+          industry,
+          website_url,
+          description,
+          verification_status,
+          verified_at,
+          created_at,
+          updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'verified', ?, ?, ?)
+      `).bind(
+        userId,
+        application.legal_name,
+        application.registration_number,
+        application.country,
+        application.industry,
+        application.website_url,
+        application.description,
+        now,
+        now,
+        now
+      ),
+
+      env.DB.prepare(`
+        INSERT OR IGNORE INTO wallets (
+          id,
+          user_id,
+          balance_usd,
+          total_deposited_usd,
+          total_withdrawn_usd,
+          total_tips_sent_usd,
+          total_tips_received_usd,
+          currency_preference,
+          created_at,
+          updated_at
+        )
+        VALUES (?, ?, 0, 0, 0, 0, 0, 'USD', ?, ?)
+      `).bind(
+        crypto.randomUUID(),
+        userId,
+        now,
+        now
+      ),
+
+      env.DB.prepare(`
+        UPDATE organization_applications
+        SET
+          status = 'approved',
+          review_note = ?,
+          reviewed_by = ?,
+          reviewed_at = ?,
+          organization_user_id = ?,
+          updated_at = ?
+        WHERE id = ?
+          AND status = 'pending'
+      `).bind(
+        reviewNote || 'Organization verified.',
+        admin.id,
+        now,
+        userId,
+        now,
+        applicationId
+      )
+    ];
+
+    try {
+      await env.DB.batch(statements);
+
+      await auditAdminAction(
+        request,
+        env,
+        admin,
+        'organization.application_approved',
+        'organization_application',
+        applicationId
+      );
+
+      return json({
+        success: true,
+        status: 'approved',
+        organization_user_id: userId
+      });
+
+    } catch (err) {
+      console.error('Organization approval failed:', err);
+
+      return json({
+        error: 'Organization approval failed. No activation was confirmed.'
+      }, 500);
+    }
+		}
 	  // ── Stage 5.6 Task 2: Skill evidence verification ───────
 
   if (path === '/api/admin/skill-evidence' && method === 'GET') {
