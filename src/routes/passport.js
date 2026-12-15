@@ -552,35 +552,25 @@ async function getPublicReputation(userId, db) {
       COUNT(*) AS review_count,
       ROUND(AVG(r.rating), 2) AS average_rating
     FROM work_reviews r
-    WHERE r.reviewee_type = 'user'
-      AND r.reviewee_user_id = ?
-  `).bind(userId).first();
-
-  const { results } = await db.prepare(`
-    SELECT
-      r.rating,
-      r.review_text,
-      r.created_at,
-      reviewer.username AS reviewer_username
-    FROM work_reviews r
+    JOIN work_engagements e
+      ON e.id = r.engagement_id
     JOIN users reviewer
       ON reviewer.id = r.reviewer_user_id
     WHERE r.reviewee_type = 'user'
       AND r.reviewee_user_id = ?
+      AND e.status = 'completed'
       AND reviewer.is_suspended = 0
       AND reviewer.account_deleted = 0
       AND reviewer.deleted_at IS NULL
-    ORDER BY r.created_at DESC
-    LIMIT 20
-  `).bind(userId).all();
+  `).bind(userId).first();
 
   return {
-    review_count: summary?.review_count || 0,
-    average_rating: summary?.average_rating || null,
-    reviews: results || [],
+    review_count: Number(summary?.review_count || 0),
+    average_rating: summary?.average_rating == null
+      ? null
+      : Number(summary.average_rating),
   };
 }
-
 
 // ============================================================
 // ADMIN — CREDENTIAL VERIFICATION QUEUE
