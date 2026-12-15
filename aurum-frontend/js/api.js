@@ -940,9 +940,16 @@ const ProfileAPI = {
       { visibility }
     ),
 
-  getMyAchievements: () =>
+    getMyAchievements: () =>
     apiRequest('GET', '/api/achievements/me'),
 
+  updateAchievementVisibility: (id, visibility) =>
+    apiRequest(
+      'PATCH',
+      `/api/achievements/${encodeURIComponent(id)}/visibility`,
+      { visibility }
+    ),
+	
   getPassportCredentials: (username) =>
     apiRequest(
       'GET',
