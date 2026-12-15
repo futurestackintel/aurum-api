@@ -110,6 +110,7 @@ const NOTIFICATION_TYPE_CATEGORIES = {
   tip_received: 'tips',
 
   badge_awarded: 'badges',
+  achievement_awarded: 'badges',
   league_promoted: 'leagues',
   league_demoted: 'leagues',
 
