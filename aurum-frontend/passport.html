@@ -578,20 +578,26 @@
   ============================================ */
 
   function getUsernameFromURL() {
-    const parts = window.location.pathname.split('/').filter(Boolean);
-    const index = parts.indexOf('passport');
+  const parts = window.location.pathname.split('/').filter(Boolean);
+  const index = parts.indexOf('passport');
 
-    if (index !== -1 && parts[index + 1]) {
-      try {
-        return decodeURIComponent(parts[index + 1]);
-      } catch {
-        return null;
-      }
+  if (index !== -1 && parts[index + 1]) {
+    try {
+      return decodeURIComponent(parts[index + 1]);
+    } catch {
+      return null;
     }
-
-    const params = new URLSearchParams(window.location.search);
-    return params.get('u') || params.get('username') || null;
   }
+
+  const params = new URLSearchParams(window.location.search);
+
+  return (
+    params.get('username') ||
+    params.get('u') ||
+    sessionStorage.getItem('aurum_passport_username') ||
+    null
+  );
+	  }
 
   function escapeHTML(value) {
     const node = document.createElement('span');
@@ -1156,41 +1162,41 @@
     `;
 	  document.getElementById('pp-back-home')
   ?.addEventListener('click', event => {
-    const returnView = sessionStorage.getItem(
+    event.preventDefault();
+
+    const returnURL = sessionStorage.getItem(
+      'aurum_passport_return_url'
+    );
+
+    sessionStorage.removeItem(
+      'aurum_passport_return_url'
+    );
+
+    sessionStorage.removeItem(
       'aurum_passport_return_view'
     );
 
-    if (returnView === 'dashboard') {
-      event.preventDefault();
+    sessionStorage.removeItem(
+      'aurum_passport_username'
+    );
 
-      sessionStorage.removeItem(
-        'aurum_passport_return_view'
-      );
+    if (returnURL) {
+      try {
+        const destination = new URL(
+          returnURL,
+          window.location.origin
+        );
 
-      window.location.assign(
-        '/app.html?returnView=dashboard'
-      );
-
-      return;
-    }
-
-    const referrer = document.referrer;
-
-    if (!referrer) return;
-
-    try {
-      const previousPage = new URL(referrer);
-
-      if (
-        previousPage.origin === window.location.origin &&
-        !previousPage.pathname.startsWith('/passport/')
-      ) {
-        event.preventDefault();
-        window.history.back();
+        if (destination.origin === window.location.origin) {
+          window.location.assign(destination.href);
+          return;
+        }
+      } catch {
+        // Use the homepage fallback.
       }
-    } catch {
-      // Keep the normal homepage link as fallback.
     }
+
+    window.location.assign('/');
   });
   }
 
