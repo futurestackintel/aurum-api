@@ -3366,13 +3366,23 @@ export async function listWorkReviews({
 
   const result = await db.prepare(`
     SELECT
-      r.direction,
-      r.reviewee_type,
-      r.rating,
-      r.review_text,
-      r.created_at,
-      u.username AS reviewer_username,
-      u.display_name AS reviewer_display_name
+  r.direction,
+  r.reviewee_type,
+  r.rating,
+  r.review_text,
+  r.created_at,
+  CASE
+    WHEN u.stealth_mode = 1
+      OR COALESCE(u.profile_visibility, 'members') = 'private'
+    THEN NULL
+    ELSE u.username
+  END AS reviewer_username,
+  CASE
+    WHEN u.stealth_mode = 1
+      OR COALESCE(u.profile_visibility, 'members') = 'private'
+    THEN NULL
+    ELSE u.display_name
+  END AS reviewer_display_name
     FROM work_reviews r
     JOIN work_engagements e
       ON e.id = r.engagement_id
