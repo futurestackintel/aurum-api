@@ -760,6 +760,119 @@
 	<link rel="icon" type="image/png" sizes="512x512" href="favicon-512x512.png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
 	<link rel="stylesheet" href="css/aurum-loader.css">
+	<style>
+.organization-account-choice {
+  margin: 18px 0;
+}
+
+.organization-choice-title {
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+
+.organization-choice-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.organization-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 15px;
+  border: 1px solid var(--color-border);
+  border-radius: 13px;
+  cursor: pointer;
+  background: var(--color-surface-2);
+}
+
+.organization-choice.active {
+  border-color: var(--color-gold);
+  background: rgba(201,168,76,.08);
+}
+
+.organization-choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.organization-choice-icon {
+  font-size: 23px;
+  color: var(--color-gold);
+}
+
+.organization-choice strong {
+  font-size: 13px;
+}
+
+.organization-choice small {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.organization-signup-heading {
+  margin: 22px 0 15px;
+  padding: 15px;
+  border-left: 3px solid var(--color-gold);
+  background: var(--color-surface-2);
+  border-radius: 8px;
+}
+
+.organization-signup-heading span {
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  color: var(--color-gold);
+  font-weight: 800;
+}
+
+.organization-signup-heading p {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  margin-top: 6px;
+}
+
+#organization-signup-fields textarea {
+  resize: vertical;
+  min-height: 90px;
+}
+
+#organization-application-status {
+  display: none;
+  max-width: 480px;
+  margin: 35px auto;
+  padding: 26px;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  background: var(--color-surface);
+  text-align: center;
+}
+
+#organization-application-status .org-status-icon {
+  font-size: 42px;
+  margin-bottom: 14px;
+}
+
+#organization-application-status h2 {
+  font-size: 21px;
+  margin-bottom: 10px;
+}
+
+#organization-application-status p {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+@media(max-width:480px) {
+  .organization-choice {
+    padding: 12px;
+  }
+}
+	</style>
 </head>
 <body>
 
@@ -776,6 +889,18 @@
        AUTH SCREEN — revealed only after auth check resolves
   ====================================================== -->
   <div id="auth-screen" style="display:none;">
+	      <div id="organization-application-status">
+      <div class="org-status-icon" id="org-status-icon">◷</div>
+      <h2 id="org-status-title">Application under review</h2>
+      <p id="org-status-message"></p>
+      <p id="org-status-note" style="margin-top:12px;"></p>
+
+      <button class="btn btn-outline btn-full"
+              id="org-status-signout"
+              style="margin-top:22px;">
+        Sign Out
+      </button>
+		  </div>
     <p class="auth-logo">AURUM</p>
     <p class="auth-tagline">Where ambition meets competition.</p>
 
@@ -786,6 +911,81 @@
 
     <!-- Sign In -->
     <div class="auth-form-panel active" id="panel-signin">
+		      <div class="organization-account-choice">
+        <p class="organization-choice-title">Choose your AURUM identity</p>
+
+        <div class="organization-choice-grid">
+          <label class="organization-choice active" data-account-choice="individual">
+            <input type="radio" name="signup-account-type"
+                   value="individual" checked>
+            <span class="organization-choice-icon">◈</span>
+            <strong>Individual</strong>
+            <small>Join as a person, creator or professional.</small>
+          </label>
+
+          <label class="organization-choice" data-account-choice="organization">
+            <input type="radio" name="signup-account-type"
+                   value="organization">
+            <span class="organization-choice-icon">▦</span>
+            <strong>Organization</strong>
+            <small>Join as a registered organization.</small>
+          </label>
+        </div>
+      </div>
+
+      <div id="organization-signup-fields" style="display:none;">
+        <div class="organization-signup-heading">
+          <span>ORGANIZATION VERIFICATION</span>
+          <p>Submit your organization's details for review before activation.</p>
+        </div>
+
+        <div class="input-group">
+          <label class="input-label">Legal organization name *</label>
+          <input class="input" id="signup-org-legal-name"
+                 maxlength="160" placeholder="Registered organization name">
+        </div>
+
+        <div class="input-group">
+          <label class="input-label">Registration number</label>
+          <input class="input" id="signup-org-registration"
+                 maxlength="100" placeholder="Business registration number">
+        </div>
+
+        <div class="input-group">
+          <label class="input-label">Country *</label>
+          <input class="input" id="signup-org-country"
+                 maxlength="100" placeholder="e.g. Nigeria">
+        </div>
+
+        <div class="input-group">
+          <label class="input-label">Industry *</label>
+          <input class="input" id="signup-org-industry"
+                 maxlength="100" placeholder="e.g. Technology">
+        </div>
+
+        <div class="input-group">
+          <label class="input-label">Official website *</label>
+          <input class="input" id="signup-org-website"
+                 type="url" placeholder="https://example.com">
+        </div>
+
+        <div class="input-group">
+          <label class="input-label">Organization description *</label>
+          <textarea class="input" id="signup-org-description"
+                    maxlength="2000" rows="4"
+                    placeholder="Tell us about your organization..."></textarea>
+        </div>
+
+        <div class="input-group">
+          <label class="input-label">Verification evidence URL *</label>
+          <input class="input" id="signup-org-evidence"
+                 type="url" placeholder="https://...">
+          <small style="color:var(--color-text-muted);">
+            Provide a link to official registration or other verifiable evidence.
+          </small>
+        </div>
+	  </div>
+		
       <div class="input-group">
         <label class="input-label">Email</label>
         <input class="input" type="email" id="signin-email" placeholder="your@email.com" autocomplete="email" />
@@ -1248,6 +1448,113 @@
       }
     }
 
+	      const ORGANIZATION_SIGNUP_KEY = 'aurum_signup_account_type';
+
+    function getSignupAccountType() {
+      return sessionStorage.getItem(ORGANIZATION_SIGNUP_KEY) || 'individual';
+    }
+
+    function showOrganizationStatus(status, note = '') {
+      const screen = document.getElementById('organization-application-status');
+      const icon = document.getElementById('org-status-icon');
+      const title = document.getElementById('org-status-title');
+      const message = document.getElementById('org-status-message');
+      const noteEl = document.getElementById('org-status-note');
+
+      if (!screen) return;
+
+      const states = {
+        pending: {
+          icon: '◷',
+          title: 'Application under review',
+          message: 'Your organization application has been received. Our verification team will review the submitted information before activating your organization account.'
+        },
+        rejected: {
+          icon: '!',
+          title: 'Application not approved',
+          message: 'Your organization application was not approved. Please review the feedback below.'
+        }
+      };
+
+      const state = states[status] || states.pending;
+
+      icon.textContent = state.icon;
+      title.textContent = state.title;
+      message.textContent = state.message;
+      noteEl.textContent = note || '';
+
+      screen.style.display = 'block';
+      document.getElementById('auth-tabs').style.display = 'none';
+      document.querySelectorAll('.auth-form-panel').forEach(panel => {
+        panel.style.display = 'none';
+      });
+
+      document.getElementById('account-recovery').style.display = 'none';
+      document.getElementById('auth-screen').style.display = 'flex';
+      document.getElementById('app-shell').style.display = 'none';
+    }
+
+    async function checkOrganizationAccountStatus() {
+      const result = await AURUM.OrganizationAPI.getStatus();
+
+      if (result.status === 'pending' || result.status === 'rejected') {
+        showOrganizationStatus(result.status, result.review_note || '');
+        return true;
+      }
+
+      if (result.status === 'active') {
+        sessionStorage.removeItem(ORGANIZATION_SIGNUP_KEY);
+        return false;
+      }
+
+      return false;
+    }
+
+    async function submitOrganizationApplication(username, email) {
+      const token = await window.Clerk.session?.getToken();
+
+      if (!token) {
+        throw new Error('Your verification session is unavailable. Please sign in again.');
+      }
+
+      AURUM.Auth.setToken(token);
+
+      const payload = {
+        username,
+        email,
+        legal_name: document.getElementById('signup-org-legal-name').value.trim(),
+        registration_number: document.getElementById('signup-org-registration').value.trim(),
+        country: document.getElementById('signup-org-country').value.trim(),
+        industry: document.getElementById('signup-org-industry').value.trim(),
+        website_url: document.getElementById('signup-org-website').value.trim(),
+        description: document.getElementById('signup-org-description').value.trim(),
+        evidence_url: document.getElementById('signup-org-evidence').value.trim()
+      };
+
+      const result = await AURUM.OrganizationAPI.apply(payload);
+
+      sessionStorage.removeItem(ORGANIZATION_SIGNUP_KEY);
+      sessionStorage.removeItem('aurum_ref_code');
+
+      showOrganizationStatus(result.status || 'pending');
+    }
+
+    document.getElementById('org-status-signout')
+      ?.addEventListener('click', async () => {
+        try {
+          await window.Clerk.signOut();
+        } finally {
+          AURUM.Auth.clearToken();
+          AURUM.ProfileCache.clear();
+          document.getElementById('organization-application-status').style.display = 'none';
+          document.getElementById('auth-tabs').style.display = '';
+          document.querySelectorAll('.auth-form-panel').forEach(panel => {
+            panel.style.display = '';
+          });
+          App.showAuth();
+        }
+      });
+
 	  function revealRegistrationRecovery(message) {
   const recovery = document.getElementById('account-recovery');
   const recoveryError = document.getElementById('recovery-error');
@@ -1297,13 +1604,20 @@
       sessionStorage.removeItem(AURUM_REGISTRATION_KEY);
       sessionStorage.removeItem('aurum_ref_code');
 
-      AURUM.ProfileCache.clear();
+              AURUM.ProfileCache.clear();
+        App.user = window.Clerk.user;
 
-      App.user = window.Clerk.user;
+        const organizationHandled =
+          await checkOrganizationAccountStatus();
 
-      await Promise.all([
-        App.loadUserProfile(),
-        App.loadWalletBalance()
+        if (!organizationHandled) {
+          await Promise.all([
+            App.loadUserProfile(),
+            App.loadWalletBalance()
+          ]);
+
+          App.showApp();
+		}
       ]);
 
       const recovery = document.getElementById('account-recovery');
@@ -1487,11 +1801,16 @@
             }
 
             /* Existing authenticated account */
+                        const organizationHandled =
+              await checkOrganizationAccountStatus();
+
+            if (organizationHandled) return;
+
+            /* Existing authenticated account */
             await Promise.all([
               this.loadUserProfile(),
               this.loadWalletBalance(),
             ]);
-
             this.showApp();
             return;
           }
@@ -2115,6 +2434,21 @@ dashboard: () =>
     });
   });
 
+	    document.querySelectorAll('[name="signup-account-type"]').forEach(input => {
+    input.addEventListener('change', () => {
+      const isOrganization = input.value === 'organization' && input.checked;
+
+      document.getElementById('organization-signup-fields').style.display =
+        isOrganization ? 'block' : 'none';
+
+      document.querySelectorAll('.organization-choice').forEach(choice => {
+        choice.classList.toggle(
+          'active',
+          choice.dataset.accountChoice === input.value
+        );
+      });
+    });
+  });
   /* =====================================================
      SIGN IN
   ===================================================== */
@@ -2167,66 +2501,110 @@ dashboard: () =>
      immediately instead of finding out days later via a
      "user not found" error somewhere else.
   ===================================================== */
-  document.getElementById('btn-signup').addEventListener('click', async () => {
+    document.getElementById('btn-signup').addEventListener('click', async () => {
     const username = document.getElementById('signup-username').value.trim();
-    const email    = document.getElementById('signup-email').value.trim();
+    const email = document.getElementById('signup-email').value.trim();
     const password = document.getElementById('signup-password').value;
-    const errEl    = document.getElementById('signup-error');
-    const btn      = document.getElementById('btn-signup');
+    const accountType =
+      document.querySelector('[name="signup-account-type"]:checked')?.value || 'individual';
+
+    const errEl = document.getElementById('signup-error');
+    const btn = document.getElementById('btn-signup');
 
     errEl.style.display = 'none';
+
     if (!username || !email || !password) {
-      errEl.textContent = 'All fields are required.'; errEl.style.display = 'block'; return;
-    }
-    if (password.length < 8) {
-      errEl.textContent = 'Password must be at least 8 characters.'; errEl.style.display = 'block'; return;
+      errEl.textContent = 'All fields are required.';
+      errEl.style.display = 'block';
+      return;
     }
 
-    btn.textContent = 'Sending verification...';
-    btn.disabled    = true;
+    if (password.length < 8) {
+      errEl.textContent = 'Password must be at least 8 characters.';
+      errEl.style.display = 'block';
+      return;
+    }
+
+    if (accountType === 'organization') {
+      const required = [
+        'signup-org-legal-name',
+        'signup-org-country',
+        'signup-org-industry',
+        'signup-org-website',
+        'signup-org-description',
+        'signup-org-evidence'
+      ];
+
+      if (required.some(id => !document.getElementById(id).value.trim())) {
+        errEl.textContent = 'Complete all required organization application fields.';
+        errEl.style.display = 'block';
+        return;
+      }
+    }
+
+    sessionStorage.setItem(ORGANIZATION_SIGNUP_KEY, accountType);
+
+    btn.textContent = 'Creating account...';
+    btn.disabled = true;
 
     try {
       const attempt = await window.Clerk.client.signUp.create({
-        emailAddress: email, password, username
+        emailAddress: email,
+        password,
+        username
       });
 
-            if (attempt.status === 'complete') {
+      if (attempt.status === 'complete') {
         await window.Clerk.setActive({
           session: attempt.createdSessionId
         });
 
-        savePendingRegistration(username, email);
+        if (accountType === 'organization') {
+          await submitOrganizationApplication(username, email);
+        } else {
+          savePendingRegistration(username, email);
+          await completeAurumRegistration(username, email);
+        }
 
-        await completeAurumRegistration(username, email);
       } else if (attempt.status === 'missing_requirements') {
         pendingSignUp = attempt;
-        await pendingSignUp.prepareEmailAddressVerification({ strategy: 'email_code' });
+
+        await pendingSignUp.prepareEmailAddressVerification({
+          strategy: 'email_code'
+        });
+
         document.getElementById('verify-email-display').textContent = email;
         document.getElementById('auth-tabs').style.display = 'none';
         showPanel('panel-verify');
         document.getElementById('otp-input').focus();
+
       } else {
-        errEl.textContent   = 'Signup incomplete: ' + attempt.status;
+        throw new Error('Signup incomplete: ' + attempt.status);
+      }
+
+    } catch (err) {
+      const message =
+        err.errors?.[0]?.longMessage ||
+        err.errors?.[0]?.message ||
+        err.message ||
+        'Registration failed.';
+
+      console.error('AURUM signup failed:', err);
+
+      if (
+        getSignupAccountType() === 'individual' &&
+        getPendingRegistration() &&
+        window.Clerk?.session
+      ) {
+        revealRegistrationRecovery(message);
+      } else {
+        errEl.textContent = message;
         errEl.style.display = 'block';
       }
-    } catch (err) {
-  const message =
-    err.errors?.[0]?.longMessage ||
-    err.errors?.[0]?.message ||
-    err.message ||
-    'Registration failed.';
 
-  console.error('AURUM signup failed:', err);
-
-  if (getPendingRegistration() && window.Clerk?.session) {
-    revealRegistrationRecovery(message);
-  } else {
-    errEl.textContent = message;
-    errEl.style.display = 'block';
-  }
     } finally {
       btn.textContent = 'Claim Your Spot';
-      btn.disabled    = false;
+      btn.disabled = false;
     }
   });
 
@@ -2261,11 +2639,14 @@ dashboard: () =>
         const username = document.getElementById('signup-username').value.trim();
         const email = document.getElementById('signup-email').value.trim();
 
-        savePendingRegistration(username, email);
+                pendingSignUp = null;
 
-        pendingSignUp = null;
-
-        await completeAurumRegistration(username, email);
+        if (getSignupAccountType() === 'organization') {
+          await submitOrganizationApplication(username, email);
+        } else {
+          savePendingRegistration(username, email);
+          await completeAurumRegistration(username, email);
+		}
       } else {
         errEl.textContent   = 'Verification incomplete. Try again.';
         errEl.style.display = 'block';
