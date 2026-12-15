@@ -6,7 +6,11 @@
 // ============================================================
 
 import { getUserBadges, adminAwardBadge } from '../services/badge.js';
-import { requireAuth, requireAdmin }      from '../middleware/auth.js';
+import {
+  requireAuth,
+  requireAdmin,
+  optionalAuth,
+} from '../middleware/auth.js';
 
 export async function handleBadgeRoutes(path, method, request, env) {
   const db = env.DB;
@@ -32,17 +36,77 @@ export async function handleBadgeRoutes(path, method, request, env) {
   }
 
   // ── GET /api/badges/:userId ─────────────────────────────
+  // Public badges must respect account and profile privacy.
   const publicMatch = path.match(/^\/api\/badges\/([^/]+)$/);
+
   if (publicMatch && method === 'GET') {
     try {
-      const userId = publicMatch[1];
-      const badges = await getUserBadges(userId, db);
+      const userId = decodeURIComponent(publicMatch[1]);
+      const session = await optionalAuth(request, env);
+
+      const viewer = session.id
+        ? await db.prepare(`
+            SELECT id, is_suspended
+            FROM users
+            WHERE clerk_id = ?
+              AND account_deleted = 0
+              AND deleted_at IS NULL
+            LIMIT 1
+          `).bind(session.id).first()
+        : null;
+
+      const viewerId = viewer && !viewer.is_suspended
+        ? viewer.id
+        : null;
+
+      const target = await db.prepare(`
+        SELECT
+          id,
+          profile_visibility,
+          stealth_mode,
+          is_suspended
+        FROM users
+        WHERE id = ?
+          AND account_deleted = 0
+          AND deleted_at IS NULL
+        LIMIT 1
+      `).bind(userId).first();
+
+      if (!target || target.is_suspended) {
+        return jsonResponse({ error: 'User not found' }, 404);
+      }
+
+      const isOwner = viewerId === target.id;
+      const visibility = target.profile_visibility || 'members';
+
+      if (target.stealth_mode && !isOwner) {
+        return jsonResponse({ error: 'User not found' }, 404);
+      }
+
+      if (visibility === 'private' && !isOwner) {
+        return jsonResponse({ error: 'User not found' }, 404);
+      }
+
+      if (visibility === 'members' && !viewerId && !isOwner) {
+        return jsonResponse({ error: 'User not found' }, 404);
+      }
+
+      const badges = await getUserBadges(
+        target.id,
+        db,
+        !isOwner
+      );
+
       return jsonResponse({ badges });
+
     } catch (err) {
-      console.error("Get public badges error:", err);
-      return jsonResponse({ error: "Unable to load badges. Please try again." }, 500);
+      console.error('Get public badges error:', err);
+
+      return jsonResponse({
+        error: 'Unable to load badges. Please try again.',
+      }, 500);
     }
-  }
+	}
 
   // ── POST /api/badges/award ──────────────────────────────
   if (path === '/api/badges/award' && method === 'POST') {
