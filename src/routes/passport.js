@@ -572,6 +572,22 @@ async function getCredentialQueue(status, db) {
 // ============================================================
 
 async function reviewCredential(
+	  const reviewer = await env.DB.prepare(`
+    SELECT id
+    FROM users
+    WHERE clerk_id = ?
+      AND account_deleted = 0
+      AND deleted_at IS NULL
+      AND is_suspended = 0
+    LIMIT 1
+  `).bind(admin.id).first();
+
+  if (!reviewer) {
+    return {
+      error: 'Administrator account could not be resolved.',
+      status: 403,
+    };
+	}
   credentialId,
   admin,
   body,
@@ -636,7 +652,7 @@ async function reviewCredential(
       SET
         status = ?,
         reviewed_at = ?,
-        reviewed_by = ?,
+        reviewer.id,
         review_note = ?,
         revoked_at = ?,
         revoked_by = ?,
@@ -646,7 +662,7 @@ async function reviewCredential(
     `).bind(
       decision,
       timestamp,
-      admin.id,
+      reviewer.id,
       note || null,
       decision === 'revoked' ? timestamp : null,
       decision === 'revoked' ? admin.id : null,
@@ -668,7 +684,7 @@ async function reviewCredential(
     `).bind(
       crypto.randomUUID(),
       credentialId,
-      admin.id,
+      reviewer.id,
       decision,
       note || null,
       timestamp,
@@ -697,7 +713,7 @@ async function reviewCredential(
     actionUrl: '/?view=credentials',
     preference: 'credential_updates',
     actorType: 'platform_admin',
-    actorId: admin.id,
+    actorId: reviewer.id,
     resourceType: 'professional_credential',
     resourceId: credentialId,
   };
