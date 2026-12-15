@@ -32,10 +32,11 @@ import {
 } from '../services/liveSession.js';
 import { jsonResponse } from '../http.js';
 
+
 export async function handleLiveRoutes(path, method, request, env) {
   const isLiveRoute =
     path.startsWith('/api/arena/live-sessions') ||
-    path.startsWith('/api/arena/live-now') ||
+    path === '/api/arena/live-now' ||
     path.startsWith('/api/admin/arena/live-sessions');
 
   if (!isLiveRoute) return null;
@@ -45,6 +46,7 @@ export async function handleLiveRoutes(path, method, request, env) {
   if (user.error) {
     return jsonResponse({ error: user.error }, 401);
   }
+
 
 	  // Admin emergency intervention: end an active or ready Live Session.
   const adminLiveEndMatch = path.match(
