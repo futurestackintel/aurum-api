@@ -486,7 +486,6 @@ async function getPublicReputation(userId, db) {
     FROM work_reviews r
     WHERE r.reviewee_type = 'user'
       AND r.reviewee_user_id = ?
-      AND r.deleted_at IS NULL
   `).bind(userId).first();
 
   const { results } = await db.prepare(`
@@ -496,13 +495,13 @@ async function getPublicReputation(userId, db) {
       r.created_at,
       reviewer.username AS reviewer_username
     FROM work_reviews r
-    LEFT JOIN users reviewer
+    JOIN users reviewer
       ON reviewer.id = r.reviewer_user_id
     WHERE r.reviewee_type = 'user'
       AND r.reviewee_user_id = ?
-      AND r.deleted_at IS NULL
-      AND (reviewer.is_suspended = 0 OR reviewer.is_suspended IS NULL)
+      AND reviewer.is_suspended = 0
       AND reviewer.account_deleted = 0
+      AND reviewer.deleted_at IS NULL
     ORDER BY r.created_at DESC
     LIMIT 20
   `).bind(userId).all();
