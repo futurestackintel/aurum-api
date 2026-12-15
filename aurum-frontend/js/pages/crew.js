@@ -436,52 +436,269 @@ window.CrewPage = {
       </div>
 
       <div class="modal-overlay" id="crew-page-create-modal" style="display:none;">
-        <div class="modal crew-page-modal">
-          <div class="modal-handle"></div>
-          <h3 class="modal-title">Create a Crew</h3>
-          <p class="crew-modal-description">
-            Give your team a clear identity and choose how new members can join.
-          </p>
+  <div class="modal crew-page-modal crew-creation-wizard">
 
-          <div class="input-group">
-            <label class="input-label" for="crew-page-name">Crew name</label>
-            <input class="input" id="crew-page-name" maxlength="50"
-              placeholder="Your crew's name" />
-          </div>
+    <div class="modal-handle"></div>
 
-          <div class="input-group">
-            <label class="input-label" for="crew-page-description">Description</label>
-            <textarea class="input" id="crew-page-description" rows="3"
-              maxlength="1000"
-              placeholder="What does your crew do? What expertise or services do you bring together?"></textarea>
-          </div>
+    <div class="crew-wizard-heading">
+      <span class="crew-wizard-eyebrow">BUILD YOUR TEAM</span>
+      <h2>Create your Crew</h2>
+      <p>Give your professional team a clear identity.</p>
+    </div>
 
-          <div class="input-group">
-            <label class="input-label" for="crew-page-mode">Recruitment method</label>
-            <select class="input" id="crew-page-mode">
-              <option value="request">Request to join</option>
-              <option value="open">Open membership</option>
-              <option value="application">Application with evidence</option>
-            </select>
-            <small class="crew-field-hint">
-              You can change recruitment settings later.
-            </small>
-          </div>
-
-          <div id="crew-page-create-evidence" class="crew-evidence-settings" style="display:none;">
-            <p class="input-label">Required application evidence</p>
-            <label><input type="checkbox" id="crew-create-portfolio"> Portfolio link</label>
-            <label><input type="checkbox" id="crew-create-work"> Work sample link</label>
-            <label><input type="checkbox" id="crew-create-certificate"> Certificate link</label>
-            <label><input type="checkbox" id="crew-create-video"> Video introduction link</label>
-          </div>
-
-          <div class="crew-modal-actions">
-            <button class="btn btn-ghost btn-full" id="crew-page-create-cancel">Cancel</button>
-            <button class="btn btn-primary btn-full" id="crew-page-create-submit">Create Crew</button>
-          </div>
-        </div>
+    <div class="crew-wizard-progress">
+      <div class="crew-wizard-progress-track">
+        <span id="crew-wizard-progress-bar"></span>
       </div>
+
+      <div class="crew-wizard-progress-label">
+        <span id="crew-wizard-step-label">Step 1 of 5</span>
+        <span id="crew-wizard-step-name">Identity</span>
+      </div>
+    </div>
+
+    <!-- STEP 1: IDENTITY -->
+    <section class="crew-wizard-step" data-crew-step="0">
+
+      <h3>Give your Crew an identity</h3>
+      <p class="crew-wizard-description">
+        Start with the name and purpose of your professional team.
+      </p>
+
+      <div class="input-group">
+        <label class="input-label" for="crew-page-name">Crew name *</label>
+        <input class="input" id="crew-page-name"
+          maxlength="50"
+          placeholder="e.g. FutureStack Developers" />
+      </div>
+
+      <div class="input-group">
+        <label class="input-label" for="crew-page-description">
+          About your Crew *
+        </label>
+
+        <textarea class="input"
+          id="crew-page-description"
+          rows="4"
+          maxlength="2000"
+          placeholder="What does your team do? What problem does it solve?"></textarea>
+      </div>
+
+    </section>
+
+    <!-- STEP 2: EXPERTISE -->
+    <section class="crew-wizard-step" data-crew-step="1" hidden>
+
+      <h3>What does your Crew do?</h3>
+      <p class="crew-wizard-description">
+        Help clients and professionals understand your team's capabilities.
+      </p>
+
+      <div class="input-group">
+        <label class="input-label" for="crew-page-tagline">
+          Professional tagline
+        </label>
+
+        <input class="input"
+          id="crew-page-tagline"
+          maxlength="160"
+          placeholder="e.g. Building powerful digital experiences" />
+      </div>
+
+      <div class="input-group">
+        <label class="input-label" for="crew-page-expertise">
+          Areas of expertise
+        </label>
+
+        <textarea class="input"
+          id="crew-page-expertise"
+          rows="3"
+          placeholder="Software development, UI/UX design, cybersecurity"></textarea>
+
+        <small class="crew-field-hint">
+          Separate each expertise with a comma.
+        </small>
+      </div>
+
+      <div class="input-group">
+        <label class="input-label" for="crew-page-services">
+          Services offered
+        </label>
+
+        <textarea class="input"
+          id="crew-page-services"
+          rows="3"
+          placeholder="Web development, mobile applications, consulting"></textarea>
+
+        <small class="crew-field-hint">
+          Separate each service with a comma.
+        </small>
+      </div>
+
+    </section>
+
+    <!-- STEP 3: APPEARANCE -->
+    <section class="crew-wizard-step" data-crew-step="2" hidden>
+
+      <h3>Make your Crew recognizable</h3>
+      <p class="crew-wizard-description">
+        Add your team's visual identity and professional links.
+        These details are optional and can be updated later.
+      </p>
+
+      <div class="input-group">
+        <label class="input-label" for="crew-page-logo">
+          Logo image URL
+        </label>
+        <input class="input" id="crew-page-logo"
+          type="url" maxlength="1000"
+          placeholder="https://..." />
+      </div>
+
+      <div class="input-group">
+        <label class="input-label" for="crew-page-banner">
+          Banner image URL
+        </label>
+        <input class="input" id="crew-page-banner"
+          type="url" maxlength="1000"
+          placeholder="https://..." />
+      </div>
+
+      <div class="input-group">
+        <label class="input-label" for="crew-page-website">
+          Website or portfolio URL
+        </label>
+        <input class="input" id="crew-page-website"
+          type="url" maxlength="1000"
+          placeholder="https://..." />
+      </div>
+
+      <div class="input-group">
+        <label class="input-label" for="crew-page-location">
+          Location
+        </label>
+        <input class="input" id="crew-page-location"
+          maxlength="120"
+          placeholder="e.g. Lagos, Nigeria" />
+      </div>
+
+    </section>
+
+    <!-- STEP 4: RECRUITMENT -->
+    <section class="crew-wizard-step" data-crew-step="3" hidden>
+
+      <h3>How should people join?</h3>
+      <p class="crew-wizard-description">
+        Choose how new members can become part of your Crew.
+      </p>
+
+      <div class="crew-recruitment-options">
+
+        <label class="crew-recruitment-option">
+          <input type="radio" name="crew-page-mode"
+            value="request" checked />
+
+          <span>
+            <strong>Request to join</strong>
+            <small>People request membership and your team reviews them.</small>
+          </span>
+        </label>
+
+        <label class="crew-recruitment-option">
+          <input type="radio" name="crew-page-mode"
+            value="open" />
+
+          <span>
+            <strong>Open membership</strong>
+            <small>People can join without waiting for approval.</small>
+          </span>
+        </label>
+
+        <label class="crew-recruitment-option">
+          <input type="radio" name="crew-page-mode"
+            value="application" />
+
+          <span>
+            <strong>Application with evidence</strong>
+            <small>Applicants provide selected professional evidence.</small>
+          </span>
+        </label>
+
+      </div>
+
+      <div id="crew-page-create-evidence"
+        class="crew-evidence-settings" style="display:none;">
+
+        <p class="input-label">Required application evidence</p>
+
+        <label>
+          <input type="checkbox" id="crew-create-portfolio">
+          Portfolio link
+        </label>
+
+        <label>
+          <input type="checkbox" id="crew-create-work">
+          Work sample link
+        </label>
+
+        <label>
+          <input type="checkbox" id="crew-create-certificate">
+          Certificate link
+        </label>
+
+        <label>
+          <input type="checkbox" id="crew-create-video">
+          Video introduction link
+        </label>
+
+      </div>
+
+    </section>
+
+    <!-- STEP 5: REVIEW -->
+    <section class="crew-wizard-step" data-crew-step="4" hidden>
+
+      <h3>Review your Crew</h3>
+      <p class="crew-wizard-description">
+        Check your details before creating your professional team.
+      </p>
+
+      <div id="crew-page-review" class="crew-wizard-review"></div>
+
+    </section>
+
+    <div class="crew-wizard-actions">
+
+      <button type="button"
+        class="btn btn-ghost"
+        id="crew-wizard-cancel">
+        Cancel
+      </button>
+
+      <button type="button"
+        class="btn btn-outline"
+        id="crew-wizard-back"
+        style="display:none;">
+        Back
+      </button>
+
+      <button type="button"
+        class="btn btn-primary"
+        id="crew-wizard-next">
+        Continue
+      </button>
+
+      <button type="button"
+        class="btn btn-primary"
+        id="crew-page-create-submit"
+        style="display:none;">
+        Create Crew
+      </button>
+
+    </div>
+
+  </div>
+</div>
 
       <div class="modal-overlay" id="crew-page-application-modal" style="display:none;">
         <div class="modal crew-page-modal">
@@ -554,6 +771,202 @@ window.CrewPage = {
       .crew-evidence-settings{display:grid;gap:10px;padding:12px;border:1px solid var(--color-border);border-radius:10px}
       .crew-evidence-settings label{display:flex;gap:9px;align-items:center;font-size:var(--text-sm)}
       .crew-modal-actions{display:flex;gap:10px;margin-top:18px}
+	  .crew-creation-wizard{
+  width:min(620px,96vw);
+  max-height:90vh;
+  overflow-y:auto;
+  padding:24px;
+}
+
+.crew-wizard-heading{
+  margin-bottom:22px;
+}
+
+.crew-wizard-eyebrow{
+  display:inline-block;
+  color:var(--color-gold);
+  font-size:10px;
+  font-weight:800;
+  letter-spacing:2px;
+  margin-bottom:8px;
+}
+
+.crew-wizard-heading h2{
+  margin:0;
+  font-size:clamp(23px,4vw,30px);
+  font-weight:800;
+}
+
+.crew-wizard-heading p{
+  margin:7px 0 0;
+  color:var(--color-text-muted);
+  font-size:var(--text-sm);
+  line-height:1.6;
+}
+
+.crew-wizard-progress{
+  margin-bottom:25px;
+}
+
+.crew-wizard-progress-track{
+  height:5px;
+  overflow:hidden;
+  border-radius:20px;
+  background:var(--color-border);
+}
+
+.crew-wizard-progress-track span{
+  display:block;
+  height:100%;
+  width:20%;
+  border-radius:20px;
+  background:var(--color-gold);
+  transition:width .25s ease;
+}
+
+.crew-wizard-progress-label{
+  display:flex;
+  justify-content:space-between;
+  gap:12px;
+  margin-top:9px;
+  color:var(--color-text-muted);
+  font-size:11px;
+}
+
+.crew-wizard-progress-label span:last-child{
+  color:var(--color-gold);
+  font-weight:700;
+}
+
+.crew-wizard-step h3{
+  margin:0 0 7px;
+  font-size:19px;
+}
+
+.crew-wizard-description{
+  margin:0 0 20px;
+  color:var(--color-text-muted);
+  font-size:var(--text-sm);
+  line-height:1.6;
+}
+
+.crew-wizard-step[hidden]{
+  display:none!important;
+}
+
+.crew-wizard-step .input-group{
+  margin-bottom:17px;
+}
+
+.crew-wizard-step textarea{
+  resize:vertical;
+}
+
+.crew-recruitment-options{
+  display:grid;
+  gap:11px;
+  margin:18px 0;
+}
+
+.crew-recruitment-option{
+  display:flex;
+  align-items:flex-start;
+  gap:12px;
+  padding:15px;
+  border:1px solid var(--color-border);
+  border-radius:13px;
+  cursor:pointer;
+  transition:border-color .2s,background .2s;
+}
+
+.crew-recruitment-option:has(input:checked){
+  border-color:var(--color-gold);
+  background:rgba(212,175,55,.08);
+}
+
+.crew-recruitment-option input{
+  margin-top:3px;
+  accent-color:var(--color-gold);
+}
+
+.crew-recruitment-option strong,
+.crew-recruitment-option small{
+  display:block;
+}
+
+.crew-recruitment-option strong{
+  font-size:13px;
+  margin-bottom:5px;
+}
+
+.crew-recruitment-option small{
+  color:var(--color-text-muted);
+  font-size:11px;
+  line-height:1.5;
+}
+
+.crew-wizard-review{
+  display:grid;
+  gap:12px;
+}
+
+.crew-wizard-review-card{
+  padding:14px;
+  border:1px solid var(--color-border);
+  border-radius:12px;
+  background:var(--color-surface,transparent);
+}
+
+.crew-wizard-review-card span{
+  display:block;
+  margin-bottom:5px;
+  color:var(--color-gold);
+  font-size:10px;
+  font-weight:800;
+  text-transform:uppercase;
+  letter-spacing:1px;
+}
+
+.crew-wizard-review-card strong{
+  display:block;
+  font-size:14px;
+  overflow-wrap:anywhere;
+}
+
+.crew-wizard-review-card p{
+  margin:6px 0 0;
+  color:var(--color-text-muted);
+  font-size:12px;
+  line-height:1.6;
+  overflow-wrap:anywhere;
+}
+
+.crew-wizard-actions{
+  display:flex;
+  gap:9px;
+  margin-top:24px;
+  padding-top:17px;
+  border-top:1px solid var(--color-border);
+}
+
+.crew-wizard-actions button{
+  flex:1;
+  min-width:0;
+}
+
+@media(max-width:520px){
+  .crew-creation-wizard{
+    padding:19px;
+  }
+
+  .crew-wizard-actions{
+    flex-wrap:wrap;
+  }
+
+  .crew-wizard-actions button{
+    min-height:43px;
+  }
+}
 	        .crew-invitations-section{margin:0 0 24px;padding:16px;border:1px solid var(--color-border);border-radius:14px}
       .crew-invitations-section h2{font-size:18px;margin:0 0 12px}
       .crew-invite-card{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--color-border)}
@@ -1203,8 +1616,10 @@ window.CrewPage = {
     document.getElementById('crew-page-create')
       ?.addEventListener('click', () => this.openCreateModal());
 
-    document.getElementById('crew-page-create-cancel')
-      ?.addEventListener('click', () => this.closeModal('crew-page-create-modal'));
+        document.getElementById('crew-wizard-cancel')
+      ?.addEventListener('click', () =>
+        this.closeModal('crew-page-create-modal')
+      );
 
     document.getElementById('crew-page-create-modal')
       ?.addEventListener('click', e => {
@@ -1213,12 +1628,95 @@ window.CrewPage = {
         }
       });
 
-    document.getElementById('crew-page-mode')
-      ?.addEventListener('change', e => {
-        document.getElementById('crew-page-create-evidence').style.display =
-          e.target.value === 'application' ? 'grid' : 'none';
+    document.querySelectorAll('input[name="crew-page-mode"]')
+      .forEach(input => {
+        input.addEventListener('change', () => {
+          const mode = document.querySelector(
+            'input[name="crew-page-mode"]:checked'
+          )?.value;
+
+          document.getElementById('crew-page-create-evidence').style.display =
+            mode === 'application' ? 'grid' : 'none';
+        });
       });
 
+    document.getElementById('crew-wizard-next')
+      ?.addEventListener('click', () => this.nextCrewWizardStep());
+
+    document.getElementById('crew-wizard-back')
+      ?.addEventListener('click', () => this.previousCrewWizardStep());
+
+    document.getElementById('crew-page-create-submit')
+      ?.addEventListener('click', () => this.createCrew());
+    document.getElementById('crew-page-create-modal')
+      ?.addEventListener('click', e => {
+        if (e.target.id === 'crew-page-create-modal') {
+          this.closeModal('crew-page-create-modal');
+        }
+      });
+
+        document.getElementById('crew-wizard-cancel')
+      ?.addEventListener('click', () =>
+        this.closeModal('crew-page-create-modal')
+      );
+
+    document.getElementById('crew-page-create-modal')
+      ?.addEventListener('click', e => {
+        if (e.target.id === 'crew-page-create-modal') {
+          this.closeModal('crew-page-create-modal');
+        }
+      });
+
+    document.querySelectorAll('input[name="crew-page-mode"]')
+      .forEach(input => {
+        input.addEventListener('change', () => {
+          const mode = document.querySelector(
+            'input[name="crew-page-mode"]:checked'
+          )?.value;
+
+          document.getElementById('crew-page-create-evidence').style.display =
+            mode === 'application' ? 'grid' : 'none';
+        });
+      });
+
+    document.getElementById('crew-wizard-next')
+      ?.addEventListener('click', () => this.nextCrewWizardStep());
+
+    document.getElementById('crew-wizard-back')
+      ?.addEventListener('click', () => this.previousCrewWizardStep());
+
+        document.getElementById('crew-wizard-cancel')
+      ?.addEventListener('click', () =>
+        this.closeModal('crew-page-create-modal')
+      );
+
+    document.getElementById('crew-page-create-modal')
+      ?.addEventListener('click', e => {
+        if (e.target.id === 'crew-page-create-modal') {
+          this.closeModal('crew-page-create-modal');
+        }
+      });
+
+    document.querySelectorAll('input[name="crew-page-mode"]')
+      .forEach(input => {
+        input.addEventListener('change', () => {
+          const mode = document.querySelector(
+            'input[name="crew-page-mode"]:checked'
+          )?.value;
+
+          document.getElementById('crew-page-create-evidence').style.display =
+            mode === 'application' ? 'grid' : 'none';
+        });
+      });
+
+    document.getElementById('crew-wizard-next')
+      ?.addEventListener('click', () => this.nextCrewWizardStep());
+
+    document.getElementById('crew-wizard-back')
+      ?.addEventListener('click', () => this.previousCrewWizardStep());
+
+    document.getElementById('crew-page-create-submit')
+      ?.addEventListener('click', () => this.createCrew());
     document.getElementById('crew-page-create-submit')
       ?.addEventListener('click', () => this.createCrew());
 
@@ -1270,16 +1768,212 @@ window.CrewPage = {
     if (modal) modal.style.display = 'none';
   },
 
-  openCreateModal() {
-    document.getElementById('crew-page-name').value = '';
-    document.getElementById('crew-page-description').value = '';
-    document.getElementById('crew-page-mode').value = 'request';
-    document.getElementById('crew-page-create-evidence').style.display = 'none';
-    ['portfolio', 'work', 'certificate', 'video'].forEach(key => {
-      const el = document.getElementById(`crew-create-${key}`);
-      if (el) el.checked = false;
+    openCreateModal() {
+    const fields = [
+      'crew-page-name',
+      'crew-page-description',
+      'crew-page-tagline',
+      'crew-page-expertise',
+      'crew-page-services',
+      'crew-page-logo',
+      'crew-page-banner',
+      'crew-page-website',
+      'crew-page-location'
+    ];
+
+    fields.forEach(id => {
+      const field = document.getElementById(id);
+      if (field) field.value = '';
     });
+
+    document.querySelector(
+      'input[name="crew-page-mode"][value="request"]'
+    ).checked = true;
+
+    document.getElementById('crew-page-create-evidence').style.display = 'none';
+
+    ['portfolio', 'work', 'certificate', 'video'].forEach(key => {
+      const field = document.getElementById(`crew-create-${key}`);
+      if (field) field.checked = false;
+    });
+
+    this.crewWizardStep = 0;
+    this.renderCrewWizardStep();
+
     document.getElementById('crew-page-create-modal').style.display = 'flex';
+  },
+
+  renderCrewWizardStep() {
+    const step = this.crewWizardStep || 0;
+
+    const names = [
+      'Identity',
+      'Expertise',
+      'Appearance',
+      'Recruitment',
+      'Review'
+    ];
+
+    document.querySelectorAll('[data-crew-step]').forEach(section => {
+      section.hidden = Number(section.dataset.crewStep) !== step;
+    });
+
+    document.getElementById('crew-wizard-step-label').textContent =
+      `Step ${step + 1} of 5`;
+
+    document.getElementById('crew-wizard-step-name').textContent =
+      names[step];
+
+    document.getElementById('crew-wizard-progress-bar').style.width =
+      `${((step + 1) / 5) * 100}%`;
+
+    document.getElementById('crew-wizard-back').style.display =
+      step === 0 ? 'none' : '';
+
+    document.getElementById('crew-wizard-next').style.display =
+      step === 4 ? 'none' : '';
+
+    document.getElementById('crew-page-create-submit').style.display =
+      step === 4 ? '' : 'none';
+
+    if (step === 4) {
+      this.renderCrewWizardReview();
+    }
+  },
+
+  validateCrewWizardStep() {
+    const step = this.crewWizardStep || 0;
+
+    if (step === 0) {
+      const name = document.getElementById('crew-page-name').value.trim();
+      const description = document.getElementById('crew-page-description').value.trim();
+
+      if (!name) {
+        AURUM.showToast('Enter a name for your Crew.', 'error');
+        return false;
+      }
+
+      if (!description) {
+        AURUM.showToast('Tell people what your Crew does.', 'error');
+        return false;
+      }
+    }
+
+    if (step === 2) {
+      const urls = [
+        ['crew-page-logo', 'Logo'],
+        ['crew-page-banner', 'Banner'],
+        ['crew-page-website', 'Website']
+      ];
+
+      for (const [id, label] of urls) {
+        const value = document.getElementById(id).value.trim();
+
+        if (!value) continue;
+
+        try {
+          const parsed = new URL(value);
+
+          if (!['http:', 'https:'].includes(parsed.protocol)) {
+            throw new Error();
+          }
+        } catch {
+          AURUM.showToast(`${label} must be a valid HTTP or HTTPS URL.`, 'error');
+          return false;
+        }
+      }
+    }
+
+    return true;
+  },
+
+  nextCrewWizardStep() {
+    if (!this.validateCrewWizardStep()) return;
+
+    this.crewWizardStep = Math.min(
+      (this.crewWizardStep || 0) + 1,
+      4
+    );
+
+    this.renderCrewWizardStep();
+  },
+
+  previousCrewWizardStep() {
+    this.crewWizardStep = Math.max(
+      (this.crewWizardStep || 0) - 1,
+      0
+    );
+
+    this.renderCrewWizardStep();
+  },
+
+  renderCrewWizardReview() {
+    const get = id =>
+      document.getElementById(id)?.value.trim() || '';
+
+    const mode = document.querySelector(
+      'input[name="crew-page-mode"]:checked'
+    )?.value || 'request';
+
+    const modeLabels = {
+      request: 'Request to join',
+      open: 'Open membership',
+      application: 'Application with evidence'
+    };
+
+    const list = value =>
+      value
+        .split(',')
+        .map(item => item.trim())
+        .filter(Boolean);
+
+    const expertise = list(get('crew-page-expertise'));
+    const services = list(get('crew-page-services'));
+
+    const escape = value => this.escape(value || '');
+
+    const review = document.getElementById('crew-page-review');
+
+    review.innerHTML = `
+      <div class="crew-wizard-review-card">
+        <span>Crew identity</span>
+        <strong>${escape(get('crew-page-name'))}</strong>
+        <p>${escape(get('crew-page-description'))}</p>
+      </div>
+
+      <div class="crew-wizard-review-card">
+        <span>Professional profile</span>
+        <strong>${escape(get('crew-page-tagline') || 'No tagline added')}</strong>
+        <p>
+          Expertise: ${expertise.length
+            ? expertise.map(escape).join(', ')
+            : 'Not specified'}
+        </p>
+        <p>
+          Services: ${services.length
+            ? services.map(escape).join(', ')
+            : 'Not specified'}
+        </p>
+      </div>
+
+      <div class="crew-wizard-review-card">
+        <span>Appearance and location</span>
+        <strong>${escape(get('crew-page-location') || 'Location not specified')}</strong>
+        <p>${get('crew-page-logo') ? 'Logo added' : 'No logo added'} ·
+           ${get('crew-page-banner') ? 'Banner added' : 'No banner added'}</p>
+        <p>${escape(get('crew-page-website') || 'No website added')}</p>
+      </div>
+
+      <div class="crew-wizard-review-card">
+        <span>Recruitment</span>
+        <strong>${escape(modeLabels[mode])}</strong>
+        <p>
+          ${mode === 'application'
+            ? 'Applicants will provide the evidence selected for this Crew.'
+            : 'Recruitment settings can be managed later.'}
+        </p>
+      </div>
+    `;
   },
 
     async loadCrews() {
@@ -5132,45 +5826,77 @@ if (contributionForm) {
     }
   },
 
-  async createCrew() {
-    const name = document.getElementById('crew-page-name').value.trim();
-    const description = document.getElementById('crew-page-description').value.trim();
-    const mode = document.getElementById('crew-page-mode').value;
+    async createCrew() {
     const button = document.getElementById('crew-page-create-submit');
 
-    if (!name) {
-      AURUM.showToast('Enter a crew name.', 'error');
-      return;
-    }
+    const get = id =>
+      document.getElementById(id)?.value.trim() || '';
 
-    const config = {
-      require_portfolio: document.getElementById('crew-create-portfolio').checked,
-      require_work_sample: document.getElementById('crew-create-work').checked,
-      require_certificate: document.getElementById('crew-create-certificate').checked,
-      require_video_intro: document.getElementById('crew-create-video').checked
+    const splitList = value =>
+      value
+        .split(',')
+        .map(item => item.trim())
+        .filter(Boolean);
+
+    const mode = document.querySelector(
+      'input[name="crew-page-mode"]:checked'
+    )?.value || 'request';
+
+    const recruitmentConfig = {
+      require_portfolio:
+        document.getElementById('crew-create-portfolio').checked,
+
+      require_work_sample:
+        document.getElementById('crew-create-work').checked,
+
+      require_certificate:
+        document.getElementById('crew-create-certificate').checked,
+
+      require_video_intro:
+        document.getElementById('crew-create-video').checked
+    };
+
+    const payload = {
+      name: get('crew-page-name'),
+      description: get('crew-page-description'),
+
+      recruitment_mode: mode,
+      recruitment_config: recruitmentConfig,
+
+      professional_profile: {
+        tagline: get('crew-page-tagline'),
+        logo_url: get('crew-page-logo'),
+        banner_url: get('crew-page-banner'),
+        website_url: get('crew-page-website'),
+        location: get('crew-page-location'),
+        expertise: splitList(get('crew-page-expertise')),
+        services: splitList(get('crew-page-services'))
+      }
     };
 
     button.disabled = true;
-    button.textContent = 'Creating...';
+    button.textContent = 'Creating your Crew...';
 
     try {
-      const result = await AURUM.CrewAPI.createCrew({ name, description });
-      const crewId = result.crew?.id || result.id;
-
-      if (!crewId) {
-        throw new Error('Crew was created, but its ID was not returned. Refresh the page before retrying.');
-      }
-
-      await AURUM.CrewAPI.updateRecruitment(crewId, mode, config);
+      await AURUM.CrewAPI.createCrew(payload);
 
       this.closeModal('crew-page-create-modal');
-      AURUM.showToast('Crew created successfully.', 'gold');
+
+      AURUM.showToast(
+        'Your Crew has been created successfully.',
+        'gold'
+      );
+
       await this.loadCrews();
+
     } catch (error) {
-      AURUM.showToast(error.message || 'Could not create crew.', 'error');
+      AURUM.showToast(
+        error.message || 'Could not create your Crew.',
+        'error'
+      );
     } finally {
       button.disabled = false;
-            button.textContent = 'Create Crew';
+      button.textContent = 'Create Crew';
     }
   },
 
