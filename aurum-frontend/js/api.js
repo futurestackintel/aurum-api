@@ -920,6 +920,53 @@ const SubAPI = {
 
 /* --- Profile --- */
 const ProfileAPI = {
+	  getMyCredentials: () =>
+    apiRequest('GET', '/api/credentials/me'),
+
+  submitCredential: (data) =>
+    apiRequest('POST', '/api/credentials', data),
+
+  addCredentialEvidence: (id, data) =>
+    apiRequest(
+      'POST',
+      `/api/credentials/${encodeURIComponent(id)}/evidence`,
+      data
+    ),
+
+  updateCredentialVisibility: (id, visibility) =>
+    apiRequest(
+      'PATCH',
+      `/api/credentials/${encodeURIComponent(id)}/visibility`,
+      { visibility }
+    ),
+
+  getMyAchievements: () =>
+    apiRequest('GET', '/api/achievements/me'),
+
+  getPassportCredentials: (username) =>
+    apiRequest(
+      'GET',
+      `/api/passport/${encodeURIComponent(username)}/credentials`,
+      null,
+      'optional'
+    ),
+
+  getPassportAchievements: (username) =>
+    apiRequest(
+      'GET',
+      `/api/passport/${encodeURIComponent(username)}/achievements`,
+      null,
+      'optional'
+    ),
+
+  getPassportReputation: (username) =>
+    apiRequest(
+      'GET',
+      `/api/passport/${encodeURIComponent(username)}/reputation`,
+      null,
+      'optional'
+    ),
+	
   getPassport: (username) =>
     apiRequest(
       'GET',
