@@ -803,12 +803,192 @@ async function reviewCredential(
 }
 
 // ============================================================
+// ADMIN — ACHIEVEMENT REVIEW AND REVOCATION
+// ============================================================
+
+async function getAchievementQueue(status, db) {
+  if (!['active', 'revoked'].includes(status)) {
+    return { error: 'Invalid achievement status.' };
+  }
+
+  const { results } = await db.prepare(`
+    SELECT
+      a.id,
+      a.user_id,
+      u.username,
+      a.achievement_key,
+      a.title,
+      a.description,
+      a.category,
+      a.source_type,
+      a.source_id,
+      a.awarded_at,
+      a.revoked_at,
+      a.revocation_reason
+    FROM professional_achievements a
+    JOIN users u ON u.id = a.user_id
+    WHERE ${
+      status === 'active'
+        ? 'a.revoked_at IS NULL'
+        : 'a.revoked_at IS NOT NULL'
+    }
+    ORDER BY a.awarded_at DESC
+    LIMIT 100
+  `).all();
+
+  return { achievements: results || [] };
+}
+
+
+async function revokeAchievement(
+  achievementId,
+  admin,
+  body,
+  env,
+) {
+  const reviewer = await env.DB.prepare(`
+    SELECT id
+    FROM users
+    WHERE clerk_id = ?
+      AND account_deleted = 0
+      AND deleted_at IS NULL
+      AND is_suspended = 0
+    LIMIT 1
+  `).bind(admin.id).first();
+
+  if (!reviewer) {
+    return {
+      error: 'Administrator account could not be resolved.',
+      status: 403,
+    };
+  }
+
+  const note = cleanString(body.note || '', 10, 2000);
+
+  if (!note) {
+    return {
+      error: 'A revocation reason of at least 10 characters is required.',
+      status: 400,
+    };
+  }
+
+  const achievement = await env.DB.prepare(`
+    SELECT id, user_id, title, revoked_at
+    FROM professional_achievements
+    WHERE id = ?
+    LIMIT 1
+  `).bind(achievementId).first();
+
+  if (!achievement) {
+    return { error: 'Achievement not found.', status: 404 };
+  }
+
+  if (achievement.revoked_at) {
+    return {
+      error: 'This achievement has already been revoked.',
+      status: 409,
+    };
+  }
+
+  const timestamp = now();
+
+  await env.DB.batch([
+    env.DB.prepare(`
+      UPDATE professional_achievements
+      SET
+        revoked_at = ?,
+        revoked_by = ?,
+        revocation_reason = ?
+      WHERE id = ?
+        AND revoked_at IS NULL
+    `).bind(
+      timestamp,
+      reviewer.id,
+      note,
+      achievementId,
+    ),
+
+    env.DB.prepare(`
+      INSERT INTO achievement_review_history (
+        id,
+        achievement_id,
+        reviewer_id,
+        decision,
+        decision_note,
+        created_at
+      )
+      SELECT ?, ?, ?, 'revoked', ?, ?
+      WHERE EXISTS (
+        SELECT 1
+        FROM professional_achievements
+        WHERE id = ?
+          AND revoked_at = ?
+          AND revoked_by = ?
+      )
+    `).bind(
+      crypto.randomUUID(),
+      achievementId,
+      reviewer.id,
+      note,
+      timestamp,
+      achievementId,
+      timestamp,
+      reviewer.id,
+    ),
+  ]);
+
+  const revoked = await env.DB.prepare(`
+    SELECT id
+    FROM professional_achievements
+    WHERE id = ?
+      AND revoked_at = ?
+      AND revoked_by = ?
+  `).bind(
+    achievementId,
+    timestamp,
+    reviewer.id,
+  ).first();
+
+  if (!revoked) {
+    return {
+      error: 'Achievement revocation could not be confirmed.',
+      status: 409,
+    };
+  }
+
+  try {
+    await publishNotification(env.DB, {
+      recipientUserId: achievement.user_id,
+      type: 'achievement_awarded',
+      title: 'Achievement review update',
+      body: `Your ${achievement.title} achievement has been revoked. Reason: ${note}`,
+      actionUrl: '/?view=achievements',
+      preference: 'achievement_awards',
+      actorType: 'platform_admin',
+      actorId: reviewer.id,
+      resourceType: 'professional_achievement',
+      resourceId: achievementId,
+    });
+  } catch (error) {
+    console.error(
+      '[achievement-revocation-notification]',
+      error?.name || 'NotificationError',
+    );
+  }
+
+  return {
+    success: true,
+    achievement_id: achievementId,
+    status: 'revoked',
+  };
+}
+
+// ============================================================
 // MAIN ROUTER
 // ============================================================
 
 export async function handlePassportRoutes(path, method, request, env) {
   const db = env.DB;
-
   // ----------------------------------------------------------
   // OWNER: GET CREDENTIALS
   // ----------------------------------------------------------
@@ -966,6 +1146,57 @@ export async function handlePassportRoutes(path, method, request, env) {
       admin,
       body,
       env
+    );
+
+    return result.error
+      ? json({ error: result.error }, result.status || 400)
+      : json(result);
+  }
+
+	  // ----------------------------------------------------------
+  // ADMIN: ACHIEVEMENT QUEUE
+  // ----------------------------------------------------------
+
+  if (path === '/api/admin/achievements' && method === 'GET') {
+    const admin = await requireAdmin(request, env);
+    if (admin.error) return json({ error: admin.error }, 403);
+
+    const status =
+      new URL(request.url).searchParams.get('status') || 'active';
+
+    const result = await getAchievementQueue(status, db);
+
+    return result.error
+      ? json({ error: result.error }, 400)
+      : json(result);
+  }
+
+
+  // ----------------------------------------------------------
+  // ADMIN: REVOKE ACHIEVEMENT
+  // ----------------------------------------------------------
+
+  const achievementRevokeMatch = path.match(
+    /^\/api\/admin\/achievements\/([^/]+)\/revoke$/
+  );
+
+  if (achievementRevokeMatch && method === 'POST') {
+    const admin = await requireAdmin(request, env);
+    if (admin.error) return json({ error: admin.error }, 403);
+
+    let body;
+
+    try {
+      body = await request.json();
+    } catch {
+      return json({ error: 'Invalid request body.' }, 400);
+    }
+
+    const result = await revokeAchievement(
+      decodeURIComponent(achievementRevokeMatch[1]),
+      admin,
+      body,
+      env,
     );
 
     return result.error
