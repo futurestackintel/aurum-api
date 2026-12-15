@@ -3317,11 +3317,16 @@ export async function createWorkReview(
 export async function listWorkReviews({
   userId = null,
   crewId = null,
+  viewerId = null,
   limit = 20,
   offset = 0,
 } = {}, db) {
   if ((!userId && !crewId) || (userId && crewId)) {
     return { error: 'Specify either a user or a Crew reviewee' };
+  }
+
+  if (!viewerId) {
+    return { error: 'Authentication required' };
   }
 
   limit = Math.max(1, Math.min(50, Number.parseInt(limit, 10) || 20));
@@ -3330,11 +3335,37 @@ export async function listWorkReviews({
   const column = userId ? 'reviewee_user_id' : 'reviewee_crew_id';
   const revieweeId = userId || crewId;
 
+  if (userId) {
+    const reviewee = await db.prepare(`
+      SELECT
+        id,
+        profile_visibility,
+        stealth_mode,
+        is_suspended
+      FROM users
+      WHERE id = ?
+        AND account_deleted = 0
+        AND deleted_at IS NULL
+    `).bind(userId).first();
+
+    if (!reviewee || reviewee.is_suspended) {
+      return { error: 'Profile unavailable' };
+    }
+
+    const isOwner = viewerId === reviewee.id;
+    const visibility = reviewee.profile_visibility || 'members';
+
+    if (!isOwner && reviewee.stealth_mode) {
+      return { error: 'Profile unavailable' };
+    }
+
+    if (!isOwner && visibility === 'private') {
+      return { error: 'Profile unavailable' };
+    }
+  }
+
   const result = await db.prepare(`
     SELECT
-      r.id,
-      r.engagement_id,
-      r.reviewer_user_id,
       r.direction,
       r.reviewee_type,
       r.rating,
@@ -3343,8 +3374,12 @@ export async function listWorkReviews({
       u.username AS reviewer_username,
       u.display_name AS reviewer_display_name
     FROM work_reviews r
-    JOIN users u ON u.id = r.reviewer_user_id
+    JOIN work_engagements e
+      ON e.id = r.engagement_id
+    JOIN users u
+      ON u.id = r.reviewer_user_id
     WHERE r.${column} = ?
+      AND e.status = 'completed'
       AND u.account_deleted = 0
       AND u.deleted_at IS NULL
       AND u.is_suspended = 0
