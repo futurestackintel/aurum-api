@@ -33,6 +33,13 @@ import {
 import { jsonResponse } from '../http.js';
 
 export async function handleLiveRoutes(path, method, request, env) {
+  const isLiveRoute =
+    path.startsWith('/api/arena/live-sessions') ||
+    path.startsWith('/api/arena/live-now') ||
+    path.startsWith('/api/admin/arena/live-sessions');
+
+  if (!isLiveRoute) return null;
+
   const user = await requireAuth(request, env);
 
   if (user.error) {
