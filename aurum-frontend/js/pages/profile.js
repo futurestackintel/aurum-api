@@ -213,6 +213,217 @@ window.ProfilePage = {
           </div>
         </div>
 
+        <!-- ==========================================
+             AURUM WEALTH PASSPORT CENTRE
+        =========================================== -->
+        <section class="passport-centre">
+
+          <div class="passport-centre-heading">
+            <div>
+              <span class="passport-eyebrow">YOUR PROFESSIONAL IDENTITY</span>
+              <h2 class="profile-section-title">Wealth Passport Centre</h2>
+              <p class="passport-description">
+                Your verified credentials, professional achievements
+                and reputation in one place.
+              </p>
+            </div>
+            <span class="passport-seal">✦</span>
+          </div>
+
+          <div class="passport-tabs" role="tablist">
+            <button class="passport-tab active" data-passport-tab="overview">Overview</button>
+            <button class="passport-tab" data-passport-tab="credentials">Credentials</button>
+            <button class="passport-tab" data-passport-tab="achievements">Achievements</button>
+            <button class="passport-tab" data-passport-tab="reputation">Reputation</button>
+          </div>
+
+          <div class="passport-panel active" id="passport-panel-overview">
+            <div class="passport-summary-grid">
+              <div class="passport-summary-card">
+                <span class="passport-summary-icon">◇</span>
+                <strong id="passport-credential-count">—</strong>
+                <span>Credentials</span>
+              </div>
+              <div class="passport-summary-card">
+                <span class="passport-summary-icon">✦</span>
+                <strong id="passport-achievement-count">—</strong>
+                <span>Achievements</span>
+              </div>
+              <div class="passport-summary-card">
+                <span class="passport-summary-icon">★</span>
+                <strong id="passport-rating">—</strong>
+                <span>Work rating</span>
+              </div>
+            </div>
+
+            <div class="passport-overview-section">
+              <div class="passport-panel-heading">
+                <div>
+                  <h3>Professional Credentials</h3>
+                  <p>Your qualifications and verified expertise.</p>
+                </div>
+                <button class="passport-text-button" data-open-passport-tab="credentials">
+                  View all →
+                </button>
+              </div>
+              <div id="passport-overview-credentials">
+                <div class="passport-loading">Loading credentials...</div>
+              </div>
+            </div>
+
+            <div class="passport-overview-section">
+              <div class="passport-panel-heading">
+                <div>
+                  <h3>Recent Achievements</h3>
+                  <p>Milestones earned through your AURUM journey.</p>
+                </div>
+                <button class="passport-text-button" data-open-passport-tab="achievements">
+                  View all →
+                </button>
+              </div>
+              <div id="passport-overview-achievements">
+                <div class="passport-loading">Loading achievements...</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- CREDENTIALS -->
+          <div class="passport-panel" id="passport-panel-credentials">
+
+            <div class="passport-panel-heading">
+              <div>
+                <h3>Credentials Centre</h3>
+                <p>Submit qualifications for AURUM verification.</p>
+              </div>
+              <button class="btn btn-primary btn-sm" id="passport-add-credential">
+                + Add credential
+              </button>
+            </div>
+
+            <form id="passport-credential-form" class="passport-form" hidden>
+
+              <div class="passport-form-title">
+                <strong>Submit a professional credential</strong>
+                <span>Provide accurate information for review.</span>
+              </div>
+
+              <label class="passport-field">
+                Credential name
+                <input class="input" name="credential_name"
+                  maxlength="160" required
+                  placeholder="e.g. Bachelor of Education">
+              </label>
+
+              <label class="passport-field">
+                Credential type
+                <select class="input" name="credential_type" required>
+                  <option value="">Select type</option>
+                  <option value="academic">Academic</option>
+                  <option value="professional">Professional</option>
+                  <option value="technical">Technical</option>
+                  <option value="industry">Industry</option>
+                  <option value="licence">Licence</option>
+                  <option value="other">Other</option>
+                </select>
+              </label>
+
+              <label class="passport-field">
+                Issuing organization
+                <input class="input" name="issuing_organization"
+                  maxlength="180" required
+                  placeholder="Institution or certifying organization">
+              </label>
+
+              <label class="passport-field">
+                Credential reference (optional)
+                <input class="input" name="credential_reference"
+                  maxlength="160" placeholder="Certificate or reference number">
+              </label>
+
+              <label class="passport-field">
+                Description (optional)
+                <textarea class="input" name="description"
+                  maxlength="3000" rows="3"
+                  placeholder="Briefly describe this qualification"></textarea>
+              </label>
+
+              <div class="passport-form-row">
+                <label class="passport-field">
+                  Issue date
+                  <input class="input" type="date" name="issued_on">
+                </label>
+                <label class="passport-field">
+                  Expiry date
+                  <input class="input" type="date" name="expires_on">
+                </label>
+              </div>
+
+              <label class="passport-field">
+                Credential URL (optional)
+                <input class="input" type="url" name="credential_url"
+                  placeholder="https://">
+              </label>
+
+              <div class="passport-form-actions">
+                <button type="button" class="btn btn-ghost btn-sm"
+                  id="passport-cancel-credential">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm">
+                  Submit for verification
+                </button>
+              </div>
+            </form>
+
+            <div id="passport-credentials-list">
+              <div class="passport-loading">Loading credentials...</div>
+            </div>
+          </div>
+
+          <!-- ACHIEVEMENTS -->
+          <div class="passport-panel" id="passport-panel-achievements">
+            <div class="passport-panel-heading">
+              <div>
+                <h3>Achievements Gallery</h3>
+                <p>Your earned milestones and recognition.</p>
+              </div>
+            </div>
+            <div id="passport-achievements-list">
+              <div class="passport-loading">Loading achievements...</div>
+            </div>
+          </div>
+
+          <!-- REPUTATION -->
+          <div class="passport-panel" id="passport-panel-reputation">
+            <div class="passport-panel-heading">
+              <div>
+                <h3>Professional Reputation</h3>
+                <p>Reputation earned through completed Work engagements.</p>
+              </div>
+            </div>
+
+            <div class="passport-rating-card">
+              <div>
+                <span class="passport-rating-label">AVERAGE WORK RATING</span>
+                <strong id="passport-rating-large">—</strong>
+                <div id="passport-rating-stars" class="passport-stars">☆☆☆☆☆</div>
+              </div>
+              <div class="passport-review-count">
+                <strong id="passport-review-count">—</strong>
+                <span>Verified reviews</span>
+              </div>
+            </div>
+
+            <div id="passport-reputation-reviews">
+              <div class="passport-loading">Loading reputation...</div>
+            </div>
+          </div>
+
+          <div class="passport-centre-footer">
+            <span>✦ AURUM PROFESSIONAL IDENTITY</span>
+            <span>Your work. Your proof. Your reputation.</span>
+          </div>
+
+        </section>
+		
                 <!-- Refer & Earn -->
         <div class="card">
           <p class="profile-section-title">Refer & Earn</p>
@@ -295,12 +506,19 @@ window.ProfilePage = {
         this.user.arena_history = this.user.arena_history || [];
       }
       AURUM.ProfileCache.set(this.user);
-      this.populateProfile();
+            this.populateProfile();
+
+      // Stage 8.2 — Wealth Passport Centre
+      this.loadProfessionalPassport();
+
       /* Sync wallet balance to stat card */
       this.loadWalletStat();
-    } catch (err) {
-      if (this.user) this.populateProfile();
-    }
+        } catch (err) {
+      if (this.user) {
+        this.populateProfile();
+        this.loadProfessionalPassport();
+      }
+	}
   },
 
   async loadWalletStat() {
@@ -418,6 +636,412 @@ window.ProfilePage = {
     /* Upgrade CTA */
     const cta = document.getElementById('upgrade-cta');
     if (cta) cta.style.display = (tier === 'explorer' || !tier) ? 'block' : 'none';
+  },
+
+	  // ================================================
+  // STAGE 8.2 — WEALTH PASSPORT CENTRE
+  // ================================================
+
+  passportEscape(value) {
+    return String(value ?? '').replace(/[&<>"']/g, char => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    })[char]);
+  },
+
+  async loadProfessionalPassport() {
+    try {
+      const [credentialData, achievementData, reputationData] =
+        await Promise.all([
+          AURUM.ProfileAPI.getMyCredentials(),
+          AURUM.ProfileAPI.getMyAchievements(),
+          AURUM.ProfileAPI.getPassportReputation(this.user?.username),
+        ]);
+
+      this.passportData = {
+        credentials: credentialData.credentials || [],
+        achievements: achievementData.achievements || [],
+        reputation: reputationData.reputation || {},
+      };
+
+      this.renderProfessionalPassport();
+    } catch (error) {
+      console.error('[Wealth Passport]', error);
+      const ids = [
+        'passport-overview-credentials',
+        'passport-overview-achievements',
+        'passport-credentials-list',
+        'passport-achievements-list',
+        'passport-reputation-reviews',
+      ];
+
+      ids.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = 'Unable to load this section. Please refresh.';
+      });
+    }
+  },
+
+  renderProfessionalPassport() {
+    const data = this.passportData || {};
+    const credentials = data.credentials || [];
+    const achievements = data.achievements || [];
+    const reputation = data.reputation || {};
+
+    const activeAchievements = achievements.filter(
+      item => !item.revoked_at
+    );
+
+    const verifiedCredentials = credentials.filter(
+      item => item.status === 'verified' && !item.revoked_at
+    );
+
+    const rating = Number(reputation.average_rating || 0);
+    const reviewCount = Number(reputation.review_count || 0);
+
+    const setText = (id, value) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = value;
+    };
+
+    setText('passport-credential-count', verifiedCredentials.length);
+    setText('passport-achievement-count', activeAchievements.length);
+    setText('passport-rating', reviewCount ? rating.toFixed(1) : '—');
+    setText('passport-rating-large', reviewCount ? rating.toFixed(1) : '—');
+    setText('passport-review-count', reviewCount);
+
+    const stars = '★'.repeat(Math.round(rating)) +
+      '☆'.repeat(5 - Math.round(rating));
+
+    setText('passport-rating-stars', stars);
+
+    this.renderPassportCredentials(credentials);
+    this.renderPassportAchievements(achievements);
+    this.renderPassportReputation(reputation);
+  },
+
+  passportStatus(status) {
+    const labels = {
+      pending: 'Under review',
+      verified: 'Verified',
+      rejected: 'Not approved',
+      revoked: 'Revoked',
+    };
+
+    return labels[status] || 'Unknown';
+  },
+
+  renderPassportCredentials(credentials) {
+    const escape = value => this.passportEscape(value);
+
+    const render = (items, emptyMessage) => {
+      if (!items.length) {
+        return `<div class="passport-empty">
+          <span class="passport-empty-icon">◇</span>
+          <strong>No credentials yet</strong>
+          <p>${emptyMessage}</p>
+        </div>`;
+      }
+
+      return items.map(item => {
+        const status = item.revoked_at ? 'revoked' : item.status;
+        const canPublish =
+          status === 'verified' &&
+          (!item.expires_on || item.expires_on >=
+            new Date().toISOString().slice(0, 10));
+
+        return `
+          <article class="passport-record">
+            <div class="passport-record-icon">◇</div>
+            <div class="passport-record-content">
+              <strong>${escape(item.credential_name)}</strong>
+              <span>${escape(item.issuing_organization)}</span>
+              <small>${escape(item.credential_type)}</small>
+              <span class="passport-status passport-status-${escape(status)}">
+                ${escape(this.passportStatus(status))}
+              </span>
+
+              ${item.review_note ? `
+                <p class="passport-review-note">
+                  Review note: ${escape(item.review_note)}
+                </p>` : ''}
+
+              ${item.revocation_reason ? `
+                <p class="passport-review-note">
+                  Revocation reason: ${escape(item.revocation_reason)}
+                </p>` : ''}
+
+              ${item.evidence?.length ? `
+                <div class="passport-evidence">
+                  ${item.evidence.map(evidence => `
+                    <a href="${escape(evidence.evidence_url)}"
+                       target="_blank" rel="noopener noreferrer">
+                      View ${escape(evidence.evidence_type)}
+                    </a>
+                  `).join('')}
+                </div>` : ''}
+
+              ${status === 'pending' ? `
+                <button class="passport-text-button"
+                  data-add-evidence="${escape(item.id)}">
+                  + Add evidence
+                </button>` : ''}
+
+              ${canPublish ? `
+                <label class="passport-visibility">
+                  <input type="checkbox"
+                    data-credential-visibility="${escape(item.id)}"
+                    ${item.visibility === 'public' ? 'checked' : ''}>
+                  Show on public Passport
+                </label>` : ''}
+
+              ${item.expires_on ? `
+                <small>Expires: ${escape(item.expires_on)}</small>` : ''}
+            </div>
+          </article>
+        `;
+      }).join('');
+    };
+
+    const verified = credentials.filter(item =>
+      item.status === 'verified' && !item.revoked_at
+    );
+
+    const overview = document.getElementById(
+      'passport-overview-credentials'
+    );
+
+    const list = document.getElementById(
+      'passport-credentials-list'
+    );
+
+    if (overview) {
+      overview.innerHTML = render(
+        verified.slice(0, 3),
+        'Verified qualifications will appear here.'
+      );
+    }
+
+    if (list) {
+      list.innerHTML = render(
+        credentials,
+        'Submit your first professional qualification to begin building your Passport.'
+      );
+    }
+  },
+
+  renderPassportAchievements(achievements) {
+    const escape = value => this.passportEscape(value);
+
+    const render = items => {
+      if (!items.length) {
+        return `<div class="passport-empty">
+          <span class="passport-empty-icon">✦</span>
+          <strong>Your journey is just beginning</strong>
+          <p>Earn achievements through completed Work and verified professional contributions.</p>
+        </div>`;
+      }
+
+      return items.map(item => {
+        const revoked = Boolean(item.revoked_at);
+
+        return `
+          <article class="passport-achievement ${revoked ? 'is-revoked' : ''}">
+            <div class="passport-achievement-icon">
+              ${revoked ? '◇' : '✦'}
+            </div>
+            <div>
+              <strong>${escape(item.title)}</strong>
+              <p>${escape(item.description || '')}</p>
+              <small>
+                ${revoked ? 'Revoked recognition' : 'Official achievement'}
+                · ${item.awarded_at
+                  ? escape(new Date(item.awarded_at).toLocaleDateString())
+                  : ''}
+              </small>
+              ${revoked && item.revocation_reason ? `
+                <p class="passport-review-note">
+                  ${escape(item.revocation_reason)}
+                </p>` : ''}
+            </div>
+          </article>
+        `;
+      }).join('');
+    };
+
+    const overview = document.getElementById(
+      'passport-overview-achievements'
+    );
+
+    const list = document.getElementById(
+      'passport-achievements-list'
+    );
+
+    const active = achievements.filter(item => !item.revoked_at);
+
+    if (overview) {
+      overview.innerHTML = render(active.slice(0, 3));
+    }
+
+    if (list) {
+      list.innerHTML = render(achievements);
+    }
+  },
+
+  renderPassportReputation(reputation) {
+    const container = document.getElementById(
+      'passport-reputation-reviews'
+    );
+
+    if (!container) return;
+
+    const reviews = reputation.reviews || [];
+
+    if (!reviews.length) {
+      container.innerHTML = `
+        <div class="passport-empty">
+          <span class="passport-empty-icon">★</span>
+          <strong>No public reviews yet</strong>
+          <p>Verified Work reviews will appear here as you complete engagements.</p>
+        </div>`;
+      return;
+    }
+
+    container.innerHTML = reviews.map(review => `
+      <article class="passport-review">
+        <div class="passport-review-stars">
+          ${'★'.repeat(Number(review.rating || 0))}
+          ${'☆'.repeat(5 - Number(review.rating || 0))}
+        </div>
+        <p>${this.passportEscape(review.review_text || 'Verified Work review')}</p>
+        <small>
+          ${review.created_at
+            ? this.passportEscape(
+                new Date(review.created_at).toLocaleDateString()
+              )
+            : 'Verified review'}
+        </small>
+      </article>
+    `).join('');
+  },
+
+  async submitPassportCredential(form) {
+    const button = form.querySelector('[type="submit"]');
+    const original = button.textContent;
+    const values = Object.fromEntries(new FormData(form).entries());
+
+    button.disabled = true;
+    button.textContent = 'Submitting...';
+
+    try {
+      await AURUM.ProfileAPI.submitCredential(values);
+
+      form.reset();
+      form.hidden = true;
+
+      AURUM.showToast(
+        'Credential submitted for verification.',
+        'success'
+      );
+
+      await this.loadProfessionalPassport();
+    } catch (error) {
+      AURUM.showToast(
+        error.message || 'Unable to submit credential.',
+        'error'
+      );
+    } finally {
+      button.disabled = false;
+      button.textContent = original;
+    }
+  },
+
+  async addPassportEvidence(credentialId) {
+    const url = window.prompt(
+      'Enter a public HTTPS link to your certificate or supporting evidence:'
+    );
+
+    if (!url) return;
+
+    const evidenceType = window.prompt(
+      'Evidence type: certificate, issuer_verification, portfolio, document or other',
+      'certificate'
+    );
+
+    if (!evidenceType) return;
+
+    const description = window.prompt(
+      'Brief description (optional):',
+      ''
+    );
+
+    try {
+      await AURUM.ProfileAPI.addCredentialEvidence(
+        credentialId,
+        {
+          evidence_type: evidenceType.trim(),
+          evidence_url: url.trim(),
+          description: description || null,
+        }
+      );
+
+      AURUM.showToast('Evidence added successfully.', 'success');
+      await this.loadProfessionalPassport();
+    } catch (error) {
+      AURUM.showToast(
+        error.message || 'Unable to add evidence.',
+        'error'
+      );
+    }
+  },
+
+  async updatePassportVisibility(credentialId, visibility) {
+    try {
+      await AURUM.ProfileAPI.updateCredentialVisibility(
+        credentialId,
+        visibility
+      );
+
+      const credential = this.passportData.credentials.find(
+        item => item.id === credentialId
+      );
+
+      if (credential) credential.visibility = visibility;
+
+      AURUM.showToast(
+        visibility === 'public'
+          ? 'Credential is now public.'
+          : 'Credential is now private.',
+        'success'
+      );
+
+      await this.loadProfessionalPassport();
+    } catch (error) {
+      AURUM.showToast(
+        error.message || 'Unable to update visibility.',
+        'error'
+      );
+
+      await this.loadProfessionalPassport();
+    }
+  },
+
+  switchPassportTab(tab) {
+    document.querySelectorAll('[data-passport-tab]').forEach(button => {
+      const active = button.dataset.passportTab === tab;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', String(active));
+    });
+
+    document.querySelectorAll('.passport-panel').forEach(panel => {
+      panel.classList.toggle(
+        'active',
+        panel.id === `passport-panel-${tab}`
+      );
+    });
   },
 
   renderBadges(earnedBadges) {
@@ -619,6 +1243,64 @@ window.ProfilePage = {
   },
 	
   bindEvents() {
+	      // Stage 8.2 — Wealth Passport Centre
+
+    document.querySelectorAll('[data-passport-tab]').forEach(button => {
+      button.addEventListener('click', () => {
+        this.switchPassportTab(button.dataset.passportTab);
+      });
+    });
+
+    document.querySelectorAll('[data-open-passport-tab]').forEach(button => {
+      button.addEventListener('click', () => {
+        this.switchPassportTab(button.dataset.openPassportTab);
+      });
+    });
+
+    document.getElementById('passport-add-credential')
+      ?.addEventListener('click', () => {
+        const form = document.getElementById('passport-credential-form');
+        if (form) {
+          form.hidden = !form.hidden;
+          if (!form.hidden) {
+            form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        }
+      });
+
+    document.getElementById('passport-cancel-credential')
+      ?.addEventListener('click', () => {
+        const form = document.getElementById('passport-credential-form');
+        if (form) {
+          form.reset();
+          form.hidden = true;
+        }
+      });
+
+    document.getElementById('passport-credential-form')
+      ?.addEventListener('submit', event => {
+        event.preventDefault();
+        this.submitPassportCredential(event.currentTarget);
+      });
+
+    document.getElementById('passport-credentials-list')
+      ?.addEventListener('click', event => {
+        const button = event.target.closest('[data-add-evidence]');
+        if (button) {
+          this.addPassportEvidence(button.dataset.addEvidence);
+        }
+      });
+
+    document.getElementById('passport-credentials-list')
+      ?.addEventListener('change', event => {
+        const input = event.target.closest('[data-credential-visibility]');
+        if (input) {
+          this.updatePassportVisibility(
+            input.dataset.credentialVisibility,
+            input.checked ? 'public' : 'private'
+          );
+        }
+      });
     /* Sign out */
     document.getElementById('btn-sign-out')
       ?.addEventListener('click', async () => {
@@ -915,6 +1597,459 @@ window.ProfilePage = {
         font-size: var(--text-xs);
         letter-spacing: 0.06em;
         color: var(--color-text-muted);
+      }
+
+	        /* ==========================================
+         STAGE 8.2 — WEALTH PASSPORT CENTRE
+      =========================================== */
+
+      .passport-centre {
+        padding: 22px;
+        border: 1px solid rgba(201,168,76,0.28);
+        border-radius: 20px;
+        background:
+          radial-gradient(ellipse at top right,
+            rgba(201,168,76,0.09), transparent 42%),
+          linear-gradient(145deg,
+            rgba(24,22,17,0.98), rgba(12,12,12,0.98));
+        box-shadow: 0 18px 55px rgba(0,0,0,0.24);
+        overflow: hidden;
+      }
+
+      .passport-centre-heading {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 15px;
+      }
+
+      .passport-eyebrow {
+        display: block;
+        margin-bottom: 8px;
+        font-size: 9px;
+        letter-spacing: 0.2em;
+        color: var(--color-gold);
+      }
+
+      .passport-description {
+        max-width: 480px;
+        color: var(--color-text-muted);
+        font-size: 12px;
+        line-height: 1.7;
+        margin-top: -8px;
+      }
+
+      .passport-seal {
+        width: 42px;
+        height: 42px;
+        flex-shrink: 0;
+        display: grid;
+        place-items: center;
+        border: 1px solid rgba(201,168,76,0.5);
+        border-radius: 50%;
+        color: var(--color-gold);
+        font-size: 21px;
+        box-shadow: 0 0 25px rgba(201,168,76,0.12);
+      }
+
+      .passport-tabs {
+        display: flex;
+        gap: 5px;
+        overflow-x: auto;
+        margin: 22px -4px 20px;
+        padding: 0 4px 8px;
+        border-bottom: 1px solid var(--color-border);
+        scrollbar-width: none;
+      }
+
+      .passport-tabs::-webkit-scrollbar { display: none; }
+
+      .passport-tab {
+        flex: 0 0 auto;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--color-text-muted);
+        padding: 10px 13px;
+        font-size: 11px;
+        cursor: pointer;
+        transition: all .2s ease;
+      }
+
+      .passport-tab.active {
+        color: var(--color-gold);
+        background: rgba(201,168,76,0.1);
+        box-shadow: inset 0 -2px var(--color-gold);
+      }
+
+      .passport-panel { display: none; }
+      .passport-panel.active {
+        display: block;
+        animation: passportFade .22s ease;
+      }
+
+      @keyframes passportFade {
+        from { opacity: 0; transform: translateY(5px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+
+      .passport-summary-grid {
+        display: grid;
+        grid-template-columns: repeat(3,minmax(0,1fr));
+        gap: 10px;
+        margin-bottom: 25px;
+      }
+
+      .passport-summary-card {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        padding: 15px 10px;
+        border: 1px solid rgba(201,168,76,0.15);
+        border-radius: 13px;
+        background: rgba(255,255,255,0.025);
+      }
+
+      .passport-summary-icon {
+        color: var(--color-gold);
+        font-size: 18px;
+      }
+
+      .passport-summary-card strong {
+        color: var(--color-text);
+        font-family: var(--font-mono);
+        font-size: 22px;
+      }
+
+      .passport-summary-card > span:last-child {
+        color: var(--color-text-muted);
+        font-size: 10px;
+      }
+
+      .passport-overview-section { margin-top: 24px; }
+
+      .passport-panel-heading {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 15px;
+      }
+
+      .passport-panel-heading h3 {
+        color: var(--color-text);
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .passport-panel-heading p {
+        margin-top: 4px;
+        color: var(--color-text-muted);
+        font-size: 11px;
+        line-height: 1.5;
+      }
+
+      .passport-text-button {
+        flex-shrink: 0;
+        border: 0;
+        padding: 5px;
+        color: var(--color-gold);
+        background: transparent;
+        font-size: 11px;
+        cursor: pointer;
+      }
+
+      .passport-record,
+      .passport-achievement {
+        display: flex;
+        align-items: flex-start;
+        gap: 13px;
+        padding: 15px 0;
+        border-bottom: 1px solid var(--color-border);
+      }
+
+      .passport-record-icon,
+      .passport-achievement-icon {
+        width: 38px;
+        height: 38px;
+        flex: 0 0 38px;
+        display: grid;
+        place-items: center;
+        border-radius: 11px;
+        color: var(--color-gold);
+        background: rgba(201,168,76,0.1);
+        font-size: 19px;
+      }
+
+      .passport-record-content {
+        min-width: 0;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+      }
+
+      .passport-record-content > strong,
+      .passport-achievement strong {
+        color: var(--color-text);
+        font-size: 13px;
+      }
+
+      .passport-record-content > span,
+      .passport-achievement p {
+        color: var(--color-text-muted);
+        font-size: 11px;
+        line-height: 1.6;
+      }
+
+      .passport-record-content small,
+      .passport-achievement small {
+        color: var(--color-text-muted);
+        font-size: 10px;
+        text-transform: capitalize;
+      }
+
+      .passport-status {
+        display: inline-flex;
+        padding: 5px 9px;
+        border-radius: 20px;
+        font-size: 9px !important;
+        font-weight: 600;
+        letter-spacing: .04em;
+      }
+
+      .passport-status-verified {
+        color: #75d5a0 !important;
+        background: rgba(63,174,106,.12);
+      }
+
+      .passport-status-pending {
+        color: #e5c77a !important;
+        background: rgba(201,168,76,.12);
+      }
+
+      .passport-status-rejected,
+      .passport-status-revoked {
+        color: #ef9292 !important;
+        background: rgba(220,80,80,.12);
+      }
+
+      .passport-review-note {
+        color: #e5b4a0 !important;
+        font-size: 11px;
+        line-height: 1.6;
+        overflow-wrap: anywhere;
+      }
+
+      .passport-evidence {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 9px;
+      }
+
+      .passport-evidence a {
+        color: var(--color-gold);
+        font-size: 10px;
+        text-decoration: underline;
+      }
+
+      .passport-visibility {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--color-text-muted);
+        font-size: 10px;
+        cursor: pointer;
+      }
+
+      .passport-visibility input {
+        accent-color: var(--color-gold);
+      }
+
+      .passport-form {
+        margin: 18px 0;
+        padding: 17px;
+        border: 1px solid rgba(201,168,76,0.22);
+        border-radius: 13px;
+        background: rgba(201,168,76,0.035);
+      }
+
+      .passport-form[hidden] { display: none; }
+
+      .passport-form-title {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        margin-bottom: 17px;
+      }
+
+      .passport-form-title strong {
+        color: var(--color-gold);
+        font-size: 13px;
+      }
+
+      .passport-form-title span {
+        color: var(--color-text-muted);
+        font-size: 11px;
+      }
+
+      .passport-field {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        margin-bottom: 14px;
+        color: var(--color-text-muted);
+        font-size: 11px;
+      }
+
+      .passport-field .input {
+        width: 100%;
+        min-width: 0;
+        color: var(--color-text);
+      }
+
+      .passport-form-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+
+      .passport-form-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 9px;
+        margin-top: 15px;
+      }
+
+      .passport-empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 8px;
+        padding: 28px 15px;
+        border: 1px dashed rgba(201,168,76,0.2);
+        border-radius: 13px;
+      }
+
+      .passport-empty-icon {
+        color: var(--color-gold);
+        font-size: 25px;
+      }
+
+      .passport-empty strong {
+        color: var(--color-text);
+        font-size: 12px;
+      }
+
+      .passport-empty p {
+        max-width: 310px;
+        color: var(--color-text-muted);
+        font-size: 11px;
+        line-height: 1.7;
+      }
+
+      .passport-loading {
+        padding: 20px 8px;
+        color: var(--color-text-muted);
+        font-size: 11px;
+      }
+
+      .passport-achievement.is-revoked { opacity: .55; }
+
+      .passport-rating-card {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 15px;
+        padding: 20px;
+        margin-bottom: 15px;
+        border: 1px solid rgba(201,168,76,0.2);
+        border-radius: 14px;
+        background: rgba(201,168,76,0.045);
+      }
+
+      .passport-rating-label {
+        display: block;
+        color: var(--color-text-muted);
+        font-size: 9px;
+        letter-spacing: .12em;
+      }
+
+      .passport-rating-card > div:first-child > strong {
+        display: block;
+        margin-top: 7px;
+        color: var(--color-gold);
+        font-family: var(--font-mono);
+        font-size: 36px;
+      }
+
+      .passport-stars,
+      .passport-review-stars {
+        color: var(--color-gold);
+        letter-spacing: 2px;
+      }
+
+      .passport-review-count {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        text-align: right;
+      }
+
+      .passport-review-count strong {
+        color: var(--color-text);
+        font-size: 22px;
+      }
+
+      .passport-review-count span {
+        color: var(--color-text-muted);
+        font-size: 10px;
+      }
+
+      .passport-review {
+        padding: 15px 0;
+        border-bottom: 1px solid var(--color-border);
+      }
+
+      .passport-review p {
+        margin: 7px 0;
+        color: var(--color-text);
+        font-size: 12px;
+        line-height: 1.6;
+      }
+
+      .passport-review small {
+        color: var(--color-text-muted);
+        font-size: 10px;
+      }
+
+      .passport-centre-footer {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 25px;
+        padding-top: 15px;
+        border-top: 1px solid rgba(201,168,76,0.16);
+        color: rgba(201,168,76,0.6);
+        font-size: 8px;
+        letter-spacing: .1em;
+      }
+
+      @media (max-width: 520px) {
+        .passport-centre { padding: 16px 13px; }
+        .passport-tabs { margin-top: 17px; }
+        .passport-tab { padding: 10px 11px; }
+        .passport-summary-grid { gap: 7px; }
+        .passport-summary-card { padding: 12px 8px; }
+        .passport-summary-card strong { font-size: 19px; }
+        .passport-form-row { grid-template-columns: 1fr; gap: 0; }
+        .passport-centre-footer {
+          flex-direction: column;
+          line-height: 1.6;
+        }
       }
 
       /* Passport card */
