@@ -346,9 +346,10 @@ window.ProfilePage = {
 
           <a
   id="passport-public-link"
-  href="/app.html"
+  href="#"
   class="btn btn-primary btn-full"
   style="margin-top:18px;"
+  aria-label="View Public Wealth Passport"
 >
   View Public Wealth Passport ↗
 </a>
@@ -1230,6 +1231,50 @@ const status = item.revoked_at
   },
 	
   bindEvents() {
+	      // Stage 8.2 — Resolve the Passport username at click time.
+    // This prevents navigation before asynchronous profile loading finishes.
+    document.getElementById('passport-public-link')
+      ?.addEventListener('click', async event => {
+        event.preventDefault();
+
+        let username =
+          this.user?.username ||
+          window.App?.user?.username ||
+          window.Clerk?.user?.username;
+
+        if (!username) {
+          try {
+            const profileData =
+              await AURUM.ProfileAPI.getMyProfile();
+
+            username = profileData.profile?.username || null;
+
+            if (username) {
+              this.user = {
+                ...(this.user || {}),
+                username
+              };
+            }
+          } catch (error) {
+            console.error(
+              'Unable to resolve Passport username:',
+              error
+            );
+          }
+        }
+
+        if (!username) {
+          AURUM.showToast(
+            'Your username is not available yet. Please try again.',
+            'error'
+          );
+          return;
+        }
+
+        window.location.assign(
+          `/passport/${encodeURIComponent(username)}`
+        );
+      });
 	      // Stage 8.2 — Wealth Passport Centre
 
     document.querySelectorAll('[data-passport-tab]').forEach(button => {
