@@ -733,6 +733,8 @@ const NOTIFICATION_PREFERENCE_FIELDS = [
   'duel_challenges',
   'league_promotions',
   'badge_awards',
+  'credential_updates',
+  'achievement_awards',
   'weekly_summary',
 ];
 
@@ -808,14 +810,24 @@ async function handleUpdateNotifications(request, env) {
       ]),
     );
 
-    await db.prepare(`
+        await db.prepare(`
       INSERT INTO notification_preferences (
-        id, user_id,
-        tips_received, challenge_updates, messages, crew_updates,
-        duel_challenges, league_promotions, badge_awards, weekly_summary,
-        created_at, updated_at
+        id,
+        user_id,
+        tips_received,
+        challenge_updates,
+        messages,
+        crew_updates,
+        duel_challenges,
+        league_promotions,
+        badge_awards,
+        credential_updates,
+        achievement_awards,
+        weekly_summary,
+        created_at,
+        updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).bind(
       crypto.randomUUID(),
       dbUser.id,
@@ -826,6 +838,8 @@ async function handleUpdateNotifications(request, env) {
       valuesByField.duel_challenges,
       valuesByField.league_promotions,
       valuesByField.badge_awards,
+      valuesByField.credential_updates,
+      valuesByField.achievement_awards,
       valuesByField.weekly_summary,
       now,
       now,
@@ -834,8 +848,17 @@ async function handleUpdateNotifications(request, env) {
 
   const preferences = await db
     .prepare(`
-      SELECT tips_received, challenge_updates, messages, crew_updates,
-             duel_challenges, league_promotions, badge_awards, weekly_summary
+            SELECT
+        tips_received,
+        challenge_updates,
+        messages,
+        crew_updates,
+        duel_challenges,
+        league_promotions,
+        badge_awards,
+        credential_updates,
+        achievement_awards,
+        weekly_summary
       FROM notification_preferences
       WHERE user_id = ?
     `)
