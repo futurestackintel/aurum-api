@@ -371,17 +371,7 @@ window.ProfilePage = {
             <button class="btn btn-ghost btn-sm" id="btn-copy-referral">Copy</button>
           </div>
         </div>
-        <!-- Upgrade CTA (Explorer only) -->
-        <div class="upgrade-card card card-gold" id="upgrade-cta" style="display:none;">
-          <p class="profile-section-title gold">Upgrade to Contender</p>
-          <p style="font-size:var(--text-sm);color:var(--color-text-muted);
-            margin-bottom:var(--space-4);">
-            Join Drop Circles, get verified, and unlock boosted placement.
-          </p>
-          <button class="btn btn-primary btn-full" id="btn-upgrade-contender">
-            Upgrade — $9/mo
-          </button>
-        </div>
+        
 
       </div>
     `;
