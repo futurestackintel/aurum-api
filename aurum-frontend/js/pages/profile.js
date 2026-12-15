@@ -1272,12 +1272,17 @@ const status = item.revoked_at
         }
 
         sessionStorage.setItem(
-  'aurum_passport_return_view',
-  'dashboard'
+  'aurum_passport_return_url',
+  '/app.html?returnView=dashboard'
+);
+
+sessionStorage.setItem(
+  'aurum_passport_username',
+  username
 );
 
 window.location.assign(
-  `/passport/${encodeURIComponent(username)}`
+  `/passport.html?username=${encodeURIComponent(username)}`
 );
       });
 	      // Stage 8.2 — Wealth Passport Centre
