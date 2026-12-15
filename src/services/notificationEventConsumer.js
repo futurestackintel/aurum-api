@@ -23,6 +23,10 @@ const ALLOWED_NOTIFICATION_TYPES = new Set([
   'post_tipped',
   'post_commented',
   'badge_awarded',
+  'credential_verified',
+  'credential_rejected',
+  'credential_revoked',
+  'achievement_awarded',
   'league_promoted',
   'league_demoted',
   'stake_verified',
@@ -47,6 +51,8 @@ const ALLOWED_NOTIFICATION_TYPES = new Set([
 
 const ALLOWED_PREFERENCES = new Set([
   'badge_awards',
+  'credential_updates',
+  'achievement_awards',
   'tips_received',
   'challenge_updates',
   'weekly_summary',
