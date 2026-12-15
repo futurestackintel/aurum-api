@@ -2039,7 +2039,11 @@ export async function resolveCrewSpendFlag(flagId, adminId, decision, adminNotes
 }
 
 // ── CREATE CREW ──────────────────────────────────────────────
-export async function createCrew(clerkId, body, db) {  const userRow = await db
+      // ── CREATE CREW ──────────────────────────────────────────────
+export async function createCrew(clerkId, body, db) {
+  body = body || {};
+
+  const userRow = await db
     .prepare(`SELECT id FROM users WHERE clerk_id = ?`)
     .bind(clerkId)
     .first();
@@ -2047,22 +2051,27 @@ export async function createCrew(clerkId, body, db) {  const userRow = await db
   if (!userRow) return { error: 'User not found' };
 
   const userId = userRow.id;
+
   const name = String(body.name || '').trim();
   const description = String(body.description || '').trim();
 
   const recruitmentMode = body.recruitment_mode || 'request';
+  const recruitmentConfig = body.recruitment_config || {};
+
+  const profile = body.professional_profile || {};
 
   if (!name) return { error: 'Crew name is required' };
+
   if (name.length > 50) {
     return { error: 'Crew name must be 50 characters or less' };
   }
 
-  if (!['open', 'request', 'application'].includes(recruitmentMode)) {
-    return { error: 'Invalid recruitment mode' };
-  }
-
   if (description.length > 2000) {
     return { error: 'Crew description must be 2000 characters or less' };
+  }
+
+  if (!['open', 'request', 'application'].includes(recruitmentMode)) {
+    return { error: 'Invalid recruitment mode' };
   }
 
   const existing = await db
@@ -2074,18 +2083,117 @@ export async function createCrew(clerkId, body, db) {  const userRow = await db
     return { error: 'A crew with that name already exists' };
   }
 
+  const cleanProfile = {
+    tagline: String(profile.tagline || '').trim(),
+    logo_url: String(profile.logo_url || '').trim(),
+    banner_url: String(profile.banner_url || '').trim(),
+    website_url: String(profile.website_url || '').trim(),
+    location: String(profile.location || '').trim(),
+  };
+
+  const expertise = Array.isArray(profile.expertise)
+    ? profile.expertise
+    : [];
+
+  const services = Array.isArray(profile.services)
+    ? profile.services
+    : [];
+
+  if (cleanProfile.tagline.length > 160) {
+    return { error: 'Professional tagline must be 160 characters or less' };
+  }
+
+  if (cleanProfile.location.length > 120) {
+    return { error: 'Location must be 120 characters or less' };
+  }
+
+  for (const field of ['logo_url', 'banner_url', 'website_url']) {
+    if (cleanProfile[field].length > 1000) {
+      return { error: `${field} must be 1000 characters or less` };
+    }
+
+    if (cleanProfile[field]) {
+      try {
+        const parsed = new URL(cleanProfile[field]);
+
+        if (!['http:', 'https:'].includes(parsed.protocol)) {
+          return { error: `Invalid URL for ${field}` };
+        }
+      } catch {
+        return { error: `Invalid URL for ${field}` };
+      }
+    }
+  }
+
+  if (expertise.length > 20 || services.length > 20) {
+    return { error: 'You can add a maximum of 20 expertise areas and services each' };
+  }
+
+  const cleanList = (items, label) => {
+    const result = [];
+
+    for (const item of items) {
+      if (typeof item !== 'string') {
+        return { error: `Invalid ${label} entry` };
+      }
+
+      const value = item.trim();
+
+      if (!value) continue;
+
+      if (value.length > 80) {
+        return { error: `${label} entries must be 80 characters or less` };
+      }
+
+      if (!result.includes(value)) {
+        result.push(value);
+      }
+    }
+
+    return { values: result };
+  };
+
+  const cleanExpertise = cleanList(expertise, 'expertise');
+  if (cleanExpertise.error) return cleanExpertise;
+
+  const cleanServices = cleanList(services, 'service');
+  if (cleanServices.error) return cleanServices;
+
+  const config = {
+    require_portfolio: Boolean(recruitmentConfig.require_portfolio),
+    require_work_sample: Boolean(recruitmentConfig.require_work_sample),
+    require_certificate: Boolean(recruitmentConfig.require_certificate),
+    require_video_intro: Boolean(recruitmentConfig.require_video_intro),
+  };
+
+  if (recruitmentMode !== 'application') {
+    Object.keys(config).forEach(key => {
+      config[key] = false;
+    });
+  }
+
   const now = nowISO();
   const crewId = crypto.randomUUID();
   const inviteCode = await generateUniqueCrewInviteCode(db);
 
-  await db.batch([
+  const hasProfessionalProfile = Object.values(cleanProfile).some(Boolean)
+    || cleanExpertise.values.length > 0
+    || cleanServices.values.length > 0;
+
+  const statements = [
     db.prepare(`
       INSERT INTO crews (
-        id, name, creator_id, description,
-        member_count, created_at, invite_code,
-        recruitment_mode
+        id,
+        name,
+        creator_id,
+        description,
+        member_count,
+        created_at,
+        invite_code,
+        recruitment_mode,
+        recruitment_config_json
       )
-      VALUES (?, ?, ?, ?, 1, ?, ?, ?)
+      VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)
     `).bind(
       crewId,
       name,
@@ -2093,12 +2201,17 @@ export async function createCrew(clerkId, body, db) {  const userRow = await db
       description || null,
       now,
       inviteCode,
-      recruitmentMode
+      recruitmentMode,
+      JSON.stringify(config)
     ),
 
     db.prepare(`
       INSERT INTO crew_members (
-        id, crew_id, user_id, role, joined_at
+        id,
+        crew_id,
+        user_id,
+        role,
+        joined_at
       )
       VALUES (?, ?, ?, 'captain', ?)
     `).bind(
@@ -2107,7 +2220,41 @@ export async function createCrew(clerkId, body, db) {  const userRow = await db
       userId,
       now
     ),
-  ]);
+  ];
+
+  if (hasProfessionalProfile) {
+    statements.push(
+      db.prepare(`
+        INSERT INTO crew_professional_profiles (
+          crew_id,
+          tagline,
+          logo_url,
+          banner_url,
+          website_url,
+          location,
+          expertise_json,
+          services_json,
+          is_public,
+          created_at,
+          updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+      `).bind(
+        crewId,
+        cleanProfile.tagline || null,
+        cleanProfile.logo_url || null,
+        cleanProfile.banner_url || null,
+        cleanProfile.website_url || null,
+        cleanProfile.location || null,
+        JSON.stringify(cleanExpertise.values),
+        JSON.stringify(cleanServices.values),
+        now,
+        now
+      )
+    );
+  }
+
+  await db.batch(statements);
 
   return {
     crew: {
@@ -2121,6 +2268,7 @@ export async function createCrew(clerkId, body, db) {  const userRow = await db
     },
   };
 }
+
 // ── GENERATE UNIQUE CREW INVITE CODE (helper) ─────────────────
 
 async function generateUniqueCrewInviteCode(db) {
