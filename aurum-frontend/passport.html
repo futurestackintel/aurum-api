@@ -1147,12 +1147,33 @@
             Join AURUM
           </a>
 
-          <a href="/" class="btn btn-ghost btn-full">
-            Back to Home
-          </a>
+          <a href="/" id="pp-back-home"
+   class="btn btn-ghost btn-full">
+  Back to Home
+</a>
         </div>
       </div>
     `;
+	  document.getElementById('pp-back-home')
+  ?.addEventListener('click', event => {
+    const referrer = document.referrer;
+
+    if (!referrer) return;
+
+    try {
+      const previousPage = new URL(referrer);
+
+      if (
+        previousPage.origin === window.location.origin &&
+        !previousPage.pathname.startsWith('/passport/')
+      ) {
+        event.preventDefault();
+        window.history.back();
+      }
+    } catch {
+      // Keep the normal homepage link as fallback.
+    }
+  });
   }
 
   async function init() {
