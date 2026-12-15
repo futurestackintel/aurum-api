@@ -49,6 +49,224 @@ async function ensureUserWallet(env, userId, now) {
 }
 
 export async function handleAuthRoutes(pathname, request, env) {
+	  // ============================================================
+  // ORGANIZATION APPLICATION
+  // Organizations must be approved before an AURUM account
+  // is created and activated.
+  // ============================================================
+
+  if (
+    pathname === "/api/organizations/apply" &&
+    request.method === "POST"
+  ) {
+    const auth = await requireAuth(request, env);
+    if (auth.error) return jsonResponse({ error: auth.error }, 401);
+
+    let body;
+
+    try {
+      body = await request.json();
+    } catch {
+      return jsonResponse({ error: "Invalid application data." }, 400);
+    }
+
+    const {
+      username,
+      email,
+      legal_name,
+      registration_number,
+      country,
+      industry,
+      website_url,
+      description,
+      evidence_url
+    } = body || {};
+
+    const clean = value =>
+      typeof value === "string" ? value.trim() : "";
+
+    const values = {
+      username: clean(username),
+      email: clean(email).toLowerCase(),
+      legal_name: clean(legal_name),
+      registration_number: clean(registration_number),
+      country: clean(country),
+      industry: clean(industry),
+      website_url: clean(website_url),
+      description: clean(description),
+      evidence_url: clean(evidence_url)
+    };
+
+    if (
+      !values.username ||
+      !values.email ||
+      !values.legal_name ||
+      !values.country ||
+      !values.industry ||
+      !values.description ||
+      !values.evidence_url
+    ) {
+      return jsonResponse({
+        error: "Complete all required organization details."
+      }, 400);
+    }
+
+    if (
+      values.username.length < 3 ||
+      values.username.length > 30 ||
+      values.legal_name.length > 160 ||
+      values.country.length > 100 ||
+      values.industry.length > 100 ||
+      values.description.length > 2000 ||
+      values.registration_number.length > 100
+    ) {
+      return jsonResponse({
+        error: "One or more application fields exceed the allowed length."
+      }, 400);
+    }
+
+    for (const field of ["website_url", "evidence_url"]) {
+      try {
+        const url = new URL(values[field]);
+
+        if (!["http:", "https:"].includes(url.protocol)) {
+          throw new Error("Invalid URL");
+        }
+      } catch {
+        return jsonResponse({
+          error: `${field} must be a valid HTTP or HTTPS URL.`
+        }, 400);
+      }
+    }
+
+    try {
+      const existingAccount = await env.DB.prepare(`
+        SELECT id
+        FROM users
+        WHERE clerk_id = ?
+      `).bind(auth.id).first();
+
+      if (existingAccount) {
+        return jsonResponse({
+          error: "This sign-in identity already belongs to an AURUM account."
+        }, 409);
+      }
+
+      const existingApplication = await env.DB.prepare(`
+        SELECT id, status
+        FROM organization_applications
+        WHERE clerk_id = ?
+      `).bind(auth.id).first();
+
+      if (existingApplication) {
+        return jsonResponse({
+          message: "Organization application already exists.",
+          application_id: existingApplication.id,
+          status: existingApplication.status
+        });
+      }
+
+      const id = crypto.randomUUID();
+      const now = new Date().toISOString();
+
+      await env.DB.prepare(`
+        INSERT INTO organization_applications (
+          id,
+          clerk_id,
+          username,
+          email,
+          legal_name,
+          registration_number,
+          country,
+          industry,
+          website_url,
+          description,
+          evidence_url,
+          status,
+          created_at,
+          updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+      `).bind(
+        id,
+        auth.id,
+        values.username,
+        values.email,
+        values.legal_name,
+        values.registration_number || null,
+        values.country,
+        values.industry,
+        values.website_url || null,
+        values.description,
+        values.evidence_url,
+        now,
+        now
+      ).run();
+
+      return jsonResponse({
+        message: "Organization application submitted successfully.",
+        application_id: id,
+        status: "pending"
+      }, 201);
+
+    } catch (err) {
+      console.error("Organization application error:", err);
+
+      if (err.message?.includes("UNIQUE constraint failed")) {
+        return jsonResponse({
+          error: "That username or email is already in use."
+        }, 409);
+      }
+
+      return jsonResponse({
+        error: "Unable to submit organization application."
+      }, 500);
+    }
+  }
+
+
+  // ============================================================
+  // ORGANIZATION APPLICATION STATUS
+  // Allows applicants to check their approval status.
+  // ============================================================
+
+  if (
+    pathname === "/api/organizations/status" &&
+    request.method === "GET"
+  ) {
+    const auth = await requireAuth(request, env);
+    if (auth.error) return jsonResponse({ error: auth.error }, 401);
+
+    const account = await env.DB.prepare(`
+      SELECT id, account_type
+      FROM users
+      WHERE clerk_id = ?
+        AND deleted_at IS NULL
+    `).bind(auth.id).first();
+
+    if (account) {
+      return jsonResponse({
+        status: "active",
+        account_type: account.account_type || "individual"
+      });
+    }
+
+    const application = await env.DB.prepare(`
+      SELECT status, review_note, created_at
+      FROM organization_applications
+      WHERE clerk_id = ?
+    `).bind(auth.id).first();
+
+    if (!application) {
+      return jsonResponse({ status: "not_found" });
+    }
+
+    return jsonResponse({
+      status: application.status,
+      review_note: application.review_note,
+      submitted_at: application.created_at
+    });
+		  }
 
   // ── POST /auth/register ─────────────────────────────────────
   if (pathname === "/api/auth/register" && request.method === "POST") {
