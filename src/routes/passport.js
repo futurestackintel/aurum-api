@@ -50,6 +50,21 @@ function validURL(value) {
   }
 }
 
+function validDateOnly(value) {
+  if (typeof value !== 'string') return false;
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const date = new Date(`${value}T00:00:00.000Z`);
+
+  return (
+    !Number.isNaN(date.getTime()) &&
+    date.toISOString().slice(0, 10) === value
+  );
+}
+
 async function getOwner(request, env) {
   const session = await requireAuth(request, env);
 
@@ -294,20 +309,13 @@ async function createCredential(request, user, env) {
     return json({ error: 'Credential URL must be a valid HTTP or HTTPS URL.' }, 400);
   }
 
-  if (
-    body.issued_on &&
-    !/^\d{4}-\d{2}-\d{2}$/.test(body.issued_on)
-  ) {
-    return json({ error: 'Invalid issue date.' }, 400);
-  }
+  if (body.issued_on && !validDateOnly(body.issued_on)) {
+  return json({ error: 'Invalid issue date.' }, 400);
+}
 
-  if (
-    body.expires_on &&
-    !/^\d{4}-\d{2}-\d{2}$/.test(body.expires_on)
-  ) {
-    return json({ error: 'Invalid expiry date.' }, 400);
+  if (body.expires_on && !validDateOnly(body.expires_on)) {
+  return json({ error: 'Invalid expiry date.' }, 400);
   }
-
   if (
     body.issued_on &&
     body.expires_on &&
