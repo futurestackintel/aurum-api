@@ -796,6 +796,14 @@ window.ProfilePage = {
                 <p class="passport-review-note">
                   ${escape(item.revocation_reason)}
                 </p>` : ''}
+				              ${!revoked ? `
+                <label class="passport-visibility">
+                  <input
+                    type="checkbox"
+                    data-achievement-visibility="${escape(item.id)}"
+                    ${item.visibility === 'public' ? 'checked' : ''}>
+                  Show on public Passport
+                </label>` : ''}
             </div>
           </article>
         `;
@@ -960,6 +968,34 @@ window.ProfilePage = {
     } catch (error) {
       AURUM.showToast(
         error.message || 'Unable to update visibility.',
+        'error'
+      );
+
+      await this.loadProfessionalPassport();
+    }
+  },
+
+	  async updatePassportAchievementVisibility(
+    achievementId,
+    visibility
+  ) {
+    try {
+      await AURUM.ProfileAPI.updateAchievementVisibility(
+        achievementId,
+        visibility
+      );
+
+      AURUM.showToast(
+        visibility === 'public'
+          ? 'Achievement is now public.'
+          : 'Achievement is now private.',
+        'success'
+      );
+
+      await this.loadProfessionalPassport();
+    } catch (error) {
+      AURUM.showToast(
+        error.message || 'Unable to update achievement visibility.',
         'error'
       );
 
@@ -1226,6 +1262,20 @@ window.ProfilePage = {
         const button = event.target.closest('[data-add-evidence]');
         if (button) {
           this.addPassportEvidence(button.dataset.addEvidence);
+        }
+      });
+
+	      document.getElementById('passport-achievements-list')
+      ?.addEventListener('change', event => {
+        const input = event.target.closest(
+          '[data-achievement-visibility]'
+        );
+
+        if (input) {
+          this.updatePassportAchievementVisibility(
+            input.dataset.achievementVisibility,
+            input.checked ? 'public' : 'private'
+          );
         }
       });
 
