@@ -25,6 +25,7 @@ window.AdminPage = {
     { key: 'badges',     label: 'Badges'   },
     { key: 'entries',    label: 'Entries'  },
     { key: 'challenges', label: 'Resolve'  },
+	  { key: 'organizations', label: 'Organizations' },
 	{ key: 'work-disputes', label: 'Work Disputes' },
 	{ key: 'judging-corrections', label: 'Judging Corrections' },
   ],
@@ -102,12 +103,176 @@ window.AdminPage = {
         case 'badges':     return this.loadBadges(list);
         case 'entries':    return this.loadEntries(list);
         case 'challenges': return this.loadResolvable(list);
+			          case 'organizations':
+          return this.loadOrganizations(list);
 		case 'work-disputes': return this.loadWorkDisputes(list);
 		case 'judging-corrections':	return this.loadJudgingCorrections(list);
       }
     } catch (err) {
       list.innerHTML = `<div class="admin-empty">Could not load this queue.</div>`;
     }
+  },
+
+	  /* --------------------------------------------------
+     ORGANIZATION VERIFICATION
+  -------------------------------------------------- */
+  async loadOrganizations(list) {
+    const data = await AURUM.AdminAPI.getOrganizationApplications();
+    const items = data.applications || [];
+
+    if (!items.length) {
+      list.innerHTML = `
+        <div class="admin-empty">
+          No organization applications are awaiting verification.
+        </div>
+      `;
+      return;
+    }
+
+    list.innerHTML = items.map(item => `
+      <article class="admin-card">
+        <div class="admin-card-top">
+          <strong class="admin-card-user">
+            ${this.escapeHTML(item.legal_name)}
+          </strong>
+          <span class="badge badge-muted">Pending</span>
+        </div>
+
+        <div class="admin-card-meta">
+          <span>@${this.escapeHTML(item.username)}</span>
+          <span>${this.escapeHTML(item.country)}</span>
+        </div>
+
+        <p class="admin-card-content">
+          <strong>Industry:</strong>
+          ${this.escapeHTML(item.industry)}
+        </p>
+
+        <p class="admin-card-content">
+          <strong>Email:</strong>
+          ${this.escapeHTML(item.email)}
+        </p>
+
+        <p class="admin-card-content">
+          <strong>Registration number:</strong>
+          ${this.escapeHTML(item.registration_number || 'Not provided')}
+        </p>
+
+        <p class="admin-card-content">
+          ${this.escapeHTML(item.description)}
+        </p>
+
+        ${item.website_url ? `
+          <p>
+            <a href="${this.escapeHTML(item.website_url)}"
+               target="_blank" rel="noopener noreferrer"
+               class="admin-card-evidence-link">
+              Visit official website ↗
+            </a>
+          </p>
+        ` : ''}
+
+        <p>
+          <a href="${this.escapeHTML(item.evidence_url)}"
+             target="_blank" rel="noopener noreferrer"
+             class="admin-card-evidence-link">
+            Inspect verification evidence ↗
+          </a>
+        </p>
+
+        <div class="admin-card-meta">
+          <span>Submitted ${AURUM.timeAgo(item.created_at)}</span>
+        </div>
+
+        <div class="admin-card-actions">
+          <button class="btn btn-primary btn-sm"
+                  data-org-approve="${this.escapeHTML(item.id)}">
+            Verify organization
+          </button>
+
+          <button class="btn btn-outline btn-sm"
+                  data-org-reject="${this.escapeHTML(item.id)}">
+            Reject application
+          </button>
+        </div>
+      </article>
+    `).join('');
+
+    list.querySelectorAll('[data-org-approve]').forEach(button => {
+      button.addEventListener('click', async () => {
+        const id = button.dataset.orgApprove;
+
+        if (!confirm(
+          'Approve this organization? It will become an active verified AURUM account.'
+        )) return;
+
+        button.disabled = true;
+        button.textContent = 'Verifying...';
+
+        try {
+          await AURUM.AdminAPI.approveOrganization(id);
+
+          AURUM.showToast(
+            'Organization verified and activated.',
+            'gold'
+          );
+
+          await this.loadOrganizations(list);
+
+        } catch (error) {
+          AURUM.showToast(
+            error.message || 'Could not approve organization.',
+            'error'
+          );
+
+          button.disabled = false;
+          button.textContent = 'Verify organization';
+        }
+      });
+    });
+
+    list.querySelectorAll('[data-org-reject]').forEach(button => {
+      button.addEventListener('click', async () => {
+        const id = button.dataset.orgReject;
+
+        const reason = prompt(
+          'Provide the reason for rejecting this organization application. At least 10 characters are required.'
+        );
+
+        if (reason === null) return;
+
+        if (reason.trim().length < 10) {
+          AURUM.showToast(
+            'The rejection reason must contain at least 10 characters.',
+            'error'
+          );
+          return;
+        }
+
+        button.disabled = true;
+        button.textContent = 'Rejecting...';
+
+        try {
+          await AURUM.AdminAPI.rejectOrganization(id, reason.trim());
+
+          AURUM.showToast(
+            'Organization application rejected.',
+            'default'
+          );
+
+          await this.loadOrganizations(list);
+
+        } catch (error) {
+          AURUM.showToast(
+            error.message || 'Could not reject application.',
+            'error'
+          );
+
+          button.disabled = false;
+          button.textContent = 'Reject application';
+        }
+      });
+    });
   },
 
   /* --------------------------------------------------
