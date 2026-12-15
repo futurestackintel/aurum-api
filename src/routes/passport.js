@@ -570,9 +570,14 @@ async function getCredentialQueue(status, db) {
 // ============================================================
 // ADMIN — REVIEW / REVOKE
 // ============================================================
-
 async function reviewCredential(
-	  const reviewer = await env.DB.prepare(`
+  credentialId,
+  admin,
+  body,
+  env
+) {
+  // Resolve the Clerk administrator ID to AURUM's internal user ID.
+  const reviewer = await env.DB.prepare(`
     SELECT id
     FROM users
     WHERE clerk_id = ?
@@ -587,12 +592,8 @@ async function reviewCredential(
       error: 'Administrator account could not be resolved.',
       status: 403,
     };
-	}
-  credentialId,
-  admin,
-  body,
-  env
-) {
+  }
+
   const decision = body.decision;
 
   if (!['verified', 'rejected', 'revoked'].includes(decision)) {
@@ -630,14 +631,20 @@ async function reviewCredential(
     return { error: 'Credential not found.', status: 404 };
   }
 
-  if (decision === 'revoked' && credential.status !== 'verified') {
+  if (
+    decision === 'revoked' &&
+    credential.status !== 'verified'
+  ) {
     return {
       error: 'Only verified credentials can be revoked.',
       status: 409,
     };
   }
 
-  if (decision !== 'revoked' && credential.status !== 'pending') {
+  if (
+    decision !== 'revoked' &&
+    credential.status !== 'pending'
+  ) {
     return {
       error: 'This credential is no longer awaiting review.',
       status: 409,
@@ -652,7 +659,7 @@ async function reviewCredential(
       SET
         status = ?,
         reviewed_at = ?,
-        reviewer.id,
+        reviewed_by = ?,
         review_note = ?,
         revoked_at = ?,
         revoked_by = ?,
@@ -665,7 +672,7 @@ async function reviewCredential(
       reviewer.id,
       note || null,
       decision === 'revoked' ? timestamp : null,
-      decision === 'revoked' ? admin.id : null,
+      decision === 'revoked' ? reviewer.id : null,
       decision === 'revoked' ? note : null,
       timestamp,
       credentialId,
@@ -726,7 +733,6 @@ async function reviewCredential(
 
   return { success: true, status: decision };
 }
-
 
 // ============================================================
 // MAIN ROUTER
