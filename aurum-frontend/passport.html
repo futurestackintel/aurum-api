@@ -1156,6 +1156,24 @@
     `;
 	  document.getElementById('pp-back-home')
   ?.addEventListener('click', event => {
+    const returnView = sessionStorage.getItem(
+      'aurum_passport_return_view'
+    );
+
+    if (returnView === 'dashboard') {
+      event.preventDefault();
+
+      sessionStorage.removeItem(
+        'aurum_passport_return_view'
+      );
+
+      window.location.assign(
+        '/app.html?returnView=dashboard'
+      );
+
+      return;
+    }
+
     const referrer = document.referrer;
 
     if (!referrer) return;
