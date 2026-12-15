@@ -10,53 +10,102 @@ import { addScoreEvent } from './aurumScore.js';
 
 // Badge definitions — locked.
 // type must match badge_type column in badges table.
+// ============================================================
+// CURRENT BADGE CATALOGUE
+//
+// Retired badges remain in historical records.
+// They are not eligible for new awards.
+// ============================================================
+
 export const BADGE_DEFINITIONS = [
   {
-    type:             'verified_builder',
-    label:            '🥉 Verified Builder',
-    description:      'Owns a verified business',
-    score_threshold:  100,
-    manual_verify:    true,  // requires admin approval
+    type: 'verified_founder',
+    label: 'Verified Founder',
+    description: 'Founder identity verified by AURUM.',
+    score_threshold: 400,
+    manual_verify: true,
   },
   {
-    type:             'verified_founder',
-    label:            '🥈 Verified Founder',
-    description:      'Verified startup or exit',
-    score_threshold:  400,
-    manual_verify:    true,
-  },
-  {
-    type:             'verified_millionaire',
-    label:            '🥇 Verified Millionaire',
-    description:      'Verified high net worth',
-    score_threshold:  1000,
-    manual_verify:    true,
-  },
-  {
-    type:             'sovereign',
-    label:            '💎 Sovereign',
-    description:      'Platform elite status',
-    score_threshold:  2000,
-    manual_verify:    false, // auto-awarded when score hits Sovereign league
-  },
-  // Build 1 — Founding Member badge
-  {
-    type:             'founding_member',
-    label:            '⚡ Founding Member',
-    description:      'One of the first 100 AURUM members',
-    score_threshold:  0,
-    manual_verify:    false, // awarded by webhook on payment confirmation
+    type: 'founding_member',
+    label: 'Founding Member',
+    description: 'One of the earliest members of AURUM.',
+    score_threshold: 0,
+    manual_verify: false,
   },
 ];
 
-// Fix 6 — Display priority order for getUserBadges.
-// Lower number = higher priority = appears first.
+// Historical display metadata.
+// These records are preserved even when their award rules retire.
+
+const HISTORICAL_BADGE_DEFINITIONS = {
+  verified_builder: {
+    label: 'Verified Builder',
+    description: 'Legacy business verification award.',
+  },
+
+  verified_millionaire: {
+    label: 'Verified Millionaire',
+    description: 'Retired wealth-based award.',
+  },
+
+  sovereign: {
+    label: 'Sovereign',
+    description: 'Retired legacy status award.',
+  },
+
+  sovereign_elite: {
+    label: 'Sovereign Elite',
+    description: 'Retired legacy status award.',
+  },
+
+  verified_founder: {
+    label: 'Verified Founder',
+    description: 'Founder identity verified by AURUM.',
+  },
+
+  founding_member: {
+    label: 'Founding Member',
+    description: 'One of the earliest members of AURUM.',
+  },
+
+  streak_30: {
+    label: '30-Day Streak',
+    description: 'Historical consistency achievement.',
+  },
+
+  streak_90: {
+    label: '90-Day Streak',
+    description: 'Historical consistency achievement.',
+  },
+
+  top_donor: {
+    label: 'Top Donor',
+    description: 'Legacy community contribution award.',
+  },
+
+  challenge_champion: {
+    label: 'Challenge Champion',
+    description: 'Recognised challenge achievement.',
+  },
+
+  first_win: {
+    label: 'First Victory',
+    description: 'First recorded challenge victory.',
+  },
+};
+
 const BADGE_DISPLAY_PRIORITY = {
-  sovereign:            1,
-  verified_millionaire: 2,
-  verified_founder:     3,
-  verified_builder:     4,
-  founding_member:      5,
+  verified_founder: 1,
+  challenge_champion: 2,
+  first_win: 3,
+  founding_member: 4,
+  streak_90: 5,
+  streak_30: 6,
+  verified_builder: 7,
+  verified_millionaire: 8,
+  sovereign: 9,
+  sovereign_elite: 10,
+  top_donor: 11,
 };
 
 /**
@@ -175,33 +224,51 @@ export async function adminAwardBadge(userId, badgeType, db) {
  * Get all badges for a user.
  * Fix 6 — sorted by display priority:
  * Sovereign → Verified Millionaire → Verified Founder → Verified Builder → Founding Member → others
- */
-export async function getUserBadges(userId, db) {
-  const { results } = await db
-    .prepare(`
-      SELECT badge_type, verified_at
-      FROM badges
-      WHERE user_id = ? AND revoked_at IS NULL
-    `)
-    .bind(userId)
-    .all();
+ */export async function getUserBadges(
+  userId,
+  db,
+  publicOnly = false
+) {
+  const { results } = await db.prepare(`
+    SELECT
+      badge_type,
+      verified_at,
+      is_public
+    FROM badges
+    WHERE user_id = ?
+      AND revoked_at IS NULL
+      ${publicOnly ? 'AND is_public = 1' : ''}
+  `).bind(userId).all();
 
-  // Enrich with badge metadata
-  const enriched = results.map(row => {
-    const def = BADGE_DEFINITIONS.find(b => b.type === row.badge_type);
+  const enriched = (results || []).map(row => {
+    const definition =
+      BADGE_DEFINITIONS.find(
+        badge => badge.type === row.badge_type
+      ) ||
+      HISTORICAL_BADGE_DEFINITIONS[row.badge_type];
+
     return {
-      type:        row.badge_type,
-      label:       def?.label       ?? row.badge_type,
-      description: def?.description ?? '',
+      type: row.badge_type,
+
+      label: definition?.label || row.badge_type,
+
+      description: definition?.description || '',
+
       verified_at: row.verified_at,
+
+      is_public: !!row.is_public,
+
+      historical: !BADGE_DEFINITIONS.some(
+        badge => badge.type === row.badge_type
+      ),
     };
   });
 
-  // Fix 6 — Sort by display priority; unknown badge types fall to the end
   enriched.sort((a, b) => {
-    const pa = BADGE_DISPLAY_PRIORITY[a.type] ?? 999;
-    const pb = BADGE_DISPLAY_PRIORITY[b.type] ?? 999;
-    return pa - pb;
+    const priorityA = BADGE_DISPLAY_PRIORITY[a.type] ?? 999;
+    const priorityB = BADGE_DISPLAY_PRIORITY[b.type] ?? 999;
+
+    return priorityA - priorityB;
   });
 
   return enriched;
