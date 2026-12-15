@@ -570,14 +570,14 @@ export async function handleLiveRoutes(path, method, request, env) {
     }
   }
 
-  const liveSessionMatch = path.match(
+    const liveSessionActionMatch = path.match(
     /^\/api\/arena\/live-sessions\/([^/]+)\/(start|end|cancel)$/
   );
 
-  if (liveSessionMatch) {
-    const sessionId = liveSessionMatch[1];
-    const action = liveSessionMatch[2];
-
+  if (liveSessionActionMatch) {
+    const sessionId = liveSessionActionMatch[1];
+    const action = liveSessionActionMatch[2];
+	  
     try {
       if (action === 'start' && method === 'POST') {
         const result = await startLiveSession(
