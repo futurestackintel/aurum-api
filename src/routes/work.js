@@ -532,16 +532,20 @@ export async function handleWorkRoutes(path, method, request, env) {
   // REVIEWS
   // --------------------------------------------------
 
-  if (path === '/api/work/reviews' && method === 'GET') {
-    const url = new URL(request.url);
+if (path === '/api/work/reviews' && method === 'GET') {
+  const auth = await authenticatedUser();
+  if (auth.response) return auth.response;
 
-    return execute(() => listWorkReviews({
-      userId: url.searchParams.get('user_id'),
-      crewId: url.searchParams.get('crew_id'),
-      limit: url.searchParams.get('limit'),
-      offset: url.searchParams.get('offset'),
-    }, db));
-  }
+  const url = new URL(request.url);
+
+  return execute(() => listWorkReviews({
+    userId: url.searchParams.get('user_id'),
+    crewId: url.searchParams.get('crew_id'),
+    viewerId: auth.userId,
+    limit: url.searchParams.get('limit'),
+    offset: url.searchParams.get('offset'),
+  }, db));
+}
 
   match = path.match(
     /^\/api\/work\/engagements\/([^/]+)\/reviews$/
