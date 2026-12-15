@@ -3,6 +3,10 @@ import { FinancialService } from './financialService.js';
 import {
   publishGeneralLedgerActivity,
 } from './generalLedgerActivityPublisher.js';
+import {
+  awardWorkCompletionAchievements,
+  evaluateFiveStarReviewAchievements,
+} from './achievements.js';
 
 const MAX_TITLE_LENGTH = 160;
 const MAX_DESCRIPTION_LENGTH = 12000;
@@ -2106,6 +2110,19 @@ export async function reviewWorkSubmission(
     `).bind(submission.engagement_id).first();
 
     if (completed) {
+		      // Stage 8.2: award genuine completed Work milestones.
+      // Achievement failures must never interrupt Work completion.
+      try {
+        await awardWorkCompletionAchievements(
+          completed.id,
+          db,
+        );
+      } catch (error) {
+        console.error(
+          '[work-achievements]',
+          error?.name || 'AchievementError',
+        );
+	  }
       let activityActorId = null;
       let publicProvider = false;
 
@@ -3262,6 +3279,25 @@ export async function createWorkReview(
       reviewText?.trim() || null,
       now,
     ).run();
+
+        // Stage 8.2: evaluate genuine five-star review milestones.
+    if (
+      revieweeType === 'user' &&
+      revieweeUserId &&
+      input.rating === 5
+    ) {
+      try {
+        await evaluateFiveStarReviewAchievements(
+          revieweeUserId,
+          db,
+        );
+      } catch (error) {
+        console.error(
+          '[review-achievements]',
+          error?.name || 'AchievementError',
+        );
+      }
+    }
 
     return {
       success: true,
