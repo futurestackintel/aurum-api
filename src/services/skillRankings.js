@@ -1,3 +1,6 @@
+import {
+  evaluateVerifiedSkillAchievements,
+} from './achievements.js';
 
 function nowISO() {
   return new Date().toISOString();
@@ -449,6 +452,30 @@ export async function reviewSkillEvidence(
       error: 'Evidence was not found or has already been reviewed',
       status: 409,
     };
+  }
+
+	  // Stage 8.2: only approved skill evidence can unlock achievements.
+  if (decision === 'verified') {
+    const evidence = await db.prepare(`
+      SELECT user_id
+      FROM skill_evidence
+      WHERE id = ?
+      LIMIT 1
+    `).bind(evidenceId).first();
+
+    if (evidence) {
+      try {
+        await evaluateVerifiedSkillAchievements(
+          evidence.user_id,
+          db,
+        );
+      } catch (error) {
+        console.error(
+          '[skill-achievements]',
+          error?.name || 'AchievementError',
+        );
+      }
+    }
   }
 
   return {
