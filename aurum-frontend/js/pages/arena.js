@@ -3138,8 +3138,13 @@ const objective = objectiveLabels[objectiveType]
               ">
                 <div>
                   <p style="font-size:var(--text-sm);font-weight:600;">
-                    ${this.escapeHTML(item.sponsor_name)}
-                  </p>
+  ${this.escapeHTML(item.sponsor_name)}
+  ${
+    item.sponsor_is_verified_organization
+      ? '<span class="organization-verified-mark" title="Sponsored by a verified AURUM organization">✓</span>'
+      : ''
+  }
+</p>
                   <p style="font-size:var(--text-xs);color:var(--color-text-muted);">
                     Contributed ${this.formatChallengeMoney(
                       item.funded_amount,
@@ -3161,9 +3166,14 @@ const objective = objectiveLabels[objectiveType]
 
       ${proposals.length ? `
         <div style="margin-top:16px;">
-          <p style="font-size:var(--text-xs);font-weight:600;margin-bottom:8px;">
-            Proposals awaiting your decision
-          </p>
+          <p style="font-size:var(--text-sm);font-weight:600;">
+  ${this.escapeHTML(item.sponsor_name)}
+  ${
+    item.sponsor_is_verified_organization
+      ? '<span class="organization-verified-mark" title="Sponsored by a verified AURUM organization">✓</span>'
+      : ''
+  }
+</p>
           ${proposals.map(item => `
             <div style="
               padding:12px;
