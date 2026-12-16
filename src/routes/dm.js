@@ -81,6 +81,221 @@ export async function handleDmRoutes(path, method, request, env) {
     }
   }
 
+	  // ── DM attachment upload ──────────────────────────────────
+  const dmUploadMatch = path.match(
+    /^\/api\/dm\/channels\/([^/]+)\/attachments$/
+  );
+
+  if (dmUploadMatch && method === 'POST') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      if (!env.AURUM_MEDIA) {
+        return jsonResponse({ error: 'Private media storage unavailable' }, 503);
+      }
+
+      const userRow = await db
+        .prepare(`SELECT id FROM users WHERE clerk_id = ?`)
+        .bind(user.id)
+        .first();
+
+      if (!userRow) {
+        return jsonResponse({ error: 'User not found' }, 404);
+      }
+
+      const channelId = dmUploadMatch[1];
+
+      const channel = await db.prepare(`
+        SELECT id
+        FROM dm_channels
+        WHERE id = ?
+          AND (user_a_id = ? OR user_b_id = ?)
+      `).bind(channelId, userRow.id, userRow.id).first();
+
+      if (!channel) {
+        return jsonResponse({ error: 'Conversation access denied' }, 403);
+      }
+
+      const form = await request.formData();
+      const file = form.get('file');
+
+      if (!file || typeof file.stream !== 'function') {
+        return jsonResponse({ error: 'A file is required' }, 400);
+      }
+
+      if (!file.size || file.size > 15 * 1024 * 1024) {
+        return jsonResponse({ error: 'Files must be between 1 byte and 15 MB' }, 400);
+      }
+
+      const allowedTypes = new Set([
+        'image/jpeg',
+        'image/png',
+        'image/webp',
+        'video/mp4',
+        'video/webm',
+        'application/pdf',
+        'text/plain'
+      ]);
+
+      const contentType = String(file.type || '').toLowerCase();
+
+      if (!allowedTypes.has(contentType)) {
+        return jsonResponse({
+          error: 'This file type is not supported'
+        }, 415);
+      }
+
+      const originalName = String(file.name || 'attachment')
+        .replace(/[\\\/\r\n"]/g, '_')
+        .slice(0, 180);
+
+      const attachmentId = crypto.randomUUID();
+      const objectKey = `dm/${channelId}/${crypto.randomUUID()}`;
+
+      await env.AURUM_MEDIA.put(
+        objectKey,
+        file.stream(),
+        {
+          httpMetadata: {
+            contentType,
+            cacheControl: 'private, no-store'
+          }
+        }
+      );
+
+      try {
+        await db.prepare(`
+          INSERT INTO dm_attachments (
+            id,
+            channel_id,
+            uploader_id,
+            object_key,
+            original_name,
+            content_type,
+            size_bytes
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `).bind(
+          attachmentId,
+          channelId,
+          userRow.id,
+          objectKey,
+          originalName,
+          contentType,
+          file.size
+        ).run();
+      } catch (databaseError) {
+        await env.AURUM_MEDIA.delete(objectKey);
+        throw databaseError;
+      }
+
+      return jsonResponse({
+        attachment: {
+          id: attachmentId,
+          name: originalName,
+          content_type: contentType,
+          size_bytes: file.size,
+          url: `/api/dm/attachments/${attachmentId}`
+        }
+      }, 201);
+
+    } catch (error) {
+      console.error('DM attachment upload error:', error);
+      return jsonResponse({
+        error: 'Unable to upload attachment. Please try again.'
+      }, 500);
+    }
+  }
+
+  // ── Private DM attachment download ────────────────────────
+  const dmAttachmentMatch = path.match(
+    /^\/api\/dm\/attachments\/([^/]+)$/
+  );
+
+  if (dmAttachmentMatch && method === 'GET') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      if (!env.AURUM_MEDIA) {
+        return jsonResponse({ error: 'Private media storage unavailable' }, 503);
+      }
+
+      const userRow = await db
+        .prepare(`SELECT id FROM users WHERE clerk_id = ?`)
+        .bind(user.id)
+        .first();
+
+      if (!userRow) {
+        return jsonResponse({ error: 'User not found' }, 404);
+      }
+
+      const attachment = await db.prepare(`
+        SELECT
+          a.object_key,
+          a.original_name,
+          a.content_type,
+          c.user_a_id,
+          c.user_b_id
+        FROM dm_attachments a
+        JOIN dm_channels c ON c.id = a.channel_id
+        WHERE a.id = ?
+      `).bind(dmAttachmentMatch[1]).first();
+
+      if (!attachment) {
+        return jsonResponse({ error: 'Attachment not found' }, 404);
+      }
+
+      if (
+        userRow.id !== attachment.user_a_id &&
+        userRow.id !== attachment.user_b_id
+      ) {
+        return jsonResponse({ error: 'Attachment access denied' }, 403);
+      }
+
+      const object = await env.AURUM_MEDIA.get(attachment.object_key);
+
+      if (!object) {
+        return jsonResponse({ error: 'Attachment file is unavailable' }, 404);
+      }
+
+      const safeName = attachment.original_name
+        .replace(/[\\\/\r\n"]/g, '_')
+        .slice(0, 180);
+
+      const inlineTypes = new Set([
+        'image/jpeg',
+        'image/png',
+        'image/webp',
+        'video/mp4',
+        'video/webm',
+        'application/pdf'
+      ]);
+
+      const disposition = inlineTypes.has(attachment.content_type)
+        ? 'inline'
+        : 'attachment';
+
+      return new Response(object.body, {
+        status: 200,
+        headers: {
+          'Content-Type': attachment.content_type,
+          'Content-Length': String(object.size),
+          'Content-Disposition': `${disposition}; filename="${safeName}"`,
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'private, no-store'
+        }
+      });
+
+    } catch (error) {
+      console.error('DM attachment download error:', error);
+      return jsonResponse({
+        error: 'Unable to retrieve attachment.'
+      }, 500);
+    }
+  }
+
 	// ── GET /api/dm/channels/:id/ws ── live DM WebSocket connection ──
     // ── POST /api/dm/channels/:id/ws-ticket ──
   // Issue a short-lived, single-use WebSocket ticket.
@@ -247,38 +462,72 @@ export async function handleDmRoutes(path, method, request, env) {
     }
   }
 
-  // ── POST /api/dm/channels/:id/messages — send a DM ──────────
-  const messageMatch = path.match(/^\/api\/dm\/channels\/([^/]+)\/messages$/);
+    // ── POST /api/dm/channels/:id/messages — send a DM ──────────
+  const messageMatch = path.match(
+    /^\/api\/dm\/channels\/([^/]+)\/messages$/
+  );
+
   if (messageMatch && method === 'POST') {
     const user = await requireAuth(request, env);
     if (user.error) return jsonResponse({ error: user.error }, 401);
 
     try {
       const body = await request.json();
-      const userRow = await db.prepare(`SELECT id FROM users WHERE clerk_id = ?`).bind(user.id).first();
-      if (!userRow) return jsonResponse({ error: 'User not found' }, 404);
-      const result = await sendDmMessage(messageMatch[1], userRow.id, body.content, db, body.reply_to_message_id || null);
-      if (result.error) return jsonResponse({ error: result.error }, 400);
+
+      const userRow = await db
+        .prepare(`SELECT id FROM users WHERE clerk_id = ?`)
+        .bind(user.id)
+        .first();
+
+      if (!userRow) {
+        return jsonResponse({ error: 'User not found' }, 404);
+      }
+
+      const attachmentIds = Array.isArray(body.attachment_ids)
+        ? body.attachment_ids
+        : [];
+
+      const result = await sendDmMessage(
+        messageMatch[1],
+        userRow.id,
+        body.content || '',
+        db,
+        body.reply_to_message_id || null,
+        attachmentIds
+      );
+
+      if (result.error) {
+        return jsonResponse({ error: result.error }, 400);
+      }
+
       const doId = env.DM_ROOM.idFromName(messageMatch[1]);
       const doStub = env.DM_ROOM.get(doId);
+
       await doStub.fetch('https://internal/broadcast', {
         method: 'POST',
         body: JSON.stringify({
           id: result.message_id,
           channelId: messageMatch[1],
           senderId: userRow.id,
-          content: body.content,
+          content: body.content || '',
           replyToMessageId: result.reply_to_message_id,
           createdAt: new Date().toISOString(),
         }),
       });
-      return jsonResponse({ id: result.message_id, success: true, reply_to_message_id: result.reply_to_message_id }, 200);
+
+      return jsonResponse({
+        id: result.message_id,
+        success: true,
+        reply_to_message_id: result.reply_to_message_id
+      }, 200);
+
     } catch (err) {
       console.error('Send DM error:', err);
-      return jsonResponse({ error: 'Unable to send message. Please try again.' }, 500);
+      return jsonResponse({
+        error: 'Unable to send message. Please try again.'
+      }, 500);
     }
   }
-
   // ── POST /api/dm-messages/:id/reactions — set my reaction ──
   const dmReactionMatch = path.match(/^\/api\/dm-messages\/([^/]+)\/reactions$/);
   if (dmReactionMatch && method === 'POST') {
