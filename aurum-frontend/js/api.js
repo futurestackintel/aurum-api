@@ -1496,6 +1496,12 @@ updateRecruitment: (crewId, recruitmentMode, recruitmentConfig = {}) =>
 };
 
 const DmAPI = {
+	  getSocketTicket: (channelId) =>
+    apiRequest(
+      'POST',
+      `/api/dm/channels/${channelId}/ws-ticket`
+    ),
+	
   getChannels: () =>
     apiRequest('GET', '/api/dm/channels'),
   getOrCreateChannel: (targetUserId) =>
