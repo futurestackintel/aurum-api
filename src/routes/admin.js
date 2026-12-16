@@ -220,9 +220,10 @@ export async function handleAdminRoutes(path, method, request, env) {
     }
 
     const now = new Date().toISOString();
+    const now = new Date().toISOString();
 
     if (decision === 'reject') {
-      await env.DB.prepare(`
+      const rejection = await env.DB.prepare(`
         UPDATE organization_applications
         SET
           status = 'rejected',
@@ -239,6 +240,12 @@ export async function handleAdminRoutes(path, method, request, env) {
         now,
         applicationId
       ).run();
+
+      if (!rejection.meta?.changes) {
+        return json({
+          error: 'This application has already been reviewed.'
+        }, 409);
+      }
 
       await auditAdminAction(
         request,
@@ -275,84 +282,17 @@ export async function handleAdminRoutes(path, method, request, env) {
 
     const userId = crypto.randomUUID();
 
+    /*
+     * The application is claimed first.
+     *
+     * Every subsequent INSERT is conditional on that exact
+     * application having been claimed by this approval.
+     *
+     * D1 batch execution is transactional. If provisioning
+     * fails, the application claim is rolled back as well.
+     */
+
     const statements = [
-      env.DB.prepare(`
-        INSERT INTO users (
-          id,
-          clerk_id,
-          email,
-          username,
-          display_name,
-          account_type,
-          is_verified,
-          tier,
-          league,
-          aurum_score,
-          created_at,
-          updated_at
-        )
-        VALUES (
-          ?, ?, ?, ?, ?, 'organization', 1,
-          'explorer', 'bronze', 0, ?, ?
-        )
-      `).bind(
-        userId,
-        application.clerk_id,
-        application.email,
-        application.username,
-        application.legal_name,
-        now,
-        now
-      ),
-
-      env.DB.prepare(`
-        INSERT INTO organization_profiles (
-          user_id,
-          legal_name,
-          registration_number,
-          country,
-          industry,
-          website_url,
-          description,
-          verification_status,
-          verified_at,
-          created_at,
-          updated_at
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, 'verified', ?, ?, ?)
-      `).bind(
-        userId,
-        application.legal_name,
-        application.registration_number,
-        application.country,
-        application.industry,
-        application.website_url,
-        application.description,
-        now,
-        now,
-        now
-      ),
-
-      env.DB.prepare(`
-        INSERT OR IGNORE INTO wallets (
-          id,
-          user_id,
-          balance_usd,
-          total_deposited_usd,
-          total_withdrawn_usd,
-          total_tips_sent_usd,
-          total_tips_received_usd,
-          currency_preference,
-          created_at,
-          updated_at
-        )
-        VALUES (?, ?, 0, 0, 0, 0, 0, 'USD', ?, ?)
-      `).bind(
-        crypto.randomUUID(),
-        userId,
-        now,
-        now
-      ),
 
       env.DB.prepare(`
         UPDATE organization_applications
@@ -372,11 +312,155 @@ export async function handleAdminRoutes(path, method, request, env) {
         userId,
         now,
         applicationId
+      ),
+
+      env.DB.prepare(`
+        INSERT INTO users (
+          id,
+          clerk_id,
+          email,
+          username,
+          display_name,
+          account_type,
+          is_verified,
+          tier,
+          league,
+          aurum_score,
+          created_at,
+          updated_at
+        )
+        SELECT
+          ?,
+          a.clerk_id,
+          a.email,
+          a.username,
+          a.legal_name,
+          'organization',
+          1,
+          'explorer',
+          'bronze',
+          0,
+          ?,
+          ?
+        FROM organization_applications a
+        WHERE a.id = ?
+          AND a.status = 'approved'
+          AND a.organization_user_id = ?
+      `).bind(
+        userId,
+        now,
+        now,
+        applicationId,
+        userId
+      ),
+
+      env.DB.prepare(`
+        INSERT INTO organization_profiles (
+          user_id,
+          legal_name,
+          registration_number,
+          country,
+          industry,
+          website_url,
+          description,
+          verification_status,
+          verified_at,
+          created_at,
+          updated_at
+        )
+        SELECT
+          u.id,
+          a.legal_name,
+          a.registration_number,
+          a.country,
+          a.industry,
+          a.website_url,
+          a.description,
+          'verified',
+          ?,
+          ?,
+          ?
+        FROM organization_applications a
+        INNER JOIN users u
+          ON u.id = a.organization_user_id
+        WHERE a.id = ?
+          AND a.status = 'approved'
+          AND a.organization_user_id = ?
+          AND u.account_type = 'organization'
+      `).bind(
+        now,
+        now,
+        now,
+        applicationId,
+        userId
+      ),
+
+      env.DB.prepare(`
+        INSERT INTO wallets (
+          id,
+          user_id,
+          balance_usd,
+          total_deposited_usd,
+          total_withdrawn_usd,
+          total_tips_sent_usd,
+          total_tips_received_usd,
+          currency_preference,
+          created_at,
+          updated_at
+        )
+        SELECT
+          ?,
+          u.id,
+          0,
+          0,
+          0,
+          0,
+          0,
+          'USD',
+          ?,
+          ?
+        FROM users u
+        WHERE u.id = ?
+          AND u.account_type = 'organization'
+      `).bind(
+        crypto.randomUUID(),
+        now,
+        now,
+        userId
       )
     ];
 
     try {
       await env.DB.batch(statements);
+
+      const activated = await env.DB.prepare(`
+        SELECT
+          a.status,
+          a.organization_user_id,
+          u.account_type,
+          op.verification_status,
+          w.id AS wallet_id
+        FROM organization_applications a
+        LEFT JOIN users u
+          ON u.id = a.organization_user_id
+        LEFT JOIN organization_profiles op
+          ON op.user_id = u.id
+        LEFT JOIN wallets w
+          ON w.user_id = u.id
+        WHERE a.id = ?
+      `).bind(applicationId).first();
+
+      if (
+        activated?.status !== 'approved' ||
+        activated?.organization_user_id !== userId ||
+        activated?.account_type !== 'organization' ||
+        activated?.verification_status !== 'verified' ||
+        !activated?.wallet_id
+      ) {
+        return json({
+          error: 'Organization activation could not be confirmed.'
+        }, 500);
+      }
 
       await auditAdminAction(
         request,
@@ -399,8 +483,9 @@ export async function handleAdminRoutes(path, method, request, env) {
       return json({
         error: 'Organization approval failed. No activation was confirmed.'
       }, 500);
-    }
-		}
+	}
+
+
 	  // ── Stage 5.6 Task 2: Skill evidence verification ───────
 
   if (path === '/api/admin/skill-evidence' && method === 'GET') {
