@@ -27,13 +27,27 @@ const profile = response.profile;
 if (this.username !== username) return;
 
 this.isOwner = !!profile.is_owner;
+	      const isOrganization =
+      profile.account_type === 'organization';
+
+    const organization = profile.organization || null;
+
+    const organizationVerified =
+      !!profile.organization_verified;
 		
-    const name = profile.display_name || profile.username;
+        const name = profile.display_name || profile.username;
 
-    const photo = profile.profile_photo_url
-      ? `<img src="${this.escape(profile.profile_photo_url)}" alt="${this.escape(name)}" class="aurum-profile-photo">`
-      : `<div class="aurum-profile-photo-placeholder">${this.escape(name.charAt(0).toUpperCase())}</div>`;
+    const photoUrl = isOrganization
+      ? organization?.logo_url
+      : profile.profile_photo_url;
 
+    const photo = photoUrl
+      ? `<img src="${this.escape(photoUrl)}"
+              alt="${this.escape(name)}"
+              class="aurum-profile-photo ${isOrganization ? 'organization-logo' : ''}">`
+      : `<div class="aurum-profile-photo-placeholder ${isOrganization ? 'organization-logo' : ''}">
+           ${this.escape(name.charAt(0).toUpperCase())}
+         </div>`;
     const projects = profile.projects || [];
     const skills = profile.skills || [];
     const interests = profile.interests || [];
@@ -119,7 +133,7 @@ this.isOwner = !!profile.is_owner;
       `;
 
     this.container.innerHTML = `
-      <section class="aurum-profile-page">
+      <section class="aurum-profile-page ${isOrganization ? 'organization-profile' : ''}">
 
         <button class="btn btn-ghost profile-back-button"
                 id="public-profile-back">
@@ -144,37 +158,68 @@ this.isOwner = !!profile.is_owner;
 
             <div class="aurum-profile-identity-copy">
 
-              <div class="aurum-profile-name-line">
+                            <div class="aurum-profile-name-line">
                 <h1>${this.escape(name)}</h1>
 
                 ${
-                  profile.verified
-                    ? '<span class="badge badge-gold">Verified</span>'
-                    : ''
+                  isOrganization && organizationVerified
+                    ? `
+                      <span class="organization-verified-mark"
+                            title="Verified AURUM organization">
+                        ✓ Verified Organization
+                      </span>
+                    `
+                    : profile.verified
+                      ? '<span class="badge badge-gold">Verified</span>'
+                      : ''
                 }
               </div>
-
-              <div class="aurum-profile-handle">
+                            <div class="aurum-profile-handle">
                 @${this.escape(profile.username)}
               </div>
 
               ${
-                profile.headline
-                  ? `<p class="aurum-profile-headline">
-                       ${this.escape(profile.headline)}
-                     </p>`
-                  : ''
-              }
+                isOrganization
+                  ? `
+                    <p class="organization-profile-type">
+                      ORGANIZATION ACCOUNT
+                    </p>
 
-              ${
-                profile.location
-                  ? `<div class="aurum-profile-location">
-                       ◎ ${this.escape(profile.location)}
-                     </div>`
-                  : ''
-              }
+                    ${
+                      organization?.industry
+                        ? `<p class="aurum-profile-headline">
+                             ${this.escape(organization.industry)}
+                           </p>`
+                        : ''
+                    }
 
-            </div>
+                    ${
+                      organization?.country
+                        ? `<div class="aurum-profile-location">
+                             ◎ ${this.escape(organization.country)}
+                           </div>`
+                        : ''
+                    }
+                  `
+                  : `
+                    ${
+                      profile.headline
+                        ? `<p class="aurum-profile-headline">
+                             ${this.escape(profile.headline)}
+                           </p>`
+                        : ''
+                    }
+
+                    ${
+                      profile.location
+                        ? `<div class="aurum-profile-location">
+                             ◎ ${this.escape(profile.location)}
+                           </div>`
+                        : ''
+                    }
+                  `
+			  }
+			  </div>
 
           </div>
 
@@ -249,14 +294,81 @@ this.isOwner = !!profile.is_owner;
                 ${socialLinks}
               </div>
             </section>
-
+${
+  !isOrganization
+    ? `
             <section class="aurum-profile-section">
               <div class="aurum-profile-section-heading">
                 <span class="profile-eyebrow">CAPABILITIES</span>
                 <h2>Skills & expertise</h2>
               </div>
-
+// Existing Skills & expertise section remains here unchanged.
+    `
+    : ''
+}
               <div class="aurum-profile-tags">
+			              ${
+              isOrganization
+                ? `
+                  <section class="organization-identity-card">
+                    <div class="organization-identity-heading">
+                      <span class="profile-eyebrow">
+                        ORGANIZATIONAL IDENTITY
+                      </span>
+                      <h2>Organization credentials</h2>
+                      <p>
+                        Verified organizational information associated
+                        with this AURUM account.
+                      </p>
+                    </div>
+
+                    <div class="organization-credential-grid">
+                      <div>
+                        <span>Legal name</span>
+                        <strong>
+                          ${this.escape(organization?.legal_name || name)}
+                        </strong>
+                      </div>
+
+                      <div>
+                        <span>Industry</span>
+                        <strong>
+                          ${this.escape(organization?.industry || 'Not specified')}
+                        </strong>
+                      </div>
+
+                      <div>
+                        <span>Country</span>
+                        <strong>
+                          ${this.escape(organization?.country || 'Not specified')}
+                        </strong>
+                      </div>
+
+                      <div>
+                        <span>Registration number</span>
+                        <strong>
+                          ${this.escape(organization?.registration_number || 'Not provided')}
+                        </strong>
+                      </div>
+                    </div>
+
+                    ${
+                      organization?.website_url
+                        ? `
+                          <a class="organization-website-link"
+                             href="${this.escape(organization.website_url)}"
+                             target="_blank"
+                             rel="noopener noreferrer">
+                            Visit official website ↗
+                          </a>
+                        `
+                        : ''
+                    }
+                  </section>
+                `
+                : ''
+						  }
+						  
                 ${skillTags || '<p class="profile-muted">No skills added yet.</p>'}
               </div>
             </section>
@@ -753,6 +865,134 @@ if (!userId) {
       display: grid;
       gap: 28px;
       color: var(--color-text);
+    }
+
+	    .organization-profile .aurum-profile-hero {
+      border-color: rgba(201, 168, 76, 0.35);
+      background:
+        radial-gradient(
+          circle at 85% 10%,
+          rgba(201, 168, 76, 0.09),
+          transparent 35%
+        ),
+        var(--color-surface);
+    }
+
+    .organization-profile .aurum-profile-cover {
+      background:
+        radial-gradient(
+          circle at 80% 20%,
+          rgba(201, 168, 76, 0.28),
+          transparent 34%
+        ),
+        linear-gradient(125deg, #292113, #11100e 65%, #302516);
+    }
+
+    .organization-profile .organization-logo {
+      border-radius: 22px;
+    }
+
+    .organization-verified-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 12px;
+      border: 1px solid rgba(201, 168, 76, 0.45);
+      border-radius: 30px;
+      background: rgba(201, 168, 76, 0.10);
+      color: #D9BD72;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: .02em;
+    }
+
+    .organization-profile-type {
+      display: inline-block;
+      margin: 10px 0 0;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: rgba(201, 168, 76, 0.09);
+      color: var(--color-gold);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .16em;
+    }
+
+    .organization-identity-card {
+      padding: clamp(22px, 3vw, 32px);
+      border: 1px solid rgba(201, 168, 76, 0.30);
+      border-radius: 18px;
+      background:
+        radial-gradient(
+          circle at 100% 0,
+          rgba(201, 168, 76, 0.09),
+          transparent 38%
+        ),
+        var(--color-surface);
+    }
+
+    .organization-identity-heading h2 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 28px;
+      font-weight: 500;
+    }
+
+    .organization-identity-heading p {
+      color: var(--color-text-muted);
+      line-height: 1.7;
+    }
+
+    .organization-credential-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 24px;
+    }
+
+    .organization-credential-grid > div {
+      display: grid;
+      gap: 8px;
+      min-width: 0;
+      padding: 16px;
+      border: 1px solid var(--color-border);
+      border-radius: 12px;
+      background: var(--color-surface-2);
+    }
+
+    .organization-credential-grid span {
+      color: var(--color-text-muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .1em;
+    }
+
+    .organization-credential-grid strong {
+      overflow-wrap: anywhere;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .organization-website-link {
+      display: inline-block;
+      margin-top: 22px;
+      color: var(--color-gold);
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .organization-website-link:hover {
+      text-decoration: underline;
+    }
+
+    @media (max-width: 600px) {
+      .organization-credential-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .organization-identity-card {
+        padding: 20px 16px;
+      }
     }
 
     .profile-back-button {
