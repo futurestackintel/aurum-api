@@ -484,6 +484,250 @@ export async function handleAdminRoutes(path, method, request, env) {
       }, 500);
 	}
   }
+
+	  // ============================================================
+  // ORGANIZATION ACHIEVEMENTS
+  // ============================================================
+
+  // List verified organizations and their achievements.
+  if (
+    path === '/api/admin/organization-achievements' &&
+    method === 'GET'
+  ) {
+    try {
+      const { results } = await env.DB.prepare(`
+        SELECT
+          u.id AS organization_id,
+          u.username,
+          u.display_name,
+          op.legal_name,
+          op.industry,
+          oa.id AS achievement_id,
+          oa.achievement_key,
+          oa.title,
+          oa.description,
+          oa.category,
+          oa.awarded_at,
+          oa.revoked_at
+        FROM users u
+        INNER JOIN organization_profiles op
+          ON op.user_id = u.id
+        LEFT JOIN organization_achievements oa
+          ON oa.user_id = u.id
+        WHERE u.account_type = 'organization'
+          AND u.is_verified = 1
+          AND op.verification_status = 'verified'
+        ORDER BY
+          op.legal_name ASC,
+          oa.awarded_at DESC
+      `).all();
+
+      return json({ organizations: results || [] });
+
+    } catch (err) {
+      console.error('Organization achievements retrieval failed:', err);
+      return json({
+        error: 'Unable to retrieve organization achievements.'
+      }, 500);
+    }
+  }
+
+  // Award an achievement to a verified organization.
+  const organizationAchievementMatch = path.match(
+    /^\/api\/admin\/organizations\/([^/]+)\/achievements$/
+  );
+
+  if (
+    organizationAchievementMatch &&
+    method === 'POST'
+  ) {
+    const organizationId = organizationAchievementMatch[1];
+
+    let body;
+
+    try {
+      body = await request.json();
+    } catch {
+      return json({ error: 'Invalid request body.' }, 400);
+    }
+
+    const title = String(body.title || '').trim();
+    const description = String(body.description || '').trim();
+    const category = String(body.category || '').trim();
+
+    const allowedCategories = [
+      'credibility',
+      'sponsorship',
+      'impact',
+      'team',
+      'work',
+      'milestone',
+      'special'
+    ];
+
+    if (
+      title.length < 2 ||
+      title.length > 160 ||
+      description.length < 2 ||
+      description.length > 2000 ||
+      !allowedCategories.includes(category)
+    ) {
+      return json({
+        error: 'Provide a valid title, description and achievement category.'
+      }, 400);
+    }
+
+    try {
+      const organization = await env.DB.prepare(`
+        SELECT u.id
+        FROM users u
+        INNER JOIN organization_profiles op
+          ON op.user_id = u.id
+        WHERE u.id = ?
+          AND u.account_type = 'organization'
+          AND u.is_verified = 1
+          AND op.verification_status = 'verified'
+      `).bind(organizationId).first();
+
+      if (!organization) {
+        return json({
+          error: 'Verified organization not found.'
+        }, 404);
+      }
+
+      const now = new Date().toISOString();
+      const achievementId = crypto.randomUUID();
+      const achievementKey =
+        `org:${category}:${crypto.randomUUID()}`;
+
+      await env.DB.prepare(`
+        INSERT INTO organization_achievements (
+          id,
+          user_id,
+          achievement_key,
+          title,
+          description,
+          category,
+          source_type,
+          source_id,
+          visibility,
+          awarded_at,
+          created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, 'admin', NULL, 'public', ?, ?)
+      `).bind(
+        achievementId,
+        organizationId,
+        achievementKey,
+        title,
+        description,
+        category,
+        now,
+        now
+      ).run();
+
+      await auditAdminAction(
+        request,
+        env,
+        admin,
+        'organization.achievement_awarded',
+        'organization_achievement',
+        achievementId
+      );
+
+      return json({
+        success: true,
+        achievement_id: achievementId
+      }, 201);
+
+    } catch (err) {
+      console.error('Organization achievement award failed:', err);
+
+      return json({
+        error: 'Unable to award organization achievement.'
+      }, 500);
+    }
+  }
+
+  // Revoke an existing organization achievement.
+  const organizationAchievementRevokeMatch = path.match(
+    /^\/api\/admin\/organizations\/([^/]+)\/achievements\/([^/]+)\/revoke$/
+  );
+
+  if (
+    organizationAchievementRevokeMatch &&
+    method === 'POST'
+  ) {
+    const organizationId = organizationAchievementRevokeMatch[1];
+    const achievementId = organizationAchievementRevokeMatch[2];
+
+    let body;
+
+    try {
+      body = await request.json();
+    } catch {
+      return json({ error: 'Invalid request body.' }, 400);
+    }
+
+    const reason = String(body.reason || '').trim();
+
+    if (reason.length < 10 || reason.length > 1000) {
+      return json({
+        error: 'A revocation reason of 10–1000 characters is required.'
+      }, 400);
+    }
+
+    try {
+      const now = new Date().toISOString();
+
+      const result = await env.DB.prepare(`
+        UPDATE organization_achievements
+        SET
+          revoked_at = ?,
+          revoked_by = ?,
+          revocation_reason = ?
+        WHERE id = ?
+          AND user_id = ?
+          AND revoked_at IS NULL
+          AND EXISTS (
+            SELECT 1
+            FROM users
+            WHERE users.id = organization_achievements.user_id
+              AND users.account_type = 'organization'
+          )
+      `).bind(
+        now,
+        admin.id,
+        reason,
+        achievementId,
+        organizationId
+      ).run();
+
+      if (!result.meta?.changes) {
+        return json({
+          error: 'Active organization achievement not found.'
+        }, 404);
+      }
+
+      await auditAdminAction(
+        request,
+        env,
+        admin,
+        'organization.achievement_revoked',
+        'organization_achievement',
+        achievementId
+      );
+
+      return json({ success: true });
+
+    } catch (err) {
+      console.error('Organization achievement revocation failed:', err);
+
+      return json({
+        error: 'Unable to revoke organization achievement.'
+      }, 500);
+    }
+  }
 	  // ── Stage 5.6 Task 2: Skill evidence verification ───────
 
   if (path === '/api/admin/skill-evidence' && method === 'GET') {
