@@ -65,15 +65,49 @@ const DmPage = {
     }
   },
 	
-  async openThread(channelId, username, avatarUrl) {
+  
+        async openThread(channelId, username, avatarUrl) {
     this.activeChannelId = channelId;
     this.activeUsername = username;
+
     const openToken = this.threadToken = (this.threadToken || 0) + 1;
+
     this.container.innerHTML = `
       <div class="dm-thread">
-              <div id="dm-pending-attachments" class="dm-pending-attachments"></div>
+
+        <div class="dm-thread-header">
+          <button class="dm-back-btn" id="dm-back-btn" aria-label="Back">&larr;</button>
+
+          <div class="avatar avatar-sm dm-thread-avatar">
+            ${AURUM.avatarInnerHTML(avatarUrl, this.escapeHTML(username).charAt(0).toUpperCase())}
+          </div>
+
+          <button class="dm-thread-name dm-profile-link" id="dm-profile-link">
+            ${this.escapeHTML(username)}
+          </button>
+
+          <span class="dm-connection-status" id="dm-connection-status" role="status">
+            Connecting…
+          </span>
+        </div>
+
+        <div id="dm-thread-messages" class="dm-thread-messages">
+          <p class="dm-loading-text">Loading messages...</p>
+        </div>
+
+        <div id="dm-reply-bar-container"></div>
+
+        <div
+          id="dm-typing-indicator"
+          class="dm-typing-indicator"
+          style="display:none;"
+          aria-live="polite"
+        ></div>
+
+        <div id="dm-pending-attachments" class="dm-pending-attachments"></div>
 
         <div class="dm-input-bar">
+
           <input
             type="file"
             id="dm-attachment-input"
@@ -107,18 +141,26 @@ const DmPage = {
               <path d="M22 2l-7 20-4-9-9-4 20-7z"/>
             </svg>
           </button>
+
         </div>
-		</div>`:
-    document.getElementById('dm-back-btn').addEventListener('click', () => this.closeThread());
-    document.getElementById('dm-profile-link').addEventListener('click', () => App.openPublicProfile(username));
-    document.getElementById('dm-send-btn').addEventListener('click', () => this.sendMessage());
-	      this.pendingDmAttachments = [];
+      </div>
+    `;
+
+    document.getElementById('dm-back-btn')
+      .addEventListener('click', () => this.closeThread());
+
+    document.getElementById('dm-profile-link')
+      .addEventListener('click', () => App.openPublicProfile(username));
+
+    document.getElementById('dm-send-btn')
+      .addEventListener('click', () => this.sendMessage());
+
+    this.pendingDmAttachments = [];
 
     const attachmentInput = document.getElementById('dm-attachment-input');
 
-    document.getElementById('dm-attach-btn').addEventListener('click', () => {
-      attachmentInput.click();
-    });
+    document.getElementById('dm-attach-btn')
+      .addEventListener('click', () => attachmentInput.click());
 
     attachmentInput.addEventListener('change', async () => {
       const files = Array.from(attachmentInput.files || []);
@@ -127,11 +169,15 @@ const DmPage = {
       if (!files.length) return;
 
       if (this.pendingDmAttachments.length + files.length > 5) {
-        AURUM.showToast('You can attach a maximum of 5 files per message.', 'error');
+        AURUM.showToast(
+          'You can attach a maximum of 5 files per message.',
+          'error'
+        );
         return;
       }
 
       const attachButton = document.getElementById('dm-attach-btn');
+
       if (attachButton) attachButton.disabled = true;
 
       try {
@@ -149,14 +195,18 @@ const DmPage = {
           this.renderPendingAttachments();
         }
       } catch (error) {
-        AURUM.showToast(error.message || 'Unable to upload attachment.', 'error');
+        AURUM.showToast(
+          error.message || 'Unable to upload attachment.',
+          'error'
+        );
       } finally {
-        if (attachButton?.isConnected) attachButton.disabled = false;
+        if (attachButton?.isConnected) {
+          attachButton.disabled = false;
+        }
       }
     });
-        const messageInput = document.getElementById(
-      'dm-message-input'
-    );
+
+    const messageInput = document.getElementById('dm-message-input');
 
     messageInput.addEventListener('input', () => {
       this.sendTypingState(true);
@@ -176,8 +226,14 @@ const DmPage = {
         this.sendMessage();
       }
     });
+
     await this.loadMessages(channelId);
-    if (this.threadToken !== openToken || this.activeChannelId !== channelId) return;
+
+    if (
+      this.threadToken !== openToken ||
+      this.activeChannelId !== channelId
+    ) return;
+
     this.socketRetryCount = 0;
     this.connectSocket(channelId);
     this.wireReactionHandlers();
