@@ -1770,3 +1770,440 @@
     transition: none;
   }
 }
+
+/* =========================================================
+   AURUM WORK — MARKETPLACE & ENGAGEMENT POLISH
+   UI ONLY — preserves existing Work functionality
+========================================================= */
+
+/* Marketplace refinement */
+
+.work-marketplace {
+  position: relative;
+}
+
+.work-search-panel {
+  border-radius: 15px;
+  padding: 13px;
+  gap: 12px;
+}
+
+.work-search-field {
+  border-radius: 10px;
+  background: rgba(255,255,255,.018);
+}
+
+.work-filter-field {
+  min-height: 43px;
+  justify-content: center;
+}
+
+.work-filter-field select {
+  cursor: pointer;
+}
+
+.work-search-button {
+  border-radius: 9px;
+  min-width: 105px;
+}
+
+.work-results-heading {
+  padding-bottom: 13px;
+  border-bottom: 1px solid rgba(255,255,255,.065);
+}
+
+/* Opportunity cards */
+
+.work-opportunity-card {
+  border-radius: 15px;
+  padding: 25px;
+  background:
+    radial-gradient(
+      circle at 100% 0,
+      rgba(212,175,55,.055),
+      transparent 45%
+    ),
+    linear-gradient(145deg, #1d1a15, #12110f);
+}
+
+.work-opportunity-card h3 {
+  min-height: 58px;
+}
+
+.work-card-category {
+  letter-spacing: .13em;
+}
+
+.work-card-pricing {
+  border-radius: 5px;
+}
+
+.work-card-budget {
+  padding: 14px 15px;
+  border: 1px solid rgba(212,175,55,.12);
+  border-radius: 10px;
+  background: rgba(212,175,55,.035);
+}
+
+.work-card-budget strong {
+  font-size: 19px;
+}
+
+.work-card-details {
+  gap: 17px;
+  line-height: 1.5;
+}
+
+.work-card-footer {
+  align-items: center;
+  margin-top: auto;
+  padding-top: 17px;
+}
+
+.work-card-open {
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+
+/* Empty and loading states */
+
+.work-empty-state {
+  border-radius: 15px;
+  padding: 70px 24px;
+  background:
+    radial-gradient(
+      circle at center,
+      rgba(212,175,55,.045),
+      transparent 65%
+    ),
+    rgba(20,18,16,.65);
+}
+
+.work-empty-state h3 {
+  color: #eee4ce;
+}
+
+.work-loading-card {
+  border-radius: 13px;
+}
+
+/* Opportunity details and applications */
+
+#work-detail-content {
+  min-width: 0;
+}
+
+#work-detail-content > .work-panel-heading {
+  margin: 10px 0 25px;
+  padding: 25px;
+  border: 1px solid rgba(212,175,55,.16);
+  border-radius: 14px;
+  background:
+    radial-gradient(
+      ellipse at top right,
+      rgba(212,175,55,.075),
+      transparent 55%
+    ),
+    #171512;
+}
+
+#work-detail-content > .work-panel-heading h2 {
+  color: #f0e7d5;
+  font-family: var(--font-display);
+  font-size: clamp(30px, 4vw, 43px);
+  font-weight: 300;
+}
+
+#work-detail-content > .work-panel-heading p:last-child {
+  margin-top: 8px;
+  color: #968d7e;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.work-detail-card {
+  border-radius: 17px;
+}
+
+.work-detail-card > p {
+  font-size: 13px;
+  line-height: 1.9;
+}
+
+.work-detail-facts > div {
+  min-width: 0;
+  border-radius: 10px;
+}
+
+.work-application-list {
+  gap: 15px;
+}
+
+.work-application-list > .work-card {
+  min-width: 0;
+  border-radius: 14px;
+  padding: 22px;
+  background:
+    radial-gradient(
+      circle at 100% 0,
+      rgba(212,175,55,.035),
+      transparent 48%
+    ),
+    #191713;
+}
+
+.work-application-list > .work-card h3 {
+  margin: 15px 0 10px;
+  color: #eee5d4;
+  font-family: var(--font-display);
+  font-size: 25px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.work-application-list > .work-card > p {
+  line-height: 1.85;
+}
+
+.work-application-list > .work-card > strong {
+  display: inline-block;
+  margin: 8px 12px 5px 0;
+  color: #dfc36f;
+  font-size: 12px;
+}
+
+/* My Work dashboard */
+
+.work-dashboard-section {
+  margin: 32px 0;
+  padding: 23px;
+  border: 1px solid rgba(212,175,55,.13);
+  border-radius: 15px;
+  background:
+    linear-gradient(
+      145deg,
+      rgba(29,26,21,.72),
+      rgba(17,16,14,.8)
+    );
+}
+
+.work-dashboard-section > .work-panel-heading {
+  margin: 0 0 20px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid rgba(255,255,255,.075);
+}
+
+.work-dashboard-section > .work-panel-heading h3 {
+  color: #eee3ce;
+  font-family: var(--font-display);
+  font-size: 27px;
+  font-weight: 400;
+}
+
+.work-dashboard-section > .work-panel-heading p {
+  margin-top: 7px;
+  color: #928979;
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.work-dashboard-section .work-card {
+  min-width: 0;
+  padding: 19px;
+  border: 1px solid rgba(255,255,255,.075);
+  border-radius: 12px;
+  background: rgba(0,0,0,.17);
+}
+
+.work-dashboard-section .work-card + .work-card {
+  margin-top: 12px;
+}
+
+.work-dashboard-section .work-card p {
+  color: #aaa08f;
+  font-size: 11px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+.work-dashboard-section .work-card strong {
+  overflow-wrap: anywhere;
+}
+
+.work-dashboard-section .work-tag {
+  border-radius: 5px;
+}
+
+.work-dashboard-section .work-action-row {
+  gap: 9px;
+}
+
+.work-dashboard-section .work-action-row button {
+  border-radius: 8px;
+}
+
+/* Workspace forms */
+
+.work-dashboard-section form[data-ws-form] {
+  gap: 14px;
+  margin: 18px 0 0;
+  padding: 20px;
+  border: 1px solid rgba(212,175,55,.15);
+  border-radius: 12px;
+  background: rgba(0,0,0,.2);
+}
+
+.work-dashboard-section form[data-ws-form] input,
+.work-dashboard-section form[data-ws-form] textarea,
+.work-dashboard-section form[data-ws-form] select {
+  min-height: 44px;
+  border-radius: 8px;
+}
+
+.work-dashboard-section form[data-ws-form] textarea {
+  min-height: 110px;
+  line-height: 1.7;
+}
+
+.work-dashboard-section form[data-ws-form] label {
+  display: grid;
+  gap: 8px;
+  color: #b7aa8d;
+  font-size: 11px;
+}
+
+/* Payments */
+
+.work-dashboard-section h3 + p {
+  line-height: 1.8;
+}
+
+.work-dashboard-section .work-notice {
+  border-radius: 10px;
+}
+
+/* Revision history and disputes */
+
+.work-revision-entry {
+  border-radius: 0 9px 9px 0;
+}
+
+.work-dispute-message {
+  border-radius: 11px;
+}
+
+.work-dispute-message p {
+  line-height: 1.85;
+}
+
+/* Crew governance */
+
+.work-governance {
+  border-radius: 12px;
+}
+
+.work-crew-select-row {
+  padding: 14px 10px;
+  border-radius: 8px;
+  transition: background .18s ease;
+}
+
+.work-crew-select-row:hover {
+  background: rgba(212,175,55,.045);
+}
+
+/* Engagement reviews */
+
+.work-dashboard-section .work-application-list .work-card {
+  background: rgba(0,0,0,.16);
+}
+
+/* Workspace status and feedback */
+
+#work-workspace-message {
+  padding: 10px 13px;
+  border-radius: 8px;
+  background: rgba(212,175,55,.045);
+  line-height: 1.6;
+}
+
+/* Responsive refinement */
+
+@media (max-width: 650px) {
+  .work-opportunity-card {
+    padding: 21px 18px;
+  }
+
+  .work-opportunity-card h3 {
+    min-height: 0;
+  }
+
+  #work-detail-content > .work-panel-heading {
+    padding: 19px;
+  }
+
+  .work-detail-card {
+    padding: 21px 17px;
+  }
+
+  .work-detail-facts {
+    gap: 9px;
+  }
+
+  .work-dashboard-section {
+    margin: 23px 0;
+    padding: 16px 13px;
+  }
+
+  .work-dashboard-section > .work-panel-heading h3 {
+    font-size: 24px;
+  }
+
+  .work-dashboard-section .work-card {
+    padding: 15px;
+  }
+
+  .work-dashboard-section form[data-ws-form] {
+    padding: 15px;
+  }
+
+  .work-dashboard-section .work-action-row {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .work-dashboard-section .work-action-row button {
+    width: 100%;
+  }
+
+  .work-application-list > .work-card {
+    padding: 17px;
+  }
+}
+
+@media (max-width: 380px) {
+  .work-dashboard-section {
+    padding: 13px 10px;
+  }
+
+  .work-detail-facts {
+    grid-template-columns: 1fr;
+  }
+
+  .work-card-footer {
+    flex-wrap: wrap;
+  }
+
+  .work-card-open {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .work-opportunity-card,
+  .work-crew-select-row {
+    animation: none;
+    transition: none;
+  }
+}
