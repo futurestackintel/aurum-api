@@ -499,18 +499,16 @@
       setTimeout(() => showInstallBanner('ios'), 1500);
     }
 
-    /* =====================================================
- 
         /* =====================================================
-   LANDING PAGE INITIALIZATION
-   No fabricated leaderboard entries or fallback statistics.
-===================================================== */
+       LANDING PAGE INITIALIZATION
+       No fabricated leaderboard entries or fallback statistics.
+    ===================================================== */
 
-const landingYear = document.getElementById('landing-year');
+    const landingYear = document.getElementById('landing-year');
 
-if (landingYear) {
-  landingYear.textContent = new Date().getFullYear();
-}
+    if (landingYear) {
+      landingYear.textContent = new Date().getFullYear();
+	}
 
     /* =====================================================
        FOUNDING MEMBER BANNER
