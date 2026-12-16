@@ -2737,9 +2737,19 @@ const objective = objectiveLabels[objectiveType]
               🏆
             </div>
 
-            <div class="arena-challenge-card-copy">
+                        <div class="arena-challenge-card-copy">
               <h4>${title}</h4>
               <p>${skill}</p>
+
+              <div class="arena-challenge-creator">
+                <span>Created by @${escape(challenge.creator_username || 'aurum')}</span>
+                ${
+                  challenge.creator_account_type === 'organization' &&
+                  Number(challenge.creator_verified) === 1
+                    ? '<span class="organization-verified-mark" title="Created by a verified AURUM organization">✓</span>'
+                    : ''
+                }
+              </div>
             </div>
 
           </div>
@@ -10098,7 +10108,15 @@ panel._liveEverConnected = false;
         <div class="duel-vs-row-v2">
           <div class="duel-combatant ${winnerId === duel.challenger_id ? 'duel-combatant-winner' : ''}">
             <div class="avatar duel-avatar avatar-gold">${AURUM.avatarInnerHTML(duel.challenger_avatar_url, challenger.charAt(0).toUpperCase())}</div>
-            <p class="duel-combatant-name">${challenger}</p>
+                        <p class="duel-combatant-name">
+              ${challenger}
+              ${
+                duel.challenger_account_type === 'organization' &&
+                Number(duel.challenger_verified) === 1
+                  ? '<span class="organization-verified-mark" title="Verified AURUM organization">✓</span>'
+                  : ''
+              }
+            </p>
             ${isActive ? `
               <div class="duel-mini-actions">
 				  <button class="duel-icon-btn duel-icon-btn-gold btn-tip-challenger"
@@ -10119,7 +10137,15 @@ panel._liveEverConnected = false;
           <div class="duel-vs-badge">VS</div>
           <div class="duel-combatant ${winnerId === duel.target_id ? 'duel-combatant-winner' : ''}">
             <div class="avatar duel-avatar">${AURUM.avatarInnerHTML(duel.target_avatar_url, opponent.charAt(0).toUpperCase())}</div>
-            <p class="duel-combatant-name">${opponent}</p>
+                        <p class="duel-combatant-name">
+              ${opponent}
+              ${
+                duel.target_account_type === 'organization' &&
+                Number(duel.target_verified) === 1
+                  ? '<span class="organization-verified-mark" title="Verified AURUM organization">✓</span>'
+                  : ''
+              }
+            </p>
             ${isActive ? `
               <div class="duel-mini-actions">
                 <button class="duel-icon-btn duel-icon-btn-gold btn-tip-opponent"
@@ -13094,6 +13120,37 @@ if (Number(prizeTarget) > 0) {
         display: flex;
         align-items: center;
         justify-content: space-between;
+      }
+
+	        .organization-verified-mark {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 15px;
+        height: 15px;
+        margin-left: 4px;
+        border-radius: 50%;
+        background: rgba(201, 168, 76, 0.14);
+        border: 1px solid rgba(201, 168, 76, 0.65);
+        color: var(--color-gold);
+        font-size: 10px;
+        font-weight: 800;
+        line-height: 1;
+        vertical-align: middle;
+        flex-shrink: 0;
+      }
+
+      .arena-challenge-creator {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        margin-top: 5px;
+        color: var(--color-text-muted);
+        font-size: 11px;
+      }
+
+      .duel-combatant-name .organization-verified-mark {
+        margin-left: 3px;
       }
 
       .duel-vs-row-v2 {
