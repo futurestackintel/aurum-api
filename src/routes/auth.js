@@ -59,6 +59,61 @@ async function ensureUserWallet(env, userId, now) {
 }
 
 export async function handleAuthRoutes(pathname, request, env) {
+	  // Record explicit acceptance by an existing authenticated user.
+  if (
+    pathname === '/api/auth/legal-acceptance' &&
+    request.method === 'POST'
+  ) {
+    const auth = await requireAuth(request, env);
+    if (auth.error) return jsonResponse({ error: auth.error }, 401);
+
+    let body;
+
+    try {
+      body = await request.json();
+    } catch {
+      return jsonResponse({ error: 'Invalid acceptance data.' }, 400);
+    }
+
+    if (!validateLegalAcceptance(body)) {
+      return jsonResponse({
+        error: 'Confirm that you are 18 or older and accept both documents.'
+      }, 400);
+    }
+
+    const now = new Date().toISOString();
+
+    const result = await env.DB.prepare(`
+      UPDATE users
+      SET
+        age_confirmed_at = ?,
+        terms_accepted_version = ?,
+        terms_accepted_at = ?,
+        privacy_accepted_version = ?,
+        privacy_accepted_at = ?,
+        updated_at = ?
+      WHERE clerk_id = ?
+        AND deleted_at IS NULL
+    `).bind(
+      now,
+      TERMS_VERSION,
+      now,
+      PRIVACY_VERSION,
+      now,
+      now,
+      auth.id
+    ).run();
+
+    if (!result.meta?.changes) {
+      return jsonResponse({ error: 'AURUM account not found.' }, 404);
+    }
+
+    return jsonResponse({
+      success: true,
+      terms_version: TERMS_VERSION,
+      privacy_version: PRIVACY_VERSION
+    });
+  }
 	  // ============================================================
   // ORGANIZATION APPLICATION
   // Organizations must be approved before an AURUM account
@@ -192,6 +247,11 @@ export async function handleAuthRoutes(pathname, request, env) {
           website_url,
           description,
           evidence_url,
+		  age_confirmed_at,
+          terms_accepted_version,
+          terms_accepted_at,
+          privacy_accepted_version,
+          privacy_accepted_at,
           status,
           created_at,
           updated_at
@@ -209,6 +269,11 @@ export async function handleAuthRoutes(pathname, request, env) {
         values.website_url || null,
         values.description,
         values.evidence_url,
+        legalAcceptedAt,
+        TERMS_VERSION,
+        legalAcceptedAt,
+        PRIVACY_VERSION,
+        legalAcceptedAt,
         now,
         now
       ).run();
@@ -218,6 +283,13 @@ export async function handleAuthRoutes(pathname, request, env) {
         application_id: id,
         status: "pending"
       }, 201);
+		    if (!validateLegalAcceptance(body)) {
+      return jsonResponse({
+        error: 'Confirm that you are 18 or older and accept both documents.'
+      }, 400);
+    }
+
+    const legalAcceptedAt = new Date().toISOString();
 
     } catch (err) {
       console.error("Organization application error:", err);
@@ -285,6 +357,13 @@ export async function handleAuthRoutes(pathname, request, env) {
 
         const clerkUserId = auth.id;
     const body = await request.json();
+	      if (!validateLegalAcceptance(body)) {
+      return jsonResponse({
+        error: 'Confirm that you are 18 or older and accept both documents.'
+      }, 400);
+    }
+
+    const legalAcceptedAt = new Date().toISOString();
     const { email, username, display_name, ref_code } = body;
 
     if (!email || !username) {
@@ -333,14 +412,22 @@ export async function handleAuthRoutes(pathname, request, env) {
         .prepare(`
           INSERT INTO users
             (id, clerk_id, email, username, display_name,
-             tier, league, aurum_score, referral_code, referred_by,
+             tier, league, aurum_score, referral_code, referred_by,              age_confirmed_at,
+             terms_accepted_version,
+             terms_accepted_at,
+             privacy_accepted_version,
+             privacy_accepted_at,
              created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, 'explorer', 'bronze', 0, ?, ?, ?, ?)
         `)
         .bind(
           userId, clerkUserId, email, username,
           display_name || username,
-          newReferralCode, referrerId,
+          newReferralCode, referrerId, legalAcceptedAt,
+          TERMS_VERSION,
+          legalAcceptedAt,
+          PRIVACY_VERSION,
+          legalAcceptedAt,
           now, now
         )
         .run();
@@ -364,6 +451,25 @@ export async function handleAuthRoutes(pathname, request, env) {
           console.error("Referral logging failed (non-fatal):", err.message);
         }
       }
+		        await env.DB.prepare(`
+          UPDATE users
+          SET
+            age_confirmed_at = ?,
+            terms_accepted_version = ?,
+            terms_accepted_at = ?,
+            privacy_accepted_version = ?,
+            privacy_accepted_at = ?,
+            updated_at = ?
+          WHERE id = ?
+        `).bind(
+          legalAcceptedAt,
+          TERMS_VERSION,
+          legalAcceptedAt,
+          PRIVACY_VERSION,
+          legalAcceptedAt,
+          legalAcceptedAt,
+          existing.id
+        ).run();
             // Ensure wallet exists for the newly registered user.
       await ensureUserWallet(env, userId, now);
 
