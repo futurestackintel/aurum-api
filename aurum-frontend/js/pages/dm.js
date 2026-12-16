@@ -696,7 +696,7 @@ const DmPage = {
     }
   },
 
-	  renderPendingAttachments() {
+	    renderPendingAttachments() {
     const container = document.getElementById('dm-pending-attachments');
     if (!container) return;
 
@@ -712,14 +712,38 @@ const DmPage = {
     `).join('');
 
     container.querySelectorAll('[data-remove-attachment]').forEach(button => {
-      button.addEventListener('click', () => {
+      button.addEventListener('click', async () => {
         const index = Number(button.dataset.removeAttachment);
-        this.pendingDmAttachments.splice(index, 1);
-        this.renderPendingAttachments();
+        const attachment = this.pendingDmAttachments[index];
+
+        if (!attachment || button.disabled) return;
+
+        button.disabled = true;
+
+        try {
+          await AURUM.DmAPI.deleteAttachment(attachment.id);
+
+          const currentIndex = this.pendingDmAttachments.findIndex(
+            item => item.id === attachment.id
+          );
+
+          if (currentIndex !== -1) {
+            this.pendingDmAttachments.splice(currentIndex, 1);
+          }
+
+          this.renderPendingAttachments();
+
+        } catch (error) {
+          button.disabled = false;
+
+          AURUM.showToast(
+            error.message || 'Unable to remove attachment.',
+            'error'
+          );
+        }
       });
     });
   },
-
     async sendMessage() {
     const input = document.getElementById('dm-message-input');
     if (!input) return;
