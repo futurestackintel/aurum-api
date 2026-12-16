@@ -295,14 +295,7 @@ export async function handleAuthRoutes(pathname, request, env) {
         application_id: id,
         status: "pending"
       }, 201);
-		    if (!validateLegalAcceptance(body)) {
-      return jsonResponse({
-        error: 'Confirm that you are 18 or older and accept both documents.'
-      }, 400);
-    }
-
-    const legalAcceptedAt = new Date().toISOString();
-
+		    
     } catch (err) {
       console.error("Organization application error:", err);
 
@@ -392,7 +385,27 @@ export async function handleAuthRoutes(pathname, request, env) {
         .bind(clerkUserId)
         .first();
 
-      if (existing) {
+            if (existing) {
+        await env.DB.prepare(`
+          UPDATE users
+          SET
+            age_confirmed_at = ?,
+            terms_accepted_version = ?,
+            terms_accepted_at = ?,
+            privacy_accepted_version = ?,
+            privacy_accepted_at = ?,
+            updated_at = ?
+          WHERE id = ?
+        `).bind(
+          legalAcceptedAt,
+          TERMS_VERSION,
+          legalAcceptedAt,
+          PRIVACY_VERSION,
+          legalAcceptedAt,
+          legalAcceptedAt,
+          existing.id
+        ).run();
+
         await ensureUserWallet(env, existing.id, new Date().toISOString());
 
         return jsonResponse({
@@ -419,28 +432,50 @@ export async function handleAuthRoutes(pathname, request, env) {
         if (referrer && referrer.id !== userId) referrerId = referrer.id;
       }
 
-      // Insert user ΓÇö only columns that exist in the schema
+            // Insert the new user with explicit legal acceptance records.
       await env.DB
         .prepare(`
           INSERT INTO users
-            (id, clerk_id, email, username, display_name,
-             tier, league, aurum_score, referral_code, referred_by,              age_confirmed_at,
-             terms_accepted_version,
-             terms_accepted_at,
-             privacy_accepted_version,
-             privacy_accepted_at,
-             created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, 'explorer', 'bronze', 0, ?, ?, ?, ?)
+            (
+              id,
+              clerk_id,
+              email,
+              username,
+              display_name,
+              tier,
+              league,
+              aurum_score,
+              referral_code,
+              referred_by,
+              age_confirmed_at,
+              terms_accepted_version,
+              terms_accepted_at,
+              privacy_accepted_version,
+              privacy_accepted_at,
+              created_at,
+              updated_at
+            )
+          VALUES (
+            ?, ?, ?, ?, ?,
+            'explorer', 'bronze', 0,
+            ?, ?, ?, ?, ?, ?, ?, ?, ?
+          )
         `)
         .bind(
-          userId, clerkUserId, email, username,
+          userId,
+          clerkUserId,
+          email,
+          username,
           display_name || username,
-          newReferralCode, referrerId, legalAcceptedAt,
+          newReferralCode,
+          referrerId,
+          legalAcceptedAt,
           TERMS_VERSION,
           legalAcceptedAt,
           PRIVACY_VERSION,
           legalAcceptedAt,
-          now, now
+          now,
+          now
         )
         .run();
 
@@ -526,7 +561,7 @@ export async function handleAuthRoutes(pathname, request, env) {
     try {
       const user = await env.DB
         .prepare(`
-                    SELECT
+                              SELECT
             id, username, display_name, email, avatar_url, bio,
             tier, league, aurum_score,
             streak_current, streak_longest,
@@ -535,7 +570,12 @@ export async function handleAuthRoutes(pathname, request, env) {
             is_verified, is_founding_member,
             kyc_status, created_at,
             profile_visibility, hide_aurum_score, hide_league,
-            referral_code
+            referral_code,
+            age_confirmed_at,
+            terms_accepted_version,
+            terms_accepted_at,
+            privacy_accepted_version,
+            privacy_accepted_at
           FROM users
           WHERE clerk_id = ? AND deleted_at IS NULL
         `)
@@ -543,6 +583,11 @@ export async function handleAuthRoutes(pathname, request, env) {
         .first();
 
             if (!user) return jsonResponse({ error: "User not found" }, 404);
+		      user.legal_acceptance_required = (
+        user.age_confirmed_at == null ||
+        user.terms_accepted_version !== TERMS_VERSION ||
+        user.privacy_accepted_version !== PRIVACY_VERSION
+      );
 
       // Lazy-backfill: users created before the referral system shipped
       // won't have a referral_code yet. Generate one on first load.
