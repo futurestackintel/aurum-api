@@ -297,81 +297,116 @@ this.isOwner = !!profile.is_owner;
 ${
   !isOrganization
     ? `
-            <section class="aurum-profile-section">
-              <div class="aurum-profile-section-heading">
-                <span class="profile-eyebrow">CAPABILITIES</span>
-                <h2>Skills & expertise</h2>
-              </div>
-// Existing Skills & expertise section remains here unchanged.
+      <section class="aurum-profile-section">
+        <div class="aurum-profile-section-heading">
+          <span class="profile-eyebrow">CAPABILITIES</span>
+          <h2>Skills & expertise</h2>
+        </div>
+
+        <div class="aurum-profile-tags">
+          ${skillTags || '<p class="profile-muted">No skills added yet.</p>'}
+        </div>
+      </section>
+    `
+    : `
+      <section class="organization-identity-card">
+        <div class="organization-identity-heading">
+          <span class="profile-eyebrow">
+            ORGANIZATIONAL IDENTITY
+          </span>
+          <h2>Organization credentials</h2>
+          <p>
+            Verified organizational information associated
+            with this AURUM account.
+          </p>
+        </div>
+
+        <div class="organization-credential-grid">
+          <div>
+            <span>Legal name</span>
+            <strong>
+              ${this.escape(organization?.legal_name || name)}
+            </strong>
+          </div>
+
+          <div>
+            <span>Industry</span>
+            <strong>
+              ${this.escape(organization?.industry || 'Not specified')}
+            </strong>
+          </div>
+
+          <div>
+            <span>Country</span>
+            <strong>
+              ${this.escape(organization?.country || 'Not specified')}
+            </strong>
+          </div>
+
+          <div>
+            <span>Registration number</span>
+            <strong>
+              ${this.escape(organization?.registration_number || 'Not provided')}
+            </strong>
+          </div>
+        </div>
+
+        ${
+          organization?.website_url
+            ? `
+              <a class="organization-website-link"
+                 href="${this.escape(organization.website_url)}"
+                 target="_blank"
+                 rel="noopener noreferrer">
+                Visit official website ↗
+              </a>
+            `
+            : ''
+        }
+      </section>
+    `
+}
+
+${
+  isOrganization && profile.achievements?.length
+    ? `
+      <section class="aurum-profile-section organization-achievements">
+        <div class="aurum-profile-section-heading">
+          <span class="profile-eyebrow">
+            ORGANIZATIONAL RECOGNITION
+          </span>
+          <h2>Achievements & impact</h2>
+          <p>
+            Recognition earned through organizational
+            performance, credibility and contribution.
+          </p>
+        </div>
+
+        <div class="organization-achievement-grid">
+          ${profile.achievements.map(item => `
+            <article class="organization-achievement-card">
+              <span class="achievement-category">
+                ${this.escape(item.category)}
+              </span>
+
+              <h3>${this.escape(item.title)}</h3>
+
+              <p>${this.escape(item.description)}</p>
+
+              <time>
+                ${this.escape(
+                  item.awarded_at
+                    ? new Date(item.awarded_at).toLocaleDateString()
+                    : ''
+                )}
+              </time>
+            </article>
+          `).join('')}
+        </div>
+      </section>
     `
     : ''
 }
-              <div class="aurum-profile-tags">
-			              ${
-              isOrganization
-                ? `
-                  <section class="organization-identity-card">
-                    <div class="organization-identity-heading">
-                      <span class="profile-eyebrow">
-                        ORGANIZATIONAL IDENTITY
-                      </span>
-                      <h2>Organization credentials</h2>
-                      <p>
-                        Verified organizational information associated
-                        with this AURUM account.
-                      </p>
-                    </div>
-
-                    <div class="organization-credential-grid">
-                      <div>
-                        <span>Legal name</span>
-                        <strong>
-                          ${this.escape(organization?.legal_name || name)}
-                        </strong>
-                      </div>
-
-                      <div>
-                        <span>Industry</span>
-                        <strong>
-                          ${this.escape(organization?.industry || 'Not specified')}
-                        </strong>
-                      </div>
-
-                      <div>
-                        <span>Country</span>
-                        <strong>
-                          ${this.escape(organization?.country || 'Not specified')}
-                        </strong>
-                      </div>
-
-                      <div>
-                        <span>Registration number</span>
-                        <strong>
-                          ${this.escape(organization?.registration_number || 'Not provided')}
-                        </strong>
-                      </div>
-                    </div>
-
-                    ${
-                      organization?.website_url
-                        ? `
-                          <a class="organization-website-link"
-                             href="${this.escape(organization.website_url)}"
-                             target="_blank"
-                             rel="noopener noreferrer">
-                            Visit official website ↗
-                          </a>
-                        `
-                        : ''
-                    }
-                  </section>
-                `
-                : ''
-						  }
-						  
-                ${skillTags || '<p class="profile-muted">No skills added yet.</p>'}
-              </div>
-            </section>
 
             ${
               interests.length
@@ -983,6 +1018,57 @@ if (!userId) {
 
     .organization-website-link:hover {
       text-decoration: underline;
+    }
+
+	    .organization-achievement-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .organization-achievement-card {
+      min-width: 0;
+      padding: 20px;
+      border: 1px solid rgba(201, 168, 76, 0.25);
+      border-radius: 14px;
+      background:
+        linear-gradient(
+          145deg,
+          rgba(201, 168, 76, 0.08),
+          var(--color-surface-2)
+        );
+    }
+
+    .organization-achievement-card h3 {
+      margin: 12px 0 8px;
+      font-size: 17px;
+    }
+
+    .organization-achievement-card p {
+      color: var(--color-text-muted);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .organization-achievement-card time {
+      display: block;
+      margin-top: 14px;
+      color: var(--color-text-muted);
+      font-size: 11px;
+    }
+
+    .achievement-category {
+      color: var(--color-gold);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    @media (max-width: 600px) {
+      .organization-achievement-grid {
+        grid-template-columns: 1fr;
+      }
     }
 
     @media (max-width: 600px) {
