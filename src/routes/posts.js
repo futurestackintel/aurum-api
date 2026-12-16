@@ -94,12 +94,24 @@ CASE
   WHEN upd.profile_photo_media_id IS NULL THEN NULL
   ELSE '/api/profile/media/' || upd.profile_photo_media_id
 END AS actor_profile_photo_url,
-u.is_verified AS actor_verified
+CASE
+  WHEN u.account_type = 'organization'
+    THEN CASE
+      WHEN op.verification_status = 'verified' THEN 1
+      ELSE 0
+    END
+  ELSE u.is_verified
+END AS actor_verified,
+
+u.account_type AS actor_account_type
 
 FROM general_ledger_activities a
 
 JOIN users u
   ON u.id = a.actor_id
+
+LEFT JOIN organization_profiles op
+  ON op.user_id = u.id
 
 LEFT JOIN user_profile_details upd
   ON upd.user_id = u.id
