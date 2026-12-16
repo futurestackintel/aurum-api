@@ -94,6 +94,19 @@ export async function getPublicCrewProfile(
   const crew = await db.prepare(`
     SELECT
       c.id,
+	        c.creator_id,
+      creator.username AS creator_username,
+      creator.display_name AS creator_display_name,
+      creator.account_type AS creator_account_type,
+
+      CASE
+        WHEN creator.account_type = 'organization'
+          THEN CASE
+            WHEN creator_org.verification_status = 'verified' THEN 1
+            ELSE 0
+          END
+        ELSE creator.is_verified
+      END AS creator_verified,
       c.name,
       c.description,
       c.member_count,
@@ -107,7 +120,14 @@ export async function getPublicCrewProfile(
       p.expertise_json,
       p.services_json,
       p.is_public
-    FROM crews c
+        FROM crews c
+
+    LEFT JOIN users creator
+      ON creator.id = c.creator_id
+
+    LEFT JOIN organization_profiles creator_org
+      ON creator_org.user_id = creator.id
+
     LEFT JOIN crew_professional_profiles p
       ON p.crew_id = c.id
     WHERE c.id = ?
