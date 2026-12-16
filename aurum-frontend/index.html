@@ -499,49 +499,15 @@
       setTimeout(() => showInstallBanner('ios'), 1500);
     }
 
-        /* =====================================================
+            /* =====================================================
        LANDING PAGE INITIALIZATION
-       No fabricated leaderboard entries or fallback statistics.
     ===================================================== */
 
     const landingYear = document.getElementById('landing-year');
 
     if (landingYear) {
       landingYear.textContent = new Date().getFullYear();
-	}
-
-    /* =====================================================
-       FOUNDING MEMBER BANNER
-       Show if founding members < 100
-    ===================================================== */
-    async function loadFoundingBanner() {
-      try {
-        const data = await AURUM.FoundingAPI.stats();
-        const count = data.founding_member_count || data.count || 0;
-        const max   = data.max_founding_members  || 100;
-        const remaining = Math.max(0, max - count);
-
-        if (remaining > 0 && count < max) {
-          const banner = document.getElementById('founding-banner');
-          const spots  = document.getElementById('founding-spots-remaining');
-          if (spots)  spots.textContent  = remaining;
-          if (banner) banner.style.display = 'block';
-        }
-      } catch (err) {
-        /* Banner stays hidden if API fails — no false urgency */
-      }
     }
-
-        /* =====================================================
-       LANDING PAGE INITIALIZATION
-       No fabricated leaderboard entries or fallback statistics.
-    ===================================================== */
-
-    const landingYear = document.getElementById('landing-year');
-
-    if (landingYear) {
-      landingYear.textContent = new Date().getFullYear();
-		}
   </script>
 </body>
 </html>
