@@ -1,5 +1,4 @@
 export class DmRoom {
-export class DmRoom {
   constructor(state, env) {
     this.state = state;
     this.env = env;
