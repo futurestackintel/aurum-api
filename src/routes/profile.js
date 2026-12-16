@@ -324,14 +324,35 @@ async function publicProfile(pathUsername, request, env) {
       `).bind(user.id).first()
     : null;
 
-  const { results: badges } = await env.DB.prepare(`
-    SELECT badge_type, verified_at AS awarded_at
-    FROM badges
-    WHERE user_id = ?
-      AND is_public = 1
-      AND revoked_at IS NULL
-    ORDER BY awarded_at ASC
-  `).bind(user.id).all();
+    const { results: achievements } = isOrganization
+    ? await env.DB.prepare(`
+        SELECT
+          id,
+          achievement_key,
+          title,
+          description,
+          category,
+          awarded_at
+        FROM organization_achievements
+        WHERE user_id = ?
+          AND visibility = 'public'
+          AND revoked_at IS NULL
+        ORDER BY awarded_at DESC
+      `).bind(user.id).all()
+    : await env.DB.prepare(`
+        SELECT
+          id,
+          achievement_key,
+          title,
+          description,
+          category,
+          awarded_at
+        FROM professional_achievements
+        WHERE user_id = ?
+          AND visibility = 'public'
+          AND revoked_at IS NULL
+        ORDER BY awarded_at DESC
+      `).bind(user.id).all();
 
   const projects = await getPortfolio(
     env.DB,
@@ -430,7 +451,7 @@ async function publicProfile(pathUsername, request, env) {
 
     member_since: user.created_at,
 
-    badges,
+        achievements: achievements || [],
 
     projects,
 
