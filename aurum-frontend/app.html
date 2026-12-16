@@ -3545,5 +3545,340 @@ if (url === '/crews') {
   });
   </script>
 	<script src="js/aurum-loader.js"></script>
+	<script>
+/* =====================================================
+   AURUM SIMPLE GUIDED TOUR
+   Optional, skippable and restartable
+===================================================== */
+(function () {
+  const tourSteps = [
+    {
+      view: 'ledger',
+      title: 'Welcome to AURUM Ledger',
+      description: 'Your social home on AURUM. Share updates, publish ideas, interact with people and discover what is happening across the community.'
+    },
+    {
+      view: 'leaderboard',
+      title: 'The Board',
+      description: 'Discover rankings, track achievements and see how members are progressing across the AURUM ecosystem.'
+    },
+    {
+      view: 'arena',
+      title: 'Enter the Arena',
+      description: 'Explore challenges, competitions and opportunities to demonstrate your skills.'
+    },
+    {
+      view: 'crew',
+      title: 'Build with your Crew',
+      description: 'Join professional teams, collaborate with skilled people and work together on opportunities.'
+    },
+    {
+      view: 'work',
+      title: 'Discover Work',
+      description: 'Explore professional opportunities, find talent and participate in work engagements on AURUM.'
+    }
+  ];
+
+  let currentStep = 0;
+
+  function getUserKey() {
+    return window.Clerk?.user?.id || 'aurum-visitor';
+  }
+
+  function storageKey() {
+    return `aurum_tour_completed_${getUserKey()}`;
+  }
+
+  function createTour() {
+    if (document.getElementById('aurum-tour-overlay')) return;
+
+    const style = document.createElement('style');
+    style.id = 'aurum-tour-styles';
+    style.textContent = `
+      #aurum-tour-launcher {
+        position: fixed;
+        right: 18px;
+        bottom: 90px;
+        z-index: 9000;
+        border: 1px solid rgba(212,175,55,.5);
+        border-radius: 30px;
+        padding: 12px 18px;
+        background: #171717;
+        color: #e6c568;
+        font-weight: 700;
+        cursor: pointer;
+        box-shadow: 0 5px 25px rgba(0,0,0,.3);
+      }
+
+      #aurum-tour-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 10001;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        background: rgba(0,0,0,.76);
+        backdrop-filter: blur(5px);
+      }
+
+      #aurum-tour-card {
+        width: 100%;
+        max-width: 430px;
+        padding: 28px;
+        border: 1px solid rgba(212,175,55,.35);
+        border-radius: 18px;
+        background: #171717;
+        color: #fff;
+        box-shadow: 0 20px 70px rgba(0,0,0,.5);
+      }
+
+      #aurum-tour-card .tour-label {
+        color: #d9b957;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+      }
+
+      #aurum-tour-card h2 {
+        margin: 14px 0 10px;
+        font-size: 24px;
+        color: #f2d47c;
+      }
+
+      #aurum-tour-card p {
+        color: #c5c5c5;
+        line-height: 1.7;
+        font-size: 14px;
+      }
+
+      #aurum-tour-progress {
+        height: 4px;
+        margin: 22px 0;
+        overflow: hidden;
+        border-radius: 5px;
+        background: #383838;
+      }
+
+      #aurum-tour-progress span {
+        display: block;
+        height: 100%;
+        background: #d9b957;
+        transition: width .25s ease;
+      }
+
+      .aurum-tour-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .aurum-tour-actions button {
+        border: 0;
+        border-radius: 8px;
+        padding: 11px 16px;
+        cursor: pointer;
+        font-weight: 700;
+      }
+
+      #aurum-tour-next {
+        background: #d9b957;
+        color: #171717;
+      }
+
+      #aurum-tour-prev {
+        background: #333;
+        color: #fff;
+      }
+
+      #aurum-tour-skip {
+        background: transparent;
+        color: #aaa;
+      }
+
+      @media(max-width: 600px) {
+        #aurum-tour-launcher {
+          right: 12px;
+          bottom: 85px;
+          padding: 10px 14px;
+          font-size: 12px;
+        }
+
+        #aurum-tour-card {
+          padding: 23px;
+        }
+
+        #aurum-tour-card h2 {
+          font-size: 21px;
+        }
+      }
+    `;
+
+    document.head.appendChild(style);
+
+    const launcher = document.createElement('button');
+    launcher.id = 'aurum-tour-launcher';
+    launcher.type = 'button';
+    launcher.textContent = '✦ Take a Tour';
+    launcher.addEventListener('click', startTour);
+
+    const overlay = document.createElement('div');
+    overlay.id = 'aurum-tour-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'AURUM guided tour');
+
+    overlay.innerHTML = `
+      <div id="aurum-tour-card">
+        <div class="tour-label">Explore AURUM</div>
+        <h2 id="aurum-tour-title"></h2>
+        <p id="aurum-tour-description"></p>
+
+        <div id="aurum-tour-progress">
+          <span></span>
+        </div>
+
+        <div class="aurum-tour-actions">
+          <button id="aurum-tour-skip" type="button">Skip Tour</button>
+
+          <div style="display:flex;gap:8px;">
+            <button id="aurum-tour-prev" type="button">Back</button>
+            <button id="aurum-tour-next" type="button">Next</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(launcher);
+    document.body.appendChild(overlay);
+
+    document.getElementById('aurum-tour-next')
+      .addEventListener('click', nextStep);
+
+    document.getElementById('aurum-tour-prev')
+      .addEventListener('click', previousStep);
+
+    document.getElementById('aurum-tour-skip')
+      .addEventListener('click', finishTour);
+
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        finishTour();
+      }
+    });
+  }
+
+  function showStep() {
+    const step = tourSteps[currentStep];
+
+    const title = document.getElementById('aurum-tour-title');
+    const description = document.getElementById('aurum-tour-description');
+    const progress = document.querySelector('#aurum-tour-progress span');
+    const previous = document.getElementById('aurum-tour-prev');
+    const next = document.getElementById('aurum-tour-next');
+
+    if (!step || !title || !description) return;
+
+    const nav = document.querySelector(
+      `.nav-item[data-view="${step.view}"]`
+    );
+
+    if (nav) nav.click();
+
+    title.textContent = step.title;
+    description.textContent = step.description;
+
+    progress.style.width =
+      `${((currentStep + 1) / tourSteps.length) * 100}%`;
+
+    previous.style.display =
+      currentStep === 0 ? 'none' : 'inline-block';
+
+    next.textContent =
+      currentStep === tourSteps.length - 1 ? 'Finish' : 'Next';
+  }
+
+  function startTour() {
+    createTour();
+
+    currentStep = 0;
+
+    document.getElementById('aurum-tour-overlay').style.display = 'flex';
+
+    showStep();
+  }
+
+  function nextStep() {
+    if (currentStep >= tourSteps.length - 1) {
+      finishTour();
+      return;
+    }
+
+    currentStep++;
+    showStep();
+  }
+
+  function previousStep() {
+    if (currentStep <= 0) return;
+
+    currentStep--;
+    showStep();
+  }
+
+  function finishTour() {
+    const overlay = document.getElementById('aurum-tour-overlay');
+
+    if (overlay) overlay.style.display = 'none';
+
+    localStorage.setItem(storageKey(), 'yes');
+  }
+
+  function initializeTour() {
+    if (!document.getElementById('app-shell')) return;
+
+    createTour();
+
+    const user = window.Clerk?.user;
+    const createdAt = user?.createdAt;
+
+    // Automatically introduce only genuinely new accounts.
+    if (createdAt) {
+      const accountAge = Date.now() - new Date(createdAt).getTime();
+      const isNewAccount =
+        Number.isFinite(accountAge) &&
+        accountAge >= 0 &&
+        accountAge < 24 * 60 * 60 * 1000;
+
+      if (isNewAccount && !localStorage.getItem(storageKey())) {
+        setTimeout(startTour, 1200);
+      }
+    }
+  }
+
+  // Wait until the authenticated application is visible.
+  window.addEventListener('load', () => {
+    setTimeout(initializeTour, 1500);
+  });
+
+  // Also expose a safe restart option after the app is opened.
+  const observer = new MutationObserver(() => {
+    const app = document.getElementById('app-shell');
+
+    if (app && app.style.display !== 'none') {
+      createTour();
+    }
+  });
+
+  observer.observe(document.body, {
+    attributes: true,
+    subtree: true,
+    attributeFilter: ['style']
+  });
+
+})();
+	</script>
 </body>
 </html>
