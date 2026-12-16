@@ -761,6 +761,8 @@ const DmPage = {
       if (button?.isConnected) button.disabled = false;
     }
   },
+
+	  async openThreadById(channelId) {
     try {
       const { channels } = await AURUM.DmAPI.getChannels();
       const channel = (channels || []).find(c => String(c.channel_id) === String(channelId));
