@@ -820,6 +820,31 @@ const AdminAPI = {
       `/api/admin/organizations/${encodeURIComponent(id)}/reject`,
       { review_note: reviewNote }
     ),
+
+	  /* Organization achievements */
+  getOrganizationAchievements: () =>
+    apiRequest(
+      'GET',
+      '/api/admin/organization-achievements'
+    ),
+
+  awardOrganizationAchievement: (organizationId, data) =>
+    apiRequest(
+      'POST',
+      `/api/admin/organizations/${encodeURIComponent(organizationId)}/achievements`,
+      data
+    ),
+
+  revokeOrganizationAchievement: (
+    organizationId,
+    achievementId,
+    reason
+  ) =>
+    apiRequest(
+      'POST',
+      `/api/admin/organizations/${encodeURIComponent(organizationId)}/achievements/${encodeURIComponent(achievementId)}/revoke`,
+      { reason }
+    ),
 	
   /* Disputed posts + appeals */
   getDisputes: () =>
