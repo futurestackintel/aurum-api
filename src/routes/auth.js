@@ -75,14 +75,6 @@ export async function handleAuthRoutes(pathname, request, env) {
       return jsonResponse({ error: 'Invalid acceptance data.' }, 400);
     }
 
-    if (!validateLegalAcceptance(body)) {
-      return jsonResponse({
-        error: 'Confirm that you are 18 or older and accept both documents.'
-      }, 400);
-    }
-
-    const now = new Date().toISOString();
-
     const result = await env.DB.prepare(`
       UPDATE users
       SET
@@ -204,6 +196,14 @@ export async function handleAuthRoutes(pathname, request, env) {
       }
     }
 
+	      if (!validateLegalAcceptance(body)) {
+      return jsonResponse({
+        error: 'Confirm that you are 18 or older and accept both documents.'
+      }, 400);
+    }
+
+    const legalAcceptedAt = new Date().toISOString();
+
     try {
       const existingAccount = await env.DB.prepare(`
         SELECT id
@@ -256,7 +256,11 @@ export async function handleAuthRoutes(pathname, request, env) {
           created_at,
           updated_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+                VALUES (
+          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+          ?, ?, ?, ?, ?,
+          'pending', ?, ?
+        )
       `).bind(
         id,
         auth.id,
