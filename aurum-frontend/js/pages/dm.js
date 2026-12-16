@@ -2,11 +2,12 @@ const DmPage = {
   activeChannelId: null,
 
   async init(containerId) {
-    this.container = document.getElementById(containerId);
-    this.activeChannelId = null;
-    this.applyStyles();
-    await this.renderList();
-  },
+  this.container = document.getElementById(containerId);
+  this.activeChannelId = null;
+  this.applyStyles();
+  this.listLoadPromise = this.renderList();
+  await this.listLoadPromise;
+},
 
   async renderList() {
     this.container.innerHTML = `
@@ -762,18 +763,34 @@ const DmPage = {
     }
   },
 
-	  async openThreadById(channelId) {
+	    async openThreadById(channelId) {
     try {
       const { channels } = await AURUM.DmAPI.getChannels();
-      const channel = (channels || []).find(c => String(c.channel_id) === String(channelId));
-      if (!channel) throw new Error('Conversation is unavailable.');
+      const channel = (channels || []).find(
+        c => String(c.channel_id) === String(channelId)
+      );
+
+      if (!channel) {
+        throw new Error('Conversation is unavailable.');
+      }
+
       App.navigate('messages');
-      this.openThread(
-  channel.channel_id,
-  channel.other_username,
-  channel.other_profile_photo_url
-);
-    } catch (error) { AURUM.showToast(error.message || 'Could not open conversation.', 'error'); }
+
+      if (this.listLoadPromise) {
+        await this.listLoadPromise;
+      }
+
+      await this.openThread(
+        channel.channel_id,
+        channel.other_username,
+        channel.other_profile_photo_url
+      );
+    } catch (error) {
+      AURUM.showToast(
+        error.message || 'Could not open conversation.',
+        'error'
+      );
+    }
   },
 
   escapeHTML(str) {
