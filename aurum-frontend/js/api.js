@@ -1576,6 +1576,12 @@ const DmAPI = {
     return response.blob();
   },
 
+	  deleteAttachment: (attachmentId) =>
+    apiRequest(
+      'DELETE',
+      `/api/dm/attachments/${encodeURIComponent(attachmentId)}`
+    ),
+
   sendMessage: (channelId, content, replyToMessageId, attachmentIds = []) =>
     apiRequest(
       'POST',
