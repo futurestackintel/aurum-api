@@ -1522,6 +1522,9 @@
       const payload = {
         username,
         email,
+		  age_confirmed: true,
+terms_accepted: true,
+privacy_accepted: true,
         legal_name: document.getElementById('signup-org-legal-name').value.trim(),
         registration_number: document.getElementById('signup-org-registration').value.trim(),
         country: document.getElementById('signup-org-country').value.trim(),
@@ -1589,10 +1592,13 @@
       const refCode = sessionStorage.getItem('aurum_ref_code') || undefined;
 
       await AURUM.AuthAPI.register({
-        username,
-        email,
-        ref_code: refCode
-      });
+  username,
+  email,
+  ref_code: refCode,
+  age_confirmed: true,
+  terms_accepted: true,
+  privacy_accepted: true
+});
 
       // Registration must be confirmed by the authenticated account endpoint.
       const account = await AURUM.AuthAPI.me();
@@ -2531,6 +2537,21 @@ dashboard: () =>
     const btn = document.getElementById('btn-signup');
 
     errEl.style.display = 'none';
+		const ageConfirmed =
+  document.getElementById('signup-age-confirmed')?.checked === true;
+
+const termsAccepted =
+  document.getElementById('signup-terms-accepted')?.checked === true;
+
+const privacyAccepted =
+  document.getElementById('signup-privacy-accepted')?.checked === true;
+
+if (!ageConfirmed || !termsAccepted || !privacyAccepted) {
+  errEl.textContent =
+    'You must confirm your age and accept the Terms and Privacy Policy to join AURUM.';
+  errEl.style.display = 'block';
+  return;
+}
 
     if (!username || !email || !password) {
       errEl.textContent = 'All fields are required.';
