@@ -8,6 +8,7 @@ import {
   addMinorUnits,
 } from './money.js';
 import { publishNotification } from './notificationPublisher.js';
+import { recordFirstDepositReferralCommission } from '../routes/marketing.js';
 function requireText(value, fieldName) {
   if (typeof value !== 'string' || value.trim() === '') {
     throw new Error(`${fieldName} is required`);
@@ -520,6 +521,22 @@ return {
         );
       }
     }
+
+	      // Record referral commission after confirmed deposit settlement.
+    // Marketing errors must never interrupt a successful wallet deposit.
+    if (update.meta?.changes === 1) {
+      try {
+        await recordFirstDepositReferralCommission(
+          this.db,
+          operation.id
+        );
+      } catch (error) {
+        console.error(
+          'Referral commission recording failed:',
+          error
+        );
+      }
+	}
 
 	      if (posting.created && update.meta?.changes === 1) {
       try {
