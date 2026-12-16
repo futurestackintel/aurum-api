@@ -1,6 +1,22 @@
 import { getOrCreateDmChannel, sendDmMessage, getDmChannels, getDmMessages } from '../services/dm.js';
-import { requireAuth, requireAuthFromQuery } from '../middleware/auth.js';
+import { requireAuth } from '../middleware/auth.js';
 import { setReaction, removeReaction, getReactionsForMessages } from '../services/reactions.js';
+async function hashDmSocketTicket(ticket) {
+  const bytes = new TextEncoder().encode(ticket);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+
+  return [...new Uint8Array(digest)]
+    .map(byte => byte.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function generateDmSocketTicket() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+
+  return [...bytes]
+    .map(byte => byte.toString(16).padStart(2, '0'))
+    .join('');
+}
 export async function handleDmRoutes(path, method, request, env) {
   const db = env.DB;
 
@@ -66,26 +82,169 @@ export async function handleDmRoutes(path, method, request, env) {
   }
 
 	// ── GET /api/dm/channels/:id/ws ── live DM WebSocket connection ──
-  const wsMatch = path.match(/^\/api\/dm\/channels\/([^/]+)\/ws$/);
+    // ── POST /api/dm/channels/:id/ws-ticket ──
+  // Issue a short-lived, single-use WebSocket ticket.
+  const ticketMatch = path.match(
+    /^\/api\/dm\/channels\/([^/]+)\/ws-ticket$/
+  );
+
+  if (ticketMatch && method === 'POST') {
+    const user = await requireAuth(request, env);
+
+    if (user.error) {
+      return jsonResponse({ error: user.error }, 401);
+    }
+
+    try {
+      const userRow = await db
+        .prepare(`SELECT id FROM users WHERE clerk_id = ?`)
+        .bind(user.id)
+        .first();
+
+      if (!userRow) {
+        return jsonResponse({ error: 'User not found' }, 404);
+      }
+
+      const channel = await db.prepare(`
+        SELECT id
+        FROM dm_channels
+        WHERE id = ?
+          AND (user_a_id = ? OR user_b_id = ?)
+      `).bind(
+        ticketMatch[1],
+        userRow.id,
+        userRow.id
+      ).first();
+
+      if (!channel) {
+        return jsonResponse({
+          error: 'You are not part of this conversation'
+        }, 403);
+      }
+
+      const ticket = generateDmSocketTicket();
+      const tokenHash = await hashDmSocketTicket(ticket);
+
+      const now = new Date();
+      const expiresAt = new Date(
+        now.getTime() + 60 * 1000
+      ).toISOString();
+
+      await db.prepare(`
+        INSERT INTO dm_ws_tickets (
+          id,
+          token_hash,
+          channel_id,
+          user_id,
+          expires_at
+        )
+        VALUES (?, ?, ?, ?, ?)
+      `).bind(
+        crypto.randomUUID(),
+        tokenHash,
+        channel.id,
+        userRow.id,
+        expiresAt
+      ).run();
+
+      return jsonResponse({
+        ticket,
+        expires_in: 60
+      }, 201);
+
+    } catch (error) {
+      console.error('DM socket ticket error:', error);
+
+      return jsonResponse({
+        error: 'Unable to establish a secure connection.'
+      }, 500);
+    }
+  }
+
+  // ── GET /api/dm/channels/:id/ws ──
+  // Consume a single-use ticket before upgrading.
+  const wsMatch = path.match(
+    /^\/api\/dm\/channels\/([^/]+)\/ws$/
+  );
+
   if (wsMatch && method === 'GET') {
-    const user = await requireAuthFromQuery(request, env);
-    if (user.error) return jsonResponse({ error: user.error }, 401);
+    try {
+      const url = new URL(request.url);
+      const ticket = url.searchParams.get('ticket');
 
-    const userRow = await db
-      .prepare(`SELECT id FROM users WHERE clerk_id = ?`)
-      .bind(user.id)
-      .first();
-    if (!userRow) return jsonResponse({ error: 'User not found' }, 404);
+      if (!ticket || ticket.length !== 64) {
+        return jsonResponse({
+          error: 'Invalid or missing connection ticket.'
+        }, 401);
+      }
 
-    const channel = await db
-      .prepare(`SELECT id FROM dm_channels WHERE id = ? AND (user_a_id = ? OR user_b_id = ?)`)
-      .bind(wsMatch[1], userRow.id, userRow.id)
-      .first();
-    if (!channel) return jsonResponse({ error: 'You are not part of this conversation' }, 403);
+      const tokenHash = await hashDmSocketTicket(ticket);
 
-    const doId = env.DM_ROOM.idFromName(wsMatch[1]);
-    const doStub = env.DM_ROOM.get(doId);
-    return doStub.fetch(request);
+      const now = new Date().toISOString();
+
+      // Atomic consumption: a ticket cannot be reused.
+      const consumed = await db.prepare(`
+        UPDATE dm_ws_tickets
+        SET consumed_at = ?
+        WHERE token_hash = ?
+          AND channel_id = ?
+          AND consumed_at IS NULL
+          AND expires_at > ?
+        RETURNING user_id
+      `).bind(
+        now,
+        tokenHash,
+        wsMatch[1],
+        now
+      ).first();
+
+      if (!consumed) {
+        return jsonResponse({
+          error: 'Connection ticket expired or already used.'
+        }, 401);
+      }
+
+      const channel = await db.prepare(`
+        SELECT id
+        FROM dm_channels
+        WHERE id = ?
+          AND (user_a_id = ? OR user_b_id = ?)
+      `).bind(
+        wsMatch[1],
+        consumed.user_id,
+        consumed.user_id
+      ).first();
+
+      if (!channel) {
+        return jsonResponse({
+          error: 'Conversation access denied.'
+        }, 403);
+      }
+
+      const doId = env.DM_ROOM.idFromName(wsMatch[1]);
+      const doStub = env.DM_ROOM.get(doId);
+
+      const headers = new Headers(request.headers);
+
+      // Identity comes from the authenticated ticket, never the browser.
+      headers.set(
+        'X-Aurum-DM-User-Id',
+        consumed.user_id
+      );
+
+      const internalRequest = new Request(request, {
+        headers
+      });
+
+      return doStub.fetch(internalRequest);
+
+    } catch (error) {
+      console.error('DM WebSocket authentication error:', error);
+
+      return jsonResponse({
+        error: 'Unable to establish a secure connection.'
+      }, 500);
+    }
   }
 
   // ── POST /api/dm/channels/:id/messages — send a DM ──────────
