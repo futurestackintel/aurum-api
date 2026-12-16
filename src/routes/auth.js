@@ -15,6 +15,16 @@ import { PaymentService } from "../services/payments.js";
 import { jsonResponse } from '../http.js';
 
 const REFERRAL_SIGNUP_POINTS = 50;
+const TERMS_VERSION = '2026-12-16';
+const PRIVACY_VERSION = '2026-12-16';
+
+function validateLegalAcceptance(body) {
+  return (
+    body?.age_confirmed === true &&
+    body?.terms_accepted === true &&
+    body?.privacy_accepted === true
+  );
+}
 
 async function generateReferralCode(env) {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no ambiguous chars
