@@ -81,6 +81,12 @@ const DmPage = {
           <p class="dm-loading-text">Loading messages...</p>
         </div>
         <div id="dm-reply-bar-container"></div>
+		        <div
+          id="dm-typing-indicator"
+          class="dm-typing-indicator"
+          style="display:none;"
+          aria-live="polite"
+        ></div>
         <div class="dm-input-bar">
           <input class="input dm-input" id="dm-message-input" maxlength="2000" placeholder="Send a message..." />
           <button class="dm-send-btn" id="dm-send-btn" aria-label="Send">
@@ -91,8 +97,27 @@ const DmPage = {
     document.getElementById('dm-back-btn').addEventListener('click', () => this.closeThread());
     document.getElementById('dm-profile-link').addEventListener('click', () => App.openPublicProfile(username));
     document.getElementById('dm-send-btn').addEventListener('click', () => this.sendMessage());
-    document.getElementById('dm-message-input').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') this.sendMessage();
+        const messageInput = document.getElementById(
+      'dm-message-input'
+    );
+
+    messageInput.addEventListener('input', () => {
+      this.sendTypingState(true);
+
+      clearTimeout(this.typingTimeout);
+
+      this.typingTimeout = setTimeout(() => {
+        this.sendTypingState(false);
+      }, 1800);
+    });
+
+    messageInput.addEventListener('keydown', event => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        this.sendTypingState(false);
+        clearTimeout(this.typingTimeout);
+        this.sendMessage();
+      }
     });
     await this.loadMessages(channelId);
     if (this.threadToken !== openToken || this.activeChannelId !== channelId) return;
@@ -228,56 +253,188 @@ const DmPage = {
     }, 0);
   },
 
-  connectSocket(channelId) {
+    async connectSocket(channelId) {
     if (this.socket) {
       this.socket.close();
       this.socket = null;
     }
-    const token = AURUM.Auth.getToken();
-    if (!token) return;
-    const wsBase = API_BASE.replace('https://', 'wss://').replace('http://', 'ws://');
-    const generation = this.socketGeneration = (this.socketGeneration || 0) + 1;
-    this.socket = new WebSocket(`${wsBase}/api/dm/channels/${channelId}/ws?token=${encodeURIComponent(token)}`);
-    this.socket.addEventListener('open', () => {
-      if (generation === this.socketGeneration) {
-        this.socketRetryCount = 0;
-        const status = document.getElementById('dm-connection-status');
-        if (status) status.textContent = 'Connected';
-      }
-    });
-    this.socket.addEventListener('message', (event) => {
-      if (generation !== this.socketGeneration || this.activeChannelId !== channelId) return;
-      try {
-        const msg = JSON.parse(event.data);
-        if (msg.type === 'reaction') {
-          this.loadMessages();
-        } else {
-          this.appendMessage(msg);
-        }
-      } catch (err) {
-        /* ignore malformed message */
-      }
-    });
-    this.socket.addEventListener('close', () => {
-      if (generation !== this.socketGeneration) return;
-      this.socket = null;
-      if (this.activeChannelId !== channelId) return;
-      const status = document.getElementById('dm-connection-status');
-      this.socketRetryCount = (this.socketRetryCount || 0) + 1;
-      if (this.socketRetryCount > 5) {
-        if (status) status.textContent = 'Disconnected';
+
+    const generation = this.socketGeneration =
+      (this.socketGeneration || 0) + 1;
+
+    try {
+      const { ticket } = await AURUM.DmAPI.getSocketTicket(
+        channelId
+      );
+
+      if (
+        generation !== this.socketGeneration ||
+        this.activeChannelId !== channelId
+      ) {
         return;
       }
-      if (status) status.textContent = 'Reconnecting…';
-      const delay = Math.min(1000 * (2 ** (this.socketRetryCount - 1)), 8000);
-      setTimeout(() => {
-        if (this.activeChannelId === channelId && generation === this.socketGeneration) this.connectSocket(channelId);
-      }, delay);
-    });
+
+      const wsBase = API_BASE
+        .replace('https://', 'wss://')
+        .replace('http://', 'ws://');
+
+      this.socket = new WebSocket(
+        `${wsBase}/api/dm/channels/${channelId}/ws?ticket=${encodeURIComponent(ticket)}`
+      );
+
+      this.socket.addEventListener('open', () => {
+        if (generation !== this.socketGeneration) return;
+
+        this.socketRetryCount = 0;
+
+        const status = document.getElementById(
+          'dm-connection-status'
+        );
+
+        if (status) status.textContent = 'Connected';
+      });
+
+      this.socket.addEventListener('message', event => {
+        if (
+          generation !== this.socketGeneration ||
+          this.activeChannelId !== channelId
+        ) return;
+
+        try {
+          const msg = JSON.parse(event.data);
+
+          if (msg.type === 'reaction') {
+            this.loadMessages();
+            return;
+          }
+
+          if (msg.type === 'presence') {
+            this.updatePresence(msg.onlineUserIds || []);
+            return;
+          }
+
+          if (msg.type === 'typing') {
+            this.updateTypingIndicator(
+              msg.userId,
+              msg.isTyping
+            );
+            return;
+          }
+
+          this.appendMessage(msg);
+
+        } catch (error) {
+          // Ignore malformed messages.
+        }
+      });
+
+      this.socket.addEventListener('close', () => {
+        if (generation !== this.socketGeneration) return;
+
+        this.socket = null;
+
+        if (this.activeChannelId !== channelId) return;
+
+        const status = document.getElementById(
+          'dm-connection-status'
+        );
+
+        this.socketRetryCount =
+          (this.socketRetryCount || 0) + 1;
+
+        if (this.socketRetryCount > 5) {
+          if (status) status.textContent = 'Disconnected';
+          return;
+        }
+
+        if (status) status.textContent = 'Reconnecting…';
+
+        const delay = Math.min(
+          1000 * (2 ** (this.socketRetryCount - 1)),
+          8000
+        );
+
+        setTimeout(() => {
+          if (
+            this.activeChannelId === channelId &&
+            generation === this.socketGeneration
+          ) {
+            this.connectSocket(channelId);
+          }
+        }, delay);
+      });
+
+    } catch (error) {
+      if (generation !== this.socketGeneration) return;
+
+      const status = document.getElementById(
+        'dm-connection-status'
+      );
+
+      if (status) status.textContent = 'Connection unavailable';
+
+      console.error('DM connection failed:', error);
+    }
+  },
+
+	  updatePresence(onlineUserIds) {
+    const me = AURUM.ProfileCache.get();
+
+    const otherOnline = onlineUserIds.some(
+      id => id !== me?.id
+    );
+
+    const status = document.getElementById(
+      'dm-connection-status'
+    );
+
+    if (!status) return;
+
+    status.textContent = otherOnline
+      ? 'Online'
+      : 'Offline';
+
+    status.classList.toggle(
+      'dm-user-online',
+      otherOnline
+    );
+  },
+
+  updateTypingIndicator(userId, isTyping) {
+    const me = AURUM.ProfileCache.get();
+
+    if (userId === me?.id) return;
+
+    const indicator = document.getElementById(
+      'dm-typing-indicator'
+    );
+
+    if (!indicator) return;
+
+    indicator.textContent = isTyping
+      ? `${this.activeUsername} is typing…`
+      : '';
+
+    indicator.style.display = isTyping
+      ? 'block'
+      : 'none';
+  },
+
+  sendTypingState(isTyping) {
+    if (
+      !this.socket ||
+      this.socket.readyState !== WebSocket.OPEN
+    ) return;
+
+    this.socket.send(JSON.stringify({
+      type: 'typing',
+      isTyping: Boolean(isTyping)
+    }));
   },
 
   closeThread(renderList = true) {
     this.threadToken = (this.threadToken || 0) + 1;
+	      clearTimeout(this.typingTimeout);
     this.messageLoadGeneration = (this.messageLoadGeneration || 0) + 1;
     this.socketGeneration = (this.socketGeneration || 0) + 1;
     if (this.socket) {
@@ -663,6 +820,22 @@ const DmPage = {
         font-size: 18px;
         cursor: pointer;
         flex-shrink: 0;
+      }
+	        .dm-user-online {
+        color: #35c878 !important;
+      }
+
+      .dm-typing-indicator {
+        min-height: 18px;
+        padding: 2px var(--space-4) 6px;
+        font-size: 11px;
+        color: var(--color-gold);
+        font-style: italic;
+        background: var(--color-surface);
+      }
+
+      .dm-typing-indicator:not([style*="display: block"]) {
+        visibility: hidden;
       }
     `;
     document.head.appendChild(style);
