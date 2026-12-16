@@ -498,25 +498,6 @@ export async function handleAuthRoutes(pathname, request, env) {
           console.error("Referral logging failed (non-fatal):", err.message);
         }
       }
-		        await env.DB.prepare(`
-          UPDATE users
-          SET
-            age_confirmed_at = ?,
-            terms_accepted_version = ?,
-            terms_accepted_at = ?,
-            privacy_accepted_version = ?,
-            privacy_accepted_at = ?,
-            updated_at = ?
-          WHERE id = ?
-        `).bind(
-          legalAcceptedAt,
-          TERMS_VERSION,
-          legalAcceptedAt,
-          PRIVACY_VERSION,
-          legalAcceptedAt,
-          legalAcceptedAt,
-          existing.id
-        ).run();
             // Ensure wallet exists for the newly registered user.
       await ensureUserWallet(env, userId, now);
 
