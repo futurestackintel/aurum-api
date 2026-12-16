@@ -3836,49 +3836,60 @@ if (url === '/crews') {
     localStorage.setItem(storageKey(), 'yes');
   }
 
-  function initializeTour() {
-    if (!document.getElementById('app-shell')) return;
+    let autoStartChecked = false;
+  let clerkWaitAttempts = 0;
 
-    createTour();
+  function initializeTour() {
+    const app = document.getElementById('app-shell');
+
+    if (!app || app.style.display === 'none') return;
+
+    if (!document.getElementById('aurum-tour-launcher')) {
+      createTour();
+    }
+
+    if (autoStartChecked) return;
 
     const user = window.Clerk?.user;
-    const createdAt = user?.createdAt;
 
-    // Automatically introduce only genuinely new accounts.
-    if (createdAt) {
-      const accountAge = Date.now() - new Date(createdAt).getTime();
-      const isNewAccount =
-        Number.isFinite(accountAge) &&
-        accountAge >= 0 &&
-        accountAge < 24 * 60 * 60 * 1000;
-
-      if (isNewAccount && !localStorage.getItem(storageKey())) {
-        setTimeout(startTour, 1200);
+    // Give Clerk time to finish loading the signed-in user.
+    if (!user) {
+      if (clerkWaitAttempts < 20) {
+        clerkWaitAttempts++;
+        setTimeout(initializeTour, 1000);
       }
+      return;
+    }
+
+    autoStartChecked = true;
+
+    const createdAt = user.createdAt;
+
+    if (!createdAt) return;
+
+    const accountAge = Date.now() - new Date(createdAt).getTime();
+
+    const isNewAccount =
+      Number.isFinite(accountAge) &&
+      accountAge >= 0 &&
+      accountAge < 24 * 60 * 60 * 1000;
+
+    if (isNewAccount && !localStorage.getItem(storageKey())) {
+      setTimeout(startTour, 1200);
     }
   }
 
-  // Wait until the authenticated application is visible.
   window.addEventListener('load', () => {
     setTimeout(initializeTour, 1500);
   });
 
-  // Also expose a safe restart option after the app is opened.
-  const observer = new MutationObserver(() => {
-    const app = document.getElementById('app-shell');
-
-    if (app && app.style.display !== 'none') {
-      createTour();
-    }
-  });
+  const observer = new MutationObserver(initializeTour);
 
   observer.observe(document.body, {
     attributes: true,
     subtree: true,
     attributeFilter: ['style']
   });
-
-})();
 	</script>
 </body>
 </html>
