@@ -1604,25 +1604,35 @@
       sessionStorage.removeItem(AURUM_REGISTRATION_KEY);
       sessionStorage.removeItem('aurum_ref_code');
 
-              AURUM.ProfileCache.clear();
-        App.user = window.Clerk.user;
+                    AURUM.ProfileCache.clear();
+      App.user = window.Clerk.user;
 
-        const organizationHandled =
+      let organizationHandled = false;
+
+      try {
+        organizationHandled =
           await checkOrganizationAccountStatus();
+      } catch (organizationError) {
+        console.warn(
+          'Organization status check unavailable:',
+          organizationError.message
+        );
+      }
 
-        if (!organizationHandled) {
-          await Promise.all([
-            App.loadUserProfile(),
-            App.loadWalletBalance()
-          ]);
+      if (!organizationHandled) {
+        await Promise.all([
+          App.loadUserProfile(),
+          App.loadWalletBalance()
+        ]);
 
-          App.showApp();
-		}
+        App.showApp();
+      }
 
       const recovery = document.getElementById('account-recovery');
-      if (recovery) recovery.style.display = 'none';
 
-      App.showApp();
+      if (recovery) {
+        recovery.style.display = 'none';
+	  }
     }
 
     async function retryAurumRegistration() {
@@ -1799,9 +1809,19 @@
               return;
             }
 
-            /* Existing authenticated account */
-                        const organizationHandled =
-              await checkOrganizationAccountStatus();
+                        /* Organization status must not block existing accounts
+               if the organization service is temporarily unavailable. */
+            let organizationHandled = false;
+
+            try {
+              organizationHandled =
+                await checkOrganizationAccountStatus();
+            } catch (organizationError) {
+              console.warn(
+                'Organization status check unavailable:',
+                organizationError.message
+              );
+            }
 
             if (organizationHandled) return;
 
