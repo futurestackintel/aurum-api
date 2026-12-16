@@ -259,112 +259,209 @@ window.WorkPage = {
           <div id="work-detail-content"></div>
         </section>
 
-        <!-- Create opportunity modal -->
-        <div class="work-modal" id="work-create-modal" hidden>
-          <div class="work-modal-card">
-            <div class="work-modal-heading">
-              <div>
-                <p class="work-modal-eyebrow">CLIENT WORKSPACE</p>
-                <h3>Create an opportunity</h3>
-                <p>Tell the community what you need help with.</p>
-              </div>
-              <button class="work-close" data-work-close="work-create-modal" aria-label="Close">×</button>
-            </div>
+        
+              <!-- Create opportunity wizard -->
+<div class="work-modal" id="work-create-modal" hidden>
+  <div class="work-modal-card work-create-card">
 
-            <form id="work-create-form">
-              <label class="input-group">
-                <span class="input-label">Opportunity title</span>
-                <input class="input" name="title" minlength="5" maxlength="160" required
-                  placeholder="What do you need done?" />
-              </label>
+    <div class="work-modal-heading">
+      <div>
+        <p class="work-modal-eyebrow">AURUM / WORK</p>
+        <h3>Create an opportunity</h3>
+        <p>Bring the right people together for your next project.</p>
+      </div>
+      <button class="work-close" data-work-close="work-create-modal"
+        aria-label="Close">×</button>
+    </div>
 
-              <label class="input-group">
-                <span class="input-label">Description</span>
-                <textarea class="input" name="description" minlength="20" maxlength="12000"
-                  rows="5" required placeholder="Describe the work, expectations and deliverables."></textarea>
-              </label>
+    <div class="work-create-progress">
+      <div class="work-create-progress-top">
+        <span id="work-step-label">STEP 01 OF 05</span>
+        <span id="work-step-title">The opportunity</span>
+      </div>
+      <div class="work-progress-track">
+        <span id="work-progress-fill"></span>
+      </div>
+      <div class="work-step-dots">
+        <span class="active"></span>
+        <span></span>
+        <span></span>
+        <span></span>
+        <span></span>
+      </div>
+    </div>
 
-              <div class="work-form-grid">
-                <label class="input-group">
-                  <span class="input-label">Category</span>
-                  <input class="input" name="category" maxlength="80" placeholder="e.g. Design" />
-                </label>
-                <label class="input-group">
-  <span class="input-label">Project settlement currency</span>
-  <select class="input" name="currency" required>
-    <option value="NGN" selected>NGN — Nigerian Naira</option>
-    <option value="USD">USD — US Dollar</option>
-    <option value="GHS">GHS — Ghanaian Cedi</option>
-    <option value="KES">KES — Kenyan Shilling</option>
-    <option value="ZAR">ZAR — South African Rand</option>
-  </select>
-  <small>
-    The selected currency determines the payment wallet and Crew settlement currency.
-    AURUM does not automatically convert currencies.
-  </small>
-</label>
-</div>
+    <form id="work-create-form" novalidate>
 
-              <label class="input-group">
-                <span class="input-label">Applicant eligibility</span>
-                <select class="input" name="applicant_eligibility">
-                  <option value="individuals">Individuals</option>
-                  <option value="crews">Crews</option>
-                  <option value="both">Individuals and Crews</option>
-                </select>
-              </label>
-
-              <label class="input-group">
-                <span class="input-label">Pricing model</span>
-                <select class="input" name="pricing_model" id="work-pricing-model">
-                  <option value="fixed">Fixed price</option>
-                  <option value="hourly">Hourly</option>
-                </select>
-              </label>
-
-              <div id="work-fixed-fields">
-                <label class="input-group">
-                  <span class="input-label">Total fixed budget (major currency units)</span>
-                  <input class="input" name="fixed_budget" type="number" min="0.01"
-                    step="0.01" required />
-                </label>
-              </div>
-
-              <div id="work-hourly-fields" hidden>
-                <label class="input-group">
-                  <span class="input-label">Hourly rate (major currency units)</span>
-                  <input class="input" name="hourly_rate" type="number" min="0.01" step="0.01" />
-                </label>
-                <label class="input-group">
-                  <span class="input-label">Maximum spending limit (major currency units)</span>
-                  <input class="input" name="spending_limit" type="number" min="0.01" step="0.01" />
-                </label>
-              </div>
-
-              <label class="work-check">
-                <input type="checkbox" name="multi_hire_enabled" id="work-multi-hire" />
-                Allow multiple hires
-              </label>
-
-              <label class="input-group" id="work-capacity-field" hidden>
-                <span class="input-label">Maximum number of hires</span>
-                <input class="input" name="hire_capacity" type="number" min="2" max="100" value="2" />
-              </label>
-
-              <p class="work-notice">
-                Publishing an opportunity does not reserve funds or create escrow.
-                Payment arrangements are handled separately under AURUM's approved financial architecture.
-              </p>
-
-              <p class="work-message" id="work-create-message" role="status"></p>
-
-              <div class="work-form-actions">
-                <button type="button" class="btn btn-ghost" data-work-close="work-create-modal">Cancel</button>
-                <button type="submit" class="btn btn-primary">Create and publish</button>
-              </div>
-            </form>
-          </div>
+      <!-- STEP 1 -->
+      <section class="work-create-step active" data-create-step="1">
+        <div class="work-step-intro">
+          <span>01 / THE BASICS</span>
+          <h4>What are we working on?</h4>
+          <p>Give your opportunity a clear identity and explain what needs to be done.</p>
         </div>
+
+        <label class="input-group">
+          <span class="input-label">Opportunity title</span>
+          <input class="input" name="title" minlength="5" maxlength="160"
+            required placeholder="e.g. Design a modern business website" />
+        </label>
+
+        <label class="input-group">
+          <span class="input-label">Description</span>
+          <textarea class="input" name="description" minlength="20"
+            maxlength="12000" rows="6" required
+            placeholder="Describe the work, expectations and deliverables."></textarea>
+        </label>
+
+        <label class="input-group">
+          <span class="input-label">Category</span>
+          <input class="input" name="category" maxlength="80"
+            placeholder="e.g. Design, Development, Marketing" />
+        </label>
+      </section>
+
+      <!-- STEP 2 -->
+      <section class="work-create-step" data-create-step="2" hidden>
+        <div class="work-step-intro">
+          <span>02 / WHO CAN APPLY</span>
+          <h4>Who should work on this?</h4>
+          <p>Choose who is eligible to submit an application.</p>
+        </div>
+
+        <label class="input-group">
+          <span class="input-label">Applicant eligibility</span>
+          <select class="input" name="applicant_eligibility">
+            <option value="individuals">Individuals</option>
+            <option value="crews">Crews</option>
+            <option value="both">Individuals and Crews</option>
+          </select>
+        </label>
+
+        <div class="work-choice-note">
+          <strong>Individuals</strong>
+          <p>Work with a skilled professional directly.</p>
+        </div>
+
+        <div class="work-choice-note">
+          <strong>Crews</strong>
+          <p>Allow organized professional teams to apply.</p>
+        </div>
+      </section>
+
+      <!-- STEP 3 -->
+      <section class="work-create-step" data-create-step="3" hidden>
+        <div class="work-step-intro">
+          <span>03 / COMPENSATION</span>
+          <h4>Set the compensation.</h4>
+          <p>Choose how the successful applicant will be compensated.</p>
+        </div>
+
+        <label class="input-group">
+          <span class="input-label">Pricing model</span>
+          <select class="input" name="pricing_model" id="work-pricing-model">
+            <option value="fixed">Fixed price</option>
+            <option value="hourly">Hourly</option>
+          </select>
+        </label>
+
+        <label class="input-group">
+          <span class="input-label">Settlement currency</span>
+          <select class="input" name="currency" required>
+            <option value="NGN" selected>NGN — Nigerian Naira</option>
+            <option value="USD">USD — US Dollar</option>
+            <option value="GHS">GHS — Ghanaian Cedi</option>
+            <option value="KES">KES — Kenyan Shilling</option>
+            <option value="ZAR">ZAR — South African Rand</option>
+          </select>
+          <small>
+            The selected currency determines the payment wallet and Crew
+            settlement currency. AURUM does not automatically convert currencies.
+          </small>
+        </label>
+
+        <div id="work-fixed-fields">
+          <label class="input-group">
+            <span class="input-label">Total fixed budget</span>
+            <input class="input" name="fixed_budget" type="number"
+              min="0.01" step="0.01" required placeholder="Enter your budget" />
+          </label>
+        </div>
+
+        <div id="work-hourly-fields" hidden>
+          <label class="input-group">
+            <span class="input-label">Hourly rate</span>
+            <input class="input" name="hourly_rate" type="number"
+              min="0.01" step="0.01" placeholder="Enter hourly rate" />
+          </label>
+
+          <label class="input-group">
+            <span class="input-label">Maximum spending limit</span>
+            <input class="input" name="spending_limit" type="number"
+              min="0.01" step="0.01" placeholder="Enter spending limit" />
+          </label>
+        </div>
+      </section>
+
+      <!-- STEP 4 -->
+      <section class="work-create-step" data-create-step="4" hidden>
+        <div class="work-step-intro">
+          <span>04 / HIRING</span>
+          <h4>How many people do you need?</h4>
+          <p>Choose whether this opportunity is for one hire or multiple hires.</p>
+        </div>
+
+        <label class="work-check work-multi-hire-choice">
+          <input type="checkbox" name="multi_hire_enabled" id="work-multi-hire" />
+          <span>
+            <strong>Allow multiple hires</strong>
+            <small>Allow more than one applicant to be selected.</small>
+          </span>
+        </label>
+
+        <label class="input-group" id="work-capacity-field" hidden>
+          <span class="input-label">Maximum number of hires</span>
+          <input class="input" name="hire_capacity" type="number"
+            min="2" max="100" value="2" />
+        </label>
+
+        <div class="work-notice">
+          Publishing an opportunity does not reserve funds or create escrow.
+          Payment arrangements are handled separately under AURUM's
+          approved financial architecture.
+        </div>
+      </section>
+
+      <!-- STEP 5 -->
+      <section class="work-create-step" data-create-step="5" hidden>
+        <div class="work-step-intro">
+          <span>05 / FINAL REVIEW</span>
+          <h4>Ready to publish?</h4>
+          <p>Review your opportunity before making it available to the AURUM community.</p>
+        </div>
+
+        <div id="work-create-review" class="work-create-review"></div>
+      </section>
+
+      <p class="work-message" id="work-create-message" role="status"></p>
+
+      <div class="work-form-actions work-wizard-actions">
+        <button type="button" class="btn btn-ghost"
+          id="work-create-back" hidden>← Back</button>
+
+        <button type="button" class="btn btn-ghost"
+          data-work-close="work-create-modal">Cancel</button>
+
+        <button type="button" class="btn btn-primary"
+          id="work-create-next">Continue →</button>
+
+        <button type="submit" class="btn btn-primary"
+          id="work-create-submit" hidden>Publish opportunity</button>
+      </div>
+
+    </form>
+  </div>
+</div>
 
         <!-- Application modal -->
         <div class="work-modal" id="work-apply-modal" hidden>
@@ -405,6 +502,16 @@ window.WorkPage = {
 
   bindEvents() {
     this.container.addEventListener('click', event => {
+		      if (event.target.closest('#work-create-next')) {
+        if (!this.validateCreateStep(this.createStep)) return;
+        this.showCreateStep(this.createStep + 1);
+        return;
+      }
+
+      if (event.target.closest('#work-create-back')) {
+        this.showCreateStep(this.createStep - 1);
+        return;
+	  }
       const tab = event.target.closest('[data-work-tab]');
 	 if (event.target.closest('#work-explore-button')) {
         this.container.querySelector('#work-search')?.focus();
@@ -416,6 +523,7 @@ window.WorkPage = {
       }
 
       if (event.target.closest('#work-create-open-manage')) {
+		  this.showCreateStep(1);
         this.modal('work-create-modal', true);
         return;
       }
@@ -476,8 +584,17 @@ window.WorkPage = {
       }
     });
 
-    this.container.querySelector('#work-create-form').addEventListener('submit', event => {
+        this.container.querySelector('#work-create-form').addEventListener('submit', event => {
       event.preventDefault();
+
+      for (let step = 1; step <= 4; step++) {
+        if (!this.validateCreateStep(step)) {
+          this.showCreateStep(step);
+          this.validateCreateStep(step);
+          return;
+        }
+      }
+
       this.createOpportunity(event.currentTarget);
     });
 
@@ -522,7 +639,116 @@ window.WorkPage = {
     this.container.querySelector('#work-manage-panel').hidden = panel !== 'manage';
     this.container.querySelector('#work-detail-panel').hidden = panel !== 'detail';
   },
-	
+
+	  createStep: 1,
+
+  showCreateStep(step) {
+    const total = 5;
+    this.createStep = Math.max(1, Math.min(total, step));
+
+    this.container.querySelectorAll('[data-create-step]').forEach(section => {
+      const active = Number(section.dataset.createStep) === this.createStep;
+      section.hidden = !active;
+      section.classList.toggle('active', active);
+    });
+
+    const titles = [
+      'The opportunity',
+      'Who can apply',
+      'Compensation',
+      'Hiring',
+      'Final review'
+    ];
+
+    this.container.querySelector('#work-step-label').textContent =
+      `STEP ${String(this.createStep).padStart(2, '0')} OF 05`;
+
+    this.container.querySelector('#work-step-title').textContent =
+      titles[this.createStep - 1];
+
+    this.container.querySelector('#work-progress-fill').style.width =
+      `${(this.createStep / total) * 100}%`;
+
+    this.container.querySelectorAll('.work-step-dots span').forEach((dot, index) => {
+      dot.classList.toggle('active', index < this.createStep);
+    });
+
+    this.container.querySelector('#work-create-back').hidden =
+      this.createStep === 1;
+
+    this.container.querySelector('#work-create-next').hidden =
+      this.createStep === total;
+
+    this.container.querySelector('#work-create-submit').hidden =
+      this.createStep !== total;
+
+    if (this.createStep === total) this.updateCreateReview();
+
+    this.container.querySelector('#work-create-message').textContent = '';
+  },
+
+  validateCreateStep(step) {
+    const section = this.container.querySelector(
+      `[data-create-step="${step}"]`
+    );
+
+    const fields = [...section.querySelectorAll('input, textarea, select')];
+
+    for (const field of fields) {
+      if (field.disabled || field.type === 'checkbox') continue;
+      if (!field.checkValidity()) {
+        field.reportValidity();
+        return false;
+      }
+    }
+
+    return true;
+  },
+
+  updateCreateReview() {
+    const form = this.container.querySelector('#work-create-form');
+    const data = new FormData(form);
+
+    const currency = data.get('currency');
+    const hourly = data.get('pricing_model') === 'hourly';
+    const multiHire = data.get('multi_hire_enabled') === 'on';
+
+    const amount = hourly
+      ? `${this.escape(data.get('hourly_rate'))} / hour`
+      : this.escape(data.get('fixed_budget'));
+
+    const rows = [
+      ['Title', data.get('title')],
+      ['Category', data.get('category') || 'Not specified'],
+      ['Applicants', {
+        individuals: 'Individuals',
+        crews: 'Crews',
+        both: 'Individuals and Crews'
+      }[data.get('applicant_eligibility')]],
+      ['Pricing', hourly ? 'Hourly' : 'Fixed price'],
+      ['Currency', currency],
+      [hourly ? 'Hourly rate' : 'Fixed budget', amount],
+      ...(hourly ? [['Spending limit', this.escape(data.get('spending_limit'))]] : []),
+      ['Hiring', multiHire
+        ? `Multiple hires — maximum ${this.escape(data.get('hire_capacity'))}`
+        : 'Single hire']
+    ];
+
+    this.container.querySelector('#work-create-review').innerHTML = `
+      <div class="work-review-description">
+        <span>OPPORTUNITY DESCRIPTION</span>
+        <p>${this.escape(data.get('description'))}</p>
+      </div>
+      <div class="work-review-grid">
+        ${rows.map(([label, value]) => `
+          <div class="work-review-item">
+            <small>${this.escape(label)}</small>
+            <strong>${this.escape(value)}</strong>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  },
 	
   updatePricingFields() {
     const hourly = this.container.querySelector('#work-pricing-model').value === 'hourly';
