@@ -1134,8 +1134,8 @@ export default {
         (await handleTipsRoutes(pathname, request, env))                      ||
         (await handleSubscriptionRoutes(pathname, request, env))              ||
         (await handleChallengePaymentRoutes(pathname, request, env))          ||
-        (await handleFoundingRoutes(pathname, request, env))   
-		          (await handleMarketingRoutes(pathname, request, env))                ||
+        (await handleFoundingRoutes(pathname, request, env))
+(await handleMarketingRoutes(pathname, request, env)) ||
         (await handleLeagueRoutes(pathname, request.method, request, env))    ||
         (await handleBadgeRoutes(pathname, request.method, request, env))     ||
         (await handlePostRoutes(pathname, request.method, request, env))      ||
