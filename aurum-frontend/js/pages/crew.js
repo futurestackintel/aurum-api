@@ -2376,7 +2376,15 @@ window.CrewPage = {
           <div class="crew-profile-logo">${logo}</div>
 
           <div class="crew-profile-heading">
-            <h2>${this.escape(profile.name)}</h2>
+            <h2>
+  ${this.escape(profile.name)}
+  ${
+    profile.creator_account_type === 'organization' &&
+    profile.creator_verified
+      ? '<span class="organization-verified-mark" title="Created by a verified AURUM organization">✓</span>'
+      : ''
+  }
+</h2>
             <p>${this.escape(profile.tagline || 'Professional AURUM Crew')}</p>
           </div>
 
