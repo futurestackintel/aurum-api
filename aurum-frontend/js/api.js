@@ -230,6 +230,8 @@ const LedgerMediaAPI = {
 const AuthAPI = {
   register: (data) => apiRequest('POST', '/api/auth/register', data, true),
   me:       ()     => apiRequest('GET',  '/api/auth/me'),
+  acceptLegal: (data) =>
+    apiRequest('POST', '/api/auth/legal-acceptance', data, true),
 };
 
 const OrganizationAPI = {
