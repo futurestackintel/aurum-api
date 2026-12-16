@@ -149,6 +149,582 @@ export async function handleAdminRoutes(path, method, request, env) {
   const admin = await requireAdmin(request, env);
   if (admin.error) return json({ error: admin.error }, 403);
 	  // ============================================================
+  // MARKETER ADMINISTRATION
+  // ============================================================
+
+  // GET /api/admin/marketers/applications
+  if (path === '/api/admin/marketers/applications' && method === 'GET') {
+    const url = new URL(request.url);
+    const status = url.searchParams.get('status') || 'pending';
+
+    if (!['pending', 'approved', 'rejected', 'all'].includes(status)) {
+      return json({ error: 'Invalid application status.' }, 400);
+    }
+
+    try {
+      const { results } = await env.DB.prepare(`
+        SELECT
+          ma.id,
+          ma.user_id,
+          u.username,
+          u.display_name,
+          u.email,
+          u.referral_code,
+          ma.promotion_channels_json,
+          ma.audience_description,
+          ma.application_note,
+          ma.status,
+          ma.review_note,
+          ma.reviewed_by,
+          ma.reviewed_at,
+          ma.created_at
+        FROM marketer_applications ma
+        INNER JOIN users u ON u.id = ma.user_id
+        WHERE (? = 'all' OR ma.status = ?)
+        ORDER BY ma.created_at DESC
+        LIMIT 200
+      `).bind(status, status).all();
+
+      const applications = (results || []).map(row => {
+        let channels = [];
+        try {
+          channels = JSON.parse(row.promotion_channels_json || '[]');
+        } catch {
+          channels = [];
+        }
+
+        return {
+          ...row,
+          promotion_channels_json: undefined,
+          promotion_channels: channels,
+        };
+      });
+
+      return json({ applications });
+    } catch (err) {
+      console.error('Marketer applications retrieval failed:', err);
+      return json({ error: 'Unable to retrieve marketer applications.' }, 500);
+    }
+  }
+
+  // POST /api/admin/marketers/applications/:id/approve|reject
+  const marketerApplicationMatch = path.match(
+    /^\/api\/admin\/marketers\/applications\/([^/]+)\/(approve|reject)$/
+  );
+
+  if (marketerApplicationMatch && method === 'POST') {
+    const applicationId = marketerApplicationMatch[1];
+    const decision = marketerApplicationMatch[2];
+
+    let body = {};
+    try {
+      body = await request.json();
+    } catch {
+      body = {};
+    }
+
+    const reviewNote = String(body.review_note || '').trim();
+
+    if (decision === 'reject' && reviewNote.length < 10) {
+      return json({
+        error: 'A rejection reason of at least 10 characters is required.',
+      }, 400);
+    }
+
+    try {
+      const application = await env.DB.prepare(`
+        SELECT id, user_id, status
+        FROM marketer_applications
+        WHERE id = ?
+          AND status = 'pending'
+      `).bind(applicationId).first();
+
+      if (!application) {
+        return json({ error: 'Pending marketer application not found.' }, 404);
+      }
+
+      const now = new Date().toISOString();
+
+      if (decision === 'reject') {
+        const result = await env.DB.prepare(`
+          UPDATE marketer_applications
+          SET
+            status = 'rejected',
+            review_note = ?,
+            reviewed_by = ?,
+            reviewed_at = ?,
+            updated_at = ?
+          WHERE id = ?
+            AND status = 'pending'
+        `).bind(
+          reviewNote,
+          admin.id,
+          now,
+          now,
+          applicationId
+        ).run();
+
+        if (result.meta?.changes !== 1) {
+          return json({ error: 'This application has already been reviewed.' }, 409);
+        }
+
+        await auditAdminAction(
+          request, env, admin,
+          'marketer.application_rejected',
+          'marketer_application',
+          applicationId
+        );
+
+        return json({ success: true, status: 'rejected' });
+      }
+
+      const statements = [
+        env.DB.prepare(`
+          UPDATE marketer_applications
+          SET
+            status = 'approved',
+            review_note = ?,
+            reviewed_by = ?,
+            reviewed_at = ?,
+            updated_at = ?
+          WHERE id = ?
+            AND status = 'pending'
+        `).bind(
+          reviewNote || 'Application approved.',
+          admin.id,
+          now,
+          now,
+          applicationId
+        ),
+
+        env.DB.prepare(`
+          INSERT INTO marketers (
+            user_id,
+            status,
+            approved_by,
+            approved_at,
+            created_at,
+            updated_at
+          )
+          SELECT
+            user_id,
+            'active',
+            ?,
+            ?,
+            ?,
+            ?
+          FROM marketer_applications
+          WHERE id = ?
+            AND status = 'approved'
+          ON CONFLICT(user_id) DO UPDATE SET
+            status = 'active',
+            approved_by = excluded.approved_by,
+            approved_at = excluded.approved_at,
+            updated_at = excluded.updated_at
+        `).bind(
+          admin.id,
+          now,
+          now,
+          now,
+          applicationId
+        ),
+      ];
+
+      await env.DB.batch(statements);
+
+      const activated = await env.DB.prepare(`
+        SELECT
+          ma.status AS application_status,
+          m.status AS marketer_status
+        FROM marketer_applications ma
+        LEFT JOIN marketers m ON m.user_id = ma.user_id
+        WHERE ma.id = ?
+      `).bind(applicationId).first();
+
+      if (
+        activated?.application_status !== 'approved' ||
+        activated?.marketer_status !== 'active'
+      ) {
+        return json({ error: 'Marketer approval could not be confirmed.' }, 500);
+      }
+
+      await auditAdminAction(
+        request, env, admin,
+        'marketer.application_approved',
+        'marketer_application',
+        applicationId
+      );
+
+      return json({ success: true, status: 'approved' });
+
+    } catch (err) {
+      console.error('Marketer application review failed:', err);
+      return json({ error: 'Unable to review this marketer application.' }, 500);
+    }
+  }
+
+  // GET /api/admin/marketers/settings
+  if (path === '/api/admin/marketers/settings' && method === 'GET') {
+    try {
+      const { results } = await env.DB.prepare(`
+        SELECT
+          fc.currency_code,
+          fc.minor_unit_exponent,
+          COALESCE(rcs.commission_rate_bps, 0) AS commission_rate_bps,
+          COALESCE(rcs.minimum_payout_minor, 0) AS minimum_payout_minor,
+          COALESCE(rcs.is_enabled, 0) AS is_enabled,
+          rcs.updated_by,
+          rcs.updated_at
+        FROM financial_currencies fc
+        LEFT JOIN referral_commission_settings rcs
+          ON rcs.currency_code = fc.currency_code
+        ORDER BY fc.currency_code
+      `).all();
+
+      return json({ settings: results || [] });
+    } catch (err) {
+      console.error('Marketer settings retrieval failed:', err);
+      return json({ error: 'Unable to retrieve commission settings.' }, 500);
+    }
+  }
+
+  // PUT /api/admin/marketers/settings/:currencyCode
+  const marketerSettingMatch = path.match(
+    /^\/api\/admin\/marketers\/settings\/([A-Za-z]{3})$/
+  );
+
+  if (marketerSettingMatch && method === 'PUT') {
+    let body;
+
+    try {
+      body = await request.json();
+    } catch {
+      return json({ error: 'Invalid request body.' }, 400);
+    }
+
+    const currencyCode = marketerSettingMatch[1].toUpperCase();
+    const rateBps = body.commission_rate_bps;
+    const minimumPayoutMinor = body.minimum_payout_minor;
+    const enabled = body.is_enabled;
+
+    if (
+      !Number.isInteger(rateBps) ||
+      rateBps < 0 ||
+      rateBps > 10000 ||
+      !Number.isSafeInteger(minimumPayoutMinor) ||
+      minimumPayoutMinor < 0 ||
+      typeof enabled !== 'boolean'
+    ) {
+      return json({
+        error: 'Provide a valid commission rate, minimum payout and enabled setting.',
+      }, 400);
+    }
+
+    if (enabled && (rateBps <= 0 || minimumPayoutMinor <= 0)) {
+      return json({
+        error: 'A positive commission rate and minimum payout are required before enabling commissions.',
+      }, 400);
+    }
+
+    try {
+      const currency = await env.DB.prepare(`
+        SELECT currency_code
+        FROM financial_currencies
+        WHERE currency_code = ?
+      `).bind(currencyCode).first();
+
+      if (!currency) {
+        return json({ error: 'Unsupported AURUM settlement currency.' }, 400);
+      }
+
+      const now = new Date().toISOString();
+
+      await env.DB.prepare(`
+        INSERT INTO referral_commission_settings (
+          currency_code,
+          commission_rate_bps,
+          minimum_payout_minor,
+          is_enabled,
+          updated_by,
+          created_at,
+          updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(currency_code) DO UPDATE SET
+          commission_rate_bps = excluded.commission_rate_bps,
+          minimum_payout_minor = excluded.minimum_payout_minor,
+          is_enabled = excluded.is_enabled,
+          updated_by = excluded.updated_by,
+          updated_at = excluded.updated_at
+      `).bind(
+        currencyCode,
+        rateBps,
+        minimumPayoutMinor,
+        enabled ? 1 : 0,
+        admin.id,
+        now,
+        now
+      ).run();
+
+      await auditAdminAction(
+        request, env, admin,
+        'marketer.commission_settings_updated',
+        'currency',
+        currencyCode
+      );
+
+      return json({
+        success: true,
+        currency_code: currencyCode,
+        commission_rate_bps: rateBps,
+        minimum_payout_minor: minimumPayoutMinor,
+        is_enabled: enabled,
+      });
+
+    } catch (err) {
+      console.error('Marketer settings update failed:', err);
+      return json({ error: 'Unable to update commission settings.' }, 500);
+    }
+  }
+
+  // GET /api/admin/marketers/payouts
+  if (path === '/api/admin/marketers/payouts' && method === 'GET') {
+    const url = new URL(request.url);
+    const status = url.searchParams.get('status') || 'requested';
+
+    if (!['requested', 'approved', 'paid', 'rejected', 'cancelled', 'all'].includes(status)) {
+      return json({ error: 'Invalid payout status.' }, 400);
+    }
+
+    try {
+      const { results } = await env.DB.prepare(`
+        SELECT
+          p.id,
+          p.marketer_id,
+          u.username,
+          u.display_name,
+          u.email,
+          u.referral_code,
+          p.currency_code,
+          p.amount_minor,
+          p.status,
+          p.requested_at,
+          p.payment_due_at,
+          p.reviewed_by,
+          p.reviewed_at,
+          p.paid_by,
+          p.paid_at,
+          p.external_payment_reference,
+          p.admin_note,
+          COUNT(pi.commission_id) AS commission_count
+        FROM marketer_payout_requests p
+        INNER JOIN users u ON u.id = p.marketer_id
+        LEFT JOIN marketer_payout_items pi ON pi.payout_request_id = p.id
+        WHERE (? = 'all' OR p.status = ?)
+        GROUP BY p.id
+        ORDER BY
+          CASE WHEN p.status IN ('requested', 'approved') THEN 0 ELSE 1 END,
+          p.requested_at ASC
+        LIMIT 200
+      `).bind(status, status).all();
+
+      return json({ payouts: results || [] });
+    } catch (err) {
+      console.error('Marketer payouts retrieval failed:', err);
+      return json({ error: 'Unable to retrieve marketer payout requests.' }, 500);
+    }
+  }
+
+  // POST /api/admin/marketers/payouts/:id/approve|paid|reject
+  const marketerPayoutMatch = path.match(
+    /^\/api\/admin\/marketers\/payouts\/([^/]+)\/(approve|paid|reject)$/
+  );
+
+  if (marketerPayoutMatch && method === 'POST') {
+    const payoutId = marketerPayoutMatch[1];
+    const action = marketerPayoutMatch[2];
+
+    let body = {};
+    try {
+      body = await request.json();
+    } catch {
+      body = {};
+    }
+
+    const now = new Date().toISOString();
+
+    try {
+      const payout = await env.DB.prepare(`
+        SELECT id, status
+        FROM marketer_payout_requests
+        WHERE id = ?
+      `).bind(payoutId).first();
+
+      if (!payout) {
+        return json({ error: 'Payout request not found.' }, 404);
+      }
+
+      if (action === 'approve') {
+        if (payout.status !== 'requested') {
+          return json({ error: 'Only requested payouts can be approved.' }, 409);
+        }
+
+        const result = await env.DB.prepare(`
+          UPDATE marketer_payout_requests
+          SET
+            status = 'approved',
+            reviewed_by = ?,
+            reviewed_at = ?,
+            admin_note = ?,
+            updated_at = ?
+          WHERE id = ?
+            AND status = 'requested'
+        `).bind(
+          admin.id,
+          now,
+          String(body.admin_note || '').trim() || null,
+          now,
+          payoutId
+        ).run();
+
+        if (result.meta?.changes !== 1) {
+          return json({ error: 'Payout status changed. Refresh and try again.' }, 409);
+        }
+
+        await auditAdminAction(
+          request, env, admin,
+          'marketer.payout_approved',
+          'marketer_payout',
+          payoutId
+        );
+
+        return json({ success: true, status: 'approved' });
+      }
+
+      if (action === 'paid') {
+        if (payout.status !== 'approved') {
+          return json({ error: 'Only approved payouts can be marked as paid.' }, 409);
+        }
+
+        const paymentReference = String(
+          body.external_payment_reference || ''
+        ).trim();
+
+        if (paymentReference.length < 3 || paymentReference.length > 200) {
+          return json({
+            error: 'A valid external payment reference is required.',
+          }, 400);
+        }
+
+        const result = await env.DB.prepare(`
+          UPDATE marketer_payout_requests
+          SET
+            status = 'paid',
+            paid_by = ?,
+            paid_at = ?,
+            external_payment_reference = ?,
+            admin_note = ?,
+            updated_at = ?
+          WHERE id = ?
+            AND status = 'approved'
+        `).bind(
+          admin.id,
+          now,
+          paymentReference,
+          String(body.admin_note || '').trim() || null,
+          now,
+          payoutId
+        ).run();
+
+        if (result.meta?.changes !== 1) {
+          return json({ error: 'Payout status changed. Refresh and try again.' }, 409);
+        }
+
+        await auditAdminAction(
+          request, env, admin,
+          'marketer.payout_marked_paid',
+          'marketer_payout',
+          payoutId
+        );
+
+        return json({
+          success: true,
+          status: 'paid',
+          external_payment_reference: paymentReference,
+        });
+      }
+
+      // Rejection releases attached commissions for a future request.
+      if (!['requested', 'approved'].includes(payout.status)) {
+        return json({
+          error: 'Only requested or approved payouts can be rejected.',
+        }, 409);
+      }
+
+      const rejectionNote = String(body.admin_note || '').trim();
+
+      if (rejectionNote.length < 10) {
+        return json({
+          error: 'A rejection reason of at least 10 characters is required.',
+        }, 400);
+      }
+
+      await env.DB.batch([
+        env.DB.prepare(`
+          UPDATE marketer_payout_requests
+          SET
+            status = 'rejected',
+            reviewed_by = ?,
+            reviewed_at = ?,
+            admin_note = ?,
+            updated_at = ?
+          WHERE id = ?
+            AND status IN ('requested', 'approved')
+        `).bind(
+          admin.id,
+          now,
+          rejectionNote,
+          now,
+          payoutId
+        ),
+
+        env.DB.prepare(`
+          DELETE FROM marketer_payout_items
+          WHERE payout_request_id = ?
+            AND EXISTS (
+              SELECT 1
+              FROM marketer_payout_requests
+              WHERE id = ?
+                AND status = 'rejected'
+            )
+        `).bind(payoutId, payoutId),
+      ]);
+
+      const rejected = await env.DB.prepare(`
+        SELECT status
+        FROM marketer_payout_requests
+        WHERE id = ?
+      `).bind(payoutId).first();
+
+      if (rejected?.status !== 'rejected') {
+        return json({ error: 'Payout rejection could not be confirmed.' }, 409);
+      }
+
+      await auditAdminAction(
+        request, env, admin,
+        'marketer.payout_rejected',
+        'marketer_payout',
+        payoutId
+      );
+
+      return json({ success: true, status: 'rejected' });
+
+    } catch (err) {
+      console.error('Marketer payout action failed:', err);
+      return json({ error: 'Unable to update this payout request.' }, 500);
+    }
+		  }
+	  // ============================================================
   // ORGANIZATION VERIFICATION QUEUE
   // ============================================================
 
