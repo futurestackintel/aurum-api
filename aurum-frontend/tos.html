@@ -3,422 +3,1156 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Terms of Service — AURUM</title>
-  <meta name="description" content="AURUM Terms of Service. Read before using the platform." />
+  <meta name="description" content="Read the Terms and Conditions governing access to and use of the AURUM platform." />
+  <meta name="theme-color" content="#0A0A0A" />
+  <title>Terms and Conditions | AURUM</title>
+
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=DM+Sans:wght@300;400;500&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500;600&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
 
   <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
 
     :root {
-      --bg:      #0A0A0A;
+      --bg: #090909;
       --surface: #111111;
-      --gold:    #C9A84C;
-      --white:   #F5F5F0;
-      --muted:   #6B6B6B;
-      --subtle:  #1A1A1A;
-      --border:  rgba(201,168,76,0.12);
-      --font-display: 'Cormorant Garamond', Georgia, serif;
-      --font-body:    'DM Sans', system-ui, sans-serif;
-      --font-mono:    'JetBrains Mono', monospace;
+      --surface-light: #171717;
+      --gold: #C9A84C;
+      --gold-soft: rgba(201, 168, 76, 0.12);
+      --text: #F4F1E9;
+      --muted: #A09B90;
+      --border: rgba(201, 168, 76, 0.17);
+      --display: 'Cormorant Garamond', Georgia, serif;
+      --body: 'DM Sans', Arial, sans-serif;
     }
 
     body {
       background: var(--bg);
-      color: var(--white);
-      font-family: var(--font-body);
-      font-weight: 300;
-      line-height: 1.7;
+      color: var(--text);
+      font-family: var(--body);
+      line-height: 1.75;
       -webkit-font-smoothing: antialiased;
     }
 
-    nav {
+    a {
+      color: var(--gold);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    .topbar {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 24px 40px;
+      padding: 22px 7%;
       border-bottom: 1px solid var(--border);
     }
 
-    .nav-logo {
-      font-family: var(--font-display);
-      font-size: 1.4rem;
+    .logo {
+      color: var(--gold);
+      font-family: var(--display);
+      font-size: 1.65rem;
       font-weight: 500;
       letter-spacing: 0.25em;
-      color: var(--gold);
-      text-decoration: none;
     }
 
-    .nav-back {
-      font-size: 0.75rem;
+    .back-link {
       color: var(--muted);
-      text-decoration: none;
-      letter-spacing: 0.1em;
-      transition: color 0.2s;
+      font-size: 0.82rem;
     }
-    .nav-back:hover { color: var(--white); }
 
-    .doc-wrap {
-      max-width: 760px;
+    .document {
+      width: min(900px, 100%);
       margin: 0 auto;
-      padding: 80px 24px 120px;
+      padding: 75px 28px 110px;
     }
 
-    .doc-label {
-      font-family: var(--font-mono);
-      font-size: 0.65rem;
-      letter-spacing: 0.3em;
+    .eyebrow {
       color: var(--gold);
       text-transform: uppercase;
-      margin-bottom: 20px;
-      display: block;
+      letter-spacing: 0.24em;
+      font-size: 0.7rem;
+      margin-bottom: 18px;
     }
 
-    .doc-title {
-      font-family: var(--font-display);
-      font-size: clamp(2.2rem, 5vw, 3.5rem);
+    h1 {
+      font-family: var(--display);
+      font-size: clamp(2.7rem, 7vw, 4.5rem);
       font-weight: 300;
       line-height: 1.1;
-      margin-bottom: 12px;
+      margin-bottom: 15px;
     }
 
-    .doc-date {
-      font-family: var(--font-mono);
-      font-size: 0.7rem;
+    .updated {
       color: var(--muted);
-      letter-spacing: 0.1em;
-      margin-bottom: 56px;
+      font-size: 0.78rem;
+      margin-bottom: 42px;
     }
 
-    .doc-intro {
-      font-size: 0.95rem;
-      color: var(--muted);
-      line-height: 1.8;
-      margin-bottom: 48px;
-      padding-bottom: 48px;
-      border-bottom: 1px solid var(--border);
+    .intro {
+      padding: 26px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--gold);
+      border-radius: 8px;
+      margin-bottom: 45px;
+    }
+
+    .intro p {
+      color: var(--text);
+      margin: 0;
     }
 
     h2 {
-      font-family: var(--font-display);
-      font-size: 1.5rem;
-      font-weight: 400;
-      margin-top: 52px;
-      margin-bottom: 16px;
-      color: var(--white);
+      color: var(--text);
+      font-family: var(--display);
+      font-size: 1.85rem;
+      font-weight: 500;
+      margin: 48px 0 15px;
+      line-height: 1.25;
     }
 
     h3 {
-      font-size: 0.88rem;
-      font-weight: 500;
-      color: var(--white);
-      letter-spacing: 0.05em;
-      margin-top: 28px;
-      margin-bottom: 10px;
+      color: var(--gold);
+      font-size: 0.95rem;
+      font-weight: 600;
+      margin: 27px 0 10px;
+    }
+
+    p, li {
+      color: var(--muted);
+      font-size: 0.9rem;
     }
 
     p {
-      font-size: 0.88rem;
-      color: var(--muted);
       margin-bottom: 16px;
-      line-height: 1.8;
     }
 
     ul, ol {
-      padding-left: 20px;
-      margin-bottom: 16px;
+      padding-left: 23px;
+      margin: 12px 0 20px;
     }
 
     li {
-      font-size: 0.88rem;
-      color: var(--muted);
-      margin-bottom: 8px;
-      line-height: 1.7;
+      margin-bottom: 9px;
+      padding-left: 3px;
     }
 
-    .highlight-box {
-      background: var(--subtle);
-      border-left: 2px solid var(--gold);
-      padding: 20px 24px;
-      margin: 24px 0;
-      border-radius: 0;
+    strong {
+      color: var(--text);
+      font-weight: 600;
     }
 
-    .highlight-box p {
+    .notice {
+      background: var(--gold-soft);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px 22px;
+      margin: 23px 0;
+    }
+
+    .notice p {
+      color: var(--text);
       margin: 0;
-      font-size: 0.85rem;
-      color: var(--white);
-      opacity: 0.85;
     }
 
-    strong { color: var(--white); font-weight: 500; }
-
-    a { color: var(--gold); text-decoration: none; }
-    a:hover { opacity: 0.8; }
-
-    .section-divider {
-      height: 1px;
-      background: var(--border);
-      margin: 48px 0;
+    .contact-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 25px;
+      border-radius: 10px;
+      margin-top: 22px;
     }
 
     footer {
       border-top: 1px solid var(--border);
-      padding: 32px 40px;
+      padding: 28px 7%;
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 16px;
+      gap: 18px;
     }
 
-    .footer-links { display: flex; gap: 24px; }
-    .footer-links a { font-size: 0.75rem; color: var(--muted); text-decoration: none; }
-    .footer-links a:hover { color: var(--white); }
-    .footer-copy { font-size: 0.7rem; color: var(--muted); opacity: 0.5; }
+    .footer-logo {
+      color: var(--gold);
+      font-family: var(--display);
+      letter-spacing: 0.2em;
+      font-size: 1.2rem;
+    }
+
+    .footer-links {
+      display: flex;
+      gap: 22px;
+      flex-wrap: wrap;
+    }
+
+    .footer-links a,
+    .copyright {
+      color: var(--muted);
+      font-size: 0.76rem;
+    }
 
     @media (max-width: 600px) {
-      nav { padding: 20px; }
-      footer { padding: 24px 20px; flex-direction: column; align-items: flex-start; }
+      .topbar {
+        padding: 19px 20px;
+      }
+
+      .document {
+        padding: 52px 20px 75px;
+      }
+
+      .intro {
+        padding: 20px;
+      }
+
+      footer {
+        padding: 25px 20px;
+        flex-direction: column;
+        align-items: flex-start;
+      }
     }
   </style>
 </head>
+
 <body>
 
-  <nav>
-    <a href="/" class="nav-logo">AURUM</a>
-    <a href="/" class="nav-back">← Back to site</a>
-  </nav>
+  <header class="topbar">
+    <a href="/" class="logo">AURUM</a>
+    <a href="/" class="back-link">← Back to AURUM</a>
+  </header>
 
-  <div class="doc-wrap">
-    <span class="doc-label">Legal</span>
-    <h1 class="doc-title">Terms of Service</h1>
-    <div class="doc-date">Effective Date: June 1, 2025 &nbsp;·&nbsp; Last Updated: June 2025</div>
+  <main class="document">
 
-    <div class="doc-intro">
-      These Terms of Service ("Terms") constitute a binding legal agreement between you and AURUM ("Company," "we," "us," or "our"). By accessing or using the AURUM platform at tryaurum.store (the "Platform"), you agree to these Terms in full. If you do not agree, do not use the Platform.
+    <div class="eyebrow">Legal information</div>
+
+    <h1>Terms and Conditions</h1>
+
+    <div class="updated">
+      Effective date: To be confirmed before publication
+      &nbsp;·&nbsp;
+      Last updated: To be confirmed before publication
     </div>
 
-    <h2>1. Eligibility</h2>
-    <p>You must meet all of the following conditions to use the Platform:</p>
-    <ul>
-      <li>You must be at least <strong>18 years of age</strong>. The Platform is not intended for minors under any circumstances.</li>
-      <li>You must have the legal capacity to enter into binding agreements in your jurisdiction.</li>
-      <li>You must not be prohibited from using the Platform under applicable law, including sanctions lists or regulatory restrictions in your country of residence.</li>
-      <li>If you are using the Platform on behalf of a business entity, you represent that you have authority to bind that entity to these Terms.</li>
-    </ul>
-
-    <div class="highlight-box">
-      <p>By creating an account, you confirm that you are 18 years of age or older and legally permitted to participate in skill-based competitions and money transfers in your jurisdiction.</p>
+    <div class="intro">
+      <p>
+        These Terms and Conditions ("Terms") govern your access to and use
+        of AURUM, including its websites, applications, services, features,
+        and associated platform infrastructure (collectively, the "Platform").
+        By registering for an account, accessing, or using the Platform,
+        you agree to these Terms. If you do not agree, you must not use AURUM.
+      </p>
     </div>
 
-    <h2>2. Account Registration</h2>
-    <p>To access the Platform's features, you must register an account. You agree to:</p>
-    <ul>
-      <li>Provide accurate, current, and complete registration information.</li>
-      <li>Keep your login credentials confidential and not share them with any third party.</li>
-      <li>Notify us immediately at <a href="mailto:support@tryaurum.store">support@tryaurum.store</a> if you suspect unauthorized use of your account.</li>
-      <li>Take full responsibility for all activities that occur under your account.</li>
-    </ul>
-    <p>We reserve the right to suspend or terminate accounts that contain false information or that we reasonably believe are being operated by someone other than the registered user.</p>
+    <h2>1. About AURUM</h2>
 
-    <h2>3. Platform Rules and Prohibited Conduct</h2>
-    <p>AURUM is a merit-based achievement platform. The following conduct is strictly prohibited:</p>
-
-    <h3>3.1 Prohibited Actions</h3>
-    <ul>
-      <li>Submitting false, fabricated, or misleading achievement posts or Proof of Stake claims.</li>
-      <li>Creating multiple accounts or using proxy accounts to manipulate the Aurum Score or leaderboard rankings.</li>
-      <li>Engaging in market manipulation, coordinated tipping rings, or any form of gaming the platform's scoring systems.</li>
-      <li>Harassing, threatening, or targeting other members.</li>
-      <li>Using the Platform for money laundering, fraud, or any illegal purpose.</li>
-      <li>Attempting to reverse-engineer, scrape, or extract data from the Platform without written authorization.</li>
-      <li>Uploading or distributing malicious code, viruses, or any technology that disrupts Platform operations.</li>
-      <li>Impersonating another person, entity, or AURUM staff member.</li>
-    </ul>
-
-    <h3>3.2 Content Standards</h3>
-    <p>All content you post must be lawful, accurate to the best of your knowledge, and must not violate the rights of third parties. AURUM does not permit adult content, graphic violence, hate speech, or politically inflammatory content on the Platform.</p>
-
-    <h2>4. Proof of Stake System</h2>
-    <p>The Proof of Stake system requires users to lock a monetary deposit to back achievement claims posted to The Ledger:</p>
-    <ul>
-      <li>Stake amounts range from <strong>$5 to $1,000</strong> depending on the nature and scale of the claimed achievement.</li>
-      <li>Stakes are held in The Treasury until community verification or moderation review is complete.</li>
-      <li>If a claim is determined to be fraudulent or materially false through community vote or platform moderation, the stake is forfeited.</li>
-      <li>Verified claims result in the return of the full stake amount plus an Aurum Score boost.</li>
-      <li>AURUM's moderation decisions regarding Proof of Stake disputes are final and binding.</li>
-      <li>Forfeited stakes are distributed at AURUM's discretion and may be directed toward the community pool or platform operations.</li>
-    </ul>
-
-    <div class="highlight-box">
-      <p>The Proof of Stake system is a fraud-deterrence mechanism. It is not a bet, wager, or gambling activity. Staked funds are returned upon legitimate verified achievement, not upon a probabilistic outcome.</p>
-    </div>
-
-    <h2>5. Drop Circle Challenges — Skill-Based Competitions</h2>
-
-    <div class="highlight-box">
-      <p><strong>IMPORTANT:</strong> Drop Circle challenges are skill-based, achievement-verified competitions. They are not games of chance, lotteries, or gambling. Winners are determined exclusively by verifiable, measurable performance outcomes — not by random draw, luck, or any probabilistic mechanism.</p>
-    </div>
-
-    <h3>5.1 How Challenges Work</h3>
-    <ul>
-      <li>Members create or join Drop Circles by contributing an entry fee ranging from <strong>$5 to $1,000+</strong>.</li>
-      <li>Challenges are time-bound: 24 hours, 48 hours, 7 days, or 30 days.</li>
-      <li>Winners are determined by verifiable, measurable performance outcomes: highest revenue generated, most deals closed, greatest documented growth, or other objective criteria defined in the challenge terms.</li>
-      <li>All challenge determinations require submission of verifiable proof by participants.</li>
-      <li>AURUM's moderation team has final authority on winner determination in disputed challenges.</li>
-    </ul>
-
-    <h3>5.2 Charity Brawl Format</h3>
-    <p>Charity Brawl challenges direct prize pools to a designated charitable cause. In this format, the Platform collects a hosting fee, and the winner receives the #1 leaderboard position for 30 days. Participants in Charity Brawl challenges acknowledge that their contribution is effectively a charitable donation with an associated hosting fee.</p>
-
-    <h3>5.3 Entry Fees and Prize Distribution</h3>
-    <ul>
-      <li>AURUM retains a <strong>5% platform fee</strong> from all challenge pool amounts.</li>
-      <li>The remaining 95% is distributed to the verified winner upon challenge completion.</li>
-      <li>Entry fees are non-refundable once a challenge has commenced, except in cases of platform error as determined by AURUM.</li>
-    </ul>
-
-        <h3>5.4 Participant Obligations</h3>
-    <p>By entering a challenge, you represent that you will compete in good faith, submit only genuine and verifiable proof of achievement, and accept the outcome determination made by AURUM's moderation team as final.</p>
-
-    <h3>5.5 Duels — 1-on-1 Competitions</h3>
-    <p>Duels are direct one-on-one competitions between two members, available in two formats: <strong>Proof Duels</strong>, in which each participant submits evidence of a completed achievement or outcome and the winner is determined by community vote following an evidence window; and <strong>Quick Duels</strong>, in which each participant independently completes a timed skill-based challenge and the winner is determined automatically by the higher recorded score, with no community vote required.</p>
-    <p>Both participants stake an agreed amount, held in escrow, at the time the duel is created and accepted. Non-participating members may tip into the duel's escrow pool and, on Proof Duels, cast a vote. Upon resolution, the winner receives both stakes plus any escrowed tips, less AURUM's 5% platform fee. Tied or disputed outcomes are subject to AURUM's moderation review, whose determination is final.</p>
-
-    <h3>5.6 Crew Battles</h3>
-    <p>Crew Battles are wager-based competitions between two Crews, funded from each Crew's shared Crew Wallet at the discretion of the Crew Captain. Both Crews must stake a matching amount for a battle to become active. Outcomes are determined by member vote. Upon resolution, the winning Crew's wallet receives both Crews' stakes, less AURUM's 5% platform fee. Disputed outcomes are subject to AURUM's moderation review, whose determination is final.</p>
-
-    <div class="highlight-box">
-      <p>Duels and Crew Battles determine outcomes through verifiable performance, submitted evidence, or member vote — never by random chance — and are not games of chance, lotteries, or gambling.</p>
-    </div>
-
-    <h2>6. Money Movement and Payments</h2>
-
-    <h3>6.1 Payment Processing</h3>
-    <p>All payments on the Platform are processed through third-party payment processors, including Stripe and Paystack. By making any payment on the Platform, you agree to the terms of service of the applicable payment processor. AURUM does not store your full payment card details.</p>
-
-    <h3>6.2 Platform Fees</h3>
-    <ul>
-      <li><strong>Transaction fee:</strong> 5% on all tips and challenge pool contributions.</li>
-      <li><strong>Pro (Contender) subscription:</strong> $9/month.</li>
-      <li><strong>Sovereign subscription:</strong> $29/month.</li>
-      <li>Additional optional features, including Boost Tokens, are priced as displayed at point of purchase.</li>
-    </ul>
-
-    <h3>6.3 The Treasury</h3>
-    <p>Challenge pool funds and staked amounts are held in escrow through The Treasury, a secure escrow structure managed via our payment processor infrastructure. Funds are released only upon verified challenge completion or stake resolution. AURUM does not commingle Treasury funds with operating funds.</p>
-
-    <h3>6.4 Subscriptions and Cancellations</h3>
-    <p>Subscriptions renew automatically on a monthly billing cycle. You may cancel at any time through your account settings. Cancellations take effect at the end of the current billing period. No partial refunds are issued for unused subscription time.</p>
-
-    <h3>6.5 Refund Policy</h3>
-    <p>Subscription fees are generally non-refundable. Tips sent to other members are final and non-reversible. Disputed Proof of Stake or challenge entries are subject to AURUM's moderation process, and any refund determination is made solely at AURUM's discretion.</p>
-
-    
-    <p>AURUM offers three membership tiers: Explorer (free), Contender (Pro, $9/month), and Sovereign ($29/month). Features available at each tier are described on the Platform and may change with reasonable notice. AURUM reserves the right to modify tier pricing or included features upon 30 days' written notice to subscribers. Downgrading your tier takes effect at the end of the current billing period.</p>
-
-    <h2>8. Intellectual Property</h2>
-    <p>All content, design, trademarks, logos, and technology on the Platform are the property of AURUM or its licensors and are protected by applicable intellectual property law. You are granted a limited, non-exclusive, non-transferable license to access and use the Platform for personal, non-commercial purposes.</p>
-    <p>By posting content to the Platform, you grant AURUM a worldwide, royalty-free, non-exclusive license to display, distribute, and promote that content in connection with Platform operations and marketing activities.</p>
-
-    <h2>9. Privacy</h2>
-    <p>Your use of the Platform is subject to our <a href="/privacy.html">Privacy Policy</a>, which is incorporated into these Terms by reference. Please read it carefully before using the Platform.</p>
-
-    <h2>10. Account Termination</h2>
-
-    <h3>10.1 Termination by You</h3>
-    <p>You may close your account at any time by contacting <a href="mailto:support@tryaurum.store">support@tryaurum.store</a>. Upon account closure, your profile will be removed from the public leaderboard. Any outstanding Treasury-held funds will be resolved per applicable challenge or stake rules before account deletion is finalized.</p>
-
-    <h3>10.2 Termination by AURUM</h3>
-    <p>AURUM may suspend or permanently terminate your account, with or without prior notice, if you:</p>
-    <ul>
-      <li>Violate any provision of these Terms.</li>
-      <li>Engage in fraudulent, deceptive, or manipulative conduct on the Platform.</li>
-    <h3>6.6 Taxes</h3>
-    <p>You are solely responsible for determining and satisfying any tax obligations arising from your use of the Platform, including income taxes on tips received, challenge winnings, or any other monetary benefits received through AURUM.</p>
-
-    <h3>6.7 Aurum Balance</h3>
-    <div class="highlight-box">
-      <p><strong>Please read this section carefully before depositing funds.</strong></p>
-    </div>
-    <ul>
-      <li><strong>Aurum Balance is denominated in US Dollars (USD).</strong> All balances, transactions, and displayed amounts are in USD regardless of your local currency.</li>
-      <li><strong>Aurum Balance is not a cryptocurrency, digital token, or proprietary virtual currency.</strong> It is a USD-denominated account balance held on your behalf by our payment processor.</li>
-      <li><strong>Funds are processed and held by Paystack</strong>, a licensed payment processor. AURUM does not hold your funds directly. Paystack is responsible for the secure custody of deposited amounts.</li>
-      <li><strong>Withdrawals are sent to your bank account via Paystack Transfer.</strong> To withdraw, you must have a valid bank account on file. Withdrawal processing times depend on Paystack and your bank.</li>
-      <li><strong>Platform fee:</strong> AURUM retains a 5% fee on tips sent and on challenge pool contributions. This fee is deducted at the time of the transaction.</li>
-      <li><strong>Balance freezes:</strong> AURUM reserves the right to freeze your Aurum Balance pending investigation of suspected fraud, Terms of Service violations, or regulatory requirements. You will be notified where legally permissible.</li>
-    </ul>
-
-    <h2>7. Subscription Tiers and Access</h2>
-			<li>Are found to have submitted materially false achievement claims.</li>
-      <li>Engage in conduct that AURUM reasonably determines to be harmful to other members or to the Platform community.</li>
-    </ul>
-    <p>Upon termination for cause, any outstanding staked or challenge funds may be forfeited. AURUM's determination of termination grounds is final.</p>
-
-    <h2>11. Disclaimers and Limitation of Liability</h2>
-
-    <h3>11.1 Platform Provided As-Is</h3>
-    <p>THE PLATFORM IS PROVIDED "AS IS" AND "AS AVAILABLE" WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING WITHOUT LIMITATION WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, OR NON-INFRINGEMENT. AURUM DOES NOT WARRANT THAT THE PLATFORM WILL BE UNINTERRUPTED, ERROR-FREE, OR FREE OF HARMFUL COMPONENTS.</p>
-
-    <h3>11.2 No Financial Advice</h3>
-    <p>Nothing on the Platform constitutes financial, investment, tax, or legal advice. Achievement posts, challenge results, and leaderboard rankings are user-generated content and do not represent endorsements or recommendations by AURUM.</p>
-
-    <h3>11.3 Limitation of Liability</h3>
-    <p>TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, AURUM SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, INCLUDING LOSS OF PROFITS, DATA, OR GOODWILL, ARISING FROM YOUR USE OF OR INABILITY TO USE THE PLATFORM, EVEN IF AURUM HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.</p>
-    <p>IN NO EVENT SHALL AURUM'S TOTAL LIABILITY TO YOU EXCEED THE GREATER OF (A) THE TOTAL AMOUNT YOU PAID TO AURUM IN THE THREE MONTHS PRECEDING THE CLAIM OR (B) ONE HUNDRED US DOLLARS ($100).</p>
-
-    <h2>12. Indemnification</h2>
-    <p>You agree to indemnify, defend, and hold harmless AURUM, its officers, directors, employees, and agents from and against any claims, liabilities, damages, losses, and expenses, including reasonable attorneys' fees, arising from or relating to: (a) your use of the Platform; (b) your violation of these Terms; (c) content you submit to the Platform; or (d) your violation of any third-party rights.</p>
-
-    <h2>13. Dispute Resolution</h2>
-
-    <h3>13.1 Informal Resolution</h3>
-    <p>Before filing any formal claim, you agree to contact AURUM at <a href="mailto:support@tryaurum.store">support@tryaurum.store</a> and attempt to resolve the dispute informally for at least 30 days.</p>
-
-    <h3>13.2 Binding Arbitration</h3>
-    <p>If informal resolution fails, any dispute, claim, or controversy arising from or relating to these Terms or the Platform shall be resolved by binding individual arbitration administered under the rules of the American Arbitration Association (AAA). You waive any right to participate in a class action lawsuit or class-wide arbitration.</p>
-
-    <h3>13.3 Exceptions</h3>
-    <p>Notwithstanding the above, either party may seek emergency injunctive relief in a court of competent jurisdiction to prevent irreparable harm pending arbitration. Small claims court actions within applicable jurisdictional limits are also excluded from this arbitration requirement.</p>
-       
-	<h2>14. Governing Law</h2>
-    <p>These Terms are governed by and construed in accordance with applicable law, without regard to conflict of law provisions. To the extent any dispute is not subject to arbitration, you consent to the jurisdiction of the competent courts as determined by applicable law.</p>
-
-    <h2>15. Modifications to These Terms</h2>
-    <p>AURUM reserves the right to modify these Terms at any time. We will provide notice of material changes by posting the updated Terms to the Platform and, where possible, notifying registered users by email. Your continued use of the Platform after changes take effect constitutes acceptance of the revised Terms.</p>
-
-    <h2>16. Miscellaneous</h2>
-    <ul>
-      <li><strong>Severability:</strong> If any provision of these Terms is held invalid or unenforceable, the remaining provisions continue in full force.</li>
-      <li><strong>Waiver:</strong> AURUM's failure to enforce any right or provision shall not constitute a waiver of that right or provision.</li>
-      <li><strong>Entire Agreement:</strong> These Terms, together with the Privacy Policy, constitute the entire agreement between you and AURUM regarding the Platform.</li>
-      <li><strong>Assignment:</strong> You may not assign your rights under these Terms without AURUM's prior written consent. AURUM may assign its rights without restriction.</li>
-    </ul>
-
-    <div class="section-divider"></div>
-
-    <h2>Contact</h2>
-    <p>For questions about these Terms, contact us at:</p>
     <p>
-    
-	<strong>AURUM</strong><br>
-    Email: <a href="mailto:support@tryaurum.store">support@tryaurum.store</a>
+      AURUM is a digital platform designed to connect people, skills,
+      professional opportunities, achievements, communities, and
+      financial activities within a unified environment.
     </p>
-  </div>
+
+    <p>Depending on availability, account eligibility, and applicable rules, AURUM may provide:</p>
+
+    <ul>
+      <li><strong>Passport:</strong> An identity and profile system through which members establish their presence on AURUM.</li>
+      <li><strong>Ledger:</strong> A social and achievement environment where members publish, discover, and interact with content.</li>
+      <li><strong>Arena:</strong> An environment for challenges, competitions, and achievement-based activities.</li>
+      <li><strong>Work:</strong> Professional opportunities, applications, hiring, collaboration, and work-related payment functionality.</li>
+      <li><strong>Crews:</strong> Professional teams whose members collaborate around shared objectives and opportunities.</li>
+      <li><strong>Sponsorships:</strong> Opportunities for eligible sponsors to support activities and challenges.</li>
+      <li><strong>Wallet and financial services:</strong> Supported funding, balances, payments, and withdrawals.</li>
+      <li><strong>Communication:</strong> Direct messages, notifications, comments, and other interaction features.</li>
+    </ul>
+
+    <p>
+      Not every feature is necessarily available to every member, account
+      type, country, or transaction. AURUM may introduce, modify, restrict,
+      or discontinue features subject to these Terms and applicable law.
+    </p>
+
+    <h2>2. Eligibility and Minimum Age</h2>
+
+    <div class="notice">
+      <p>
+        <strong>AURUM is strictly an 18+ platform.</strong>
+        You must be at least eighteen (18) years old to create an account
+        or use any part of the Platform.
+      </p>
+    </div>
+
+    <p>By registering or using AURUM, you represent and warrant that:</p>
+
+    <ul>
+      <li>You are at least 18 years old.</li>
+      <li>You have the legal capacity to agree to these Terms.</li>
+      <li>Your use of AURUM is lawful in your country or jurisdiction.</li>
+      <li>You are not prohibited from using the Platform under applicable law.</li>
+      <li>You will provide accurate information when age or identity verification is required.</li>
+    </ul>
+
+    <p>
+      The 18+ requirement applies to all Platform activities, including
+      social participation, profiles, Work, Crews, challenges, sponsorships,
+      wallet activities, and any referral or commission programme.
+    </p>
+
+    <p>
+      AURUM may request reasonable evidence of age or identity where
+      necessary. If we reasonably determine that an account belongs to
+      someone under 18, we may restrict, suspend, or terminate that account
+      and handle associated information in accordance with applicable law
+      and our Privacy Policy.
+    </p>
+
+    <h2>3. Account Registration and Security</h2>
+
+    <p>
+      Some Platform features require registration. You agree to provide
+      accurate, complete, and current information and to keep your account
+      information updated.
+    </p>
+
+    <p>You are responsible for:</p>
+
+    <ul>
+      <li>Maintaining the confidentiality of your authentication credentials.</li>
+      <li>Protecting access to your devices and account.</li>
+      <li>Activities carried out through your account, subject to applicable law.</li>
+      <li>Notifying AURUM promptly if you suspect unauthorized access.</li>
+      <li>Providing truthful information during identity and verification processes.</li>
+    </ul>
+
+    <p>
+      You must not sell, rent, transfer, or share your account in a way
+      that compromises account security or misrepresents the identity
+      of the person using it.
+    </p>
+
+    <p>
+      AURUM may use identity, security, fraud-prevention, and verification
+      procedures where reasonably necessary to protect members and the
+      Platform.
+    </p>
+
+    <h3>3.1 Individual Accounts</h3>
+
+    <p>
+      An individual member has one primary AURUM identity and profile.
+      The member may participate in different Platform activities,
+      including professional work, social interaction, challenges,
+      and team collaboration, through that identity.
+    </p>
+
+    <h3>3.2 Organization Accounts</h3>
+
+    <p>
+      Organizations may be required to submit registration, ownership,
+      representative, or other verification information before their
+      accounts are approved or activated.
+    </p>
+
+    <p>
+      A person registering or operating an organization account represents
+      that they have authority to act on behalf of that organization.
+      The organization and its authorized representatives are responsible
+      for activities conducted through the account.
+    </p>
+
+    <p>
+      Verification marks indicate that AURUM has completed the relevant
+      verification process. They do not constitute a guarantee of an
+      organization's performance, solvency, conduct, or reputation.
+    </p>
+
+    <h2>4. Acceptable Use and Prohibited Conduct</h2>
+
+    <p>
+      Members must use AURUM responsibly, lawfully, and in a manner
+      that respects other members and the integrity of the Platform.
+    </p>
+
+    <p>You must not:</p>
+
+    <ul>
+      <li>Impersonate another person, organization, or AURUM representative.</li>
+      <li>Create accounts or use identities to deceive, manipulate, or evade enforcement.</li>
+      <li>Submit fabricated achievements, false evidence, or misleading professional information.</li>
+      <li>Manipulate challenge results, rankings, votes, engagement, or other Platform systems.</li>
+      <li>Engage in fraud, money laundering, payment abuse, or other unlawful activity.</li>
+      <li>Harass, threaten, intimidate, stalk, or discriminate against other members.</li>
+      <li>Publish content that infringes another person's intellectual property or privacy rights.</li>
+      <li>Distribute malicious software, harmful links, or unauthorized automated activity.</li>
+      <li>Attempt to gain unauthorized access to accounts, systems, data, or infrastructure.</li>
+      <li>Scrape, copy, or commercially exploit Platform data without authorization.</li>
+      <li>Use AURUM to facilitate illegal goods, services, transactions, or activities.</li>
+      <li>Interfere with the normal operation, security, or availability of AURUM.</li>
+    </ul>
+
+    <h3>4.1 Content Standards</h3>
+
+    <p>
+      Content submitted to AURUM must be lawful and must not violate
+      the rights of other people. AURUM may restrict content involving
+      threats, harassment, exploitation, hate, unlawful discrimination,
+      graphic abuse, deceptive activity, or other prohibited material.
+    </p>
+
+    <h3>4.2 Platform Moderation</h3>
+
+    <p>
+      AURUM may review, restrict, remove, or disable access to content
+      or activities that violate these Terms, applicable law, or
+      reasonable safety and integrity requirements.
+    </p>
+
+    <p>
+      Where appropriate and legally permissible, AURUM may provide
+      notice or an opportunity to appeal a moderation decision.
+      Some urgent security, fraud, or legal matters may require
+      immediate action.
+    </p>
+
+    <h2>5. User Content and Intellectual Property</h2>
+
+    <h3>5.1 Your Content</h3>
+
+    <p>
+      You retain ownership of content you create and submit to AURUM,
+      subject to any rights belonging to other people or organizations.
+    </p>
+
+    <p>
+      You are responsible for ensuring that you have the rights,
+      permissions, and lawful basis necessary to upload, publish,
+      or share your content.
+    </p>
+
+    <h3>5.2 Licence to AURUM</h3>
+
+    <p>
+      When you submit content to the Platform, you grant AURUM a
+      non-exclusive, worldwide, royalty-free licence to host, store,
+      reproduce, display, distribute, and technically adapt that
+      content as reasonably necessary to operate, maintain, secure,
+      and provide the features you choose to use.
+    </p>
+
+    <p>
+      This licence includes displaying content to other members,
+      enabling sharing features you choose to use, generating
+      previews, and maintaining backups where necessary.
+    </p>
+
+    <p>
+      This licence does not transfer ownership of your content to AURUM.
+      Use of your content in separate promotional or advertising campaigns
+      beyond normal Platform operation may require additional permission
+      where required by law.
+    </p>
+
+    <h3>5.3 AURUM Intellectual Property</h3>
+
+    <p>
+      The AURUM name, branding, logos, original designs, software,
+      platform architecture, and other proprietary materials are
+      owned by or licensed to AURUM and are protected by applicable law.
+    </p>
+
+    <p>
+      You may not copy, modify, distribute, reverse-engineer, or
+      commercially exploit AURUM intellectual property without
+      prior written authorization, except where applicable law
+      expressly permits such activity.
+    </p>
+
+    <h2>6. Ledger, Profiles, and Social Interaction</h2>
+
+    <p>
+      Members may create profiles, publish posts, interact with content,
+      follow other members, and use available social features.
+    </p>
+
+    <p>
+      You are responsible for the accuracy and legality of information
+      published through your account, including achievements, portfolio
+      materials, professional claims, images, videos, and links.
+    </p>
+
+    <p>
+      Public content may be visible to people who do not have AURUM
+      accounts where public viewing or external sharing is supported.
+      You should consider this before publishing personal or sensitive
+      information.
+    </p>
+
+    <p>
+      AURUM does not guarantee that user-generated claims, reviews,
+      professional credentials, achievements, or statements are accurate.
+      Members should exercise reasonable judgment before relying on them.
+    </p>
+
+    <h2>7. Arena, Challenges, and Competitions</h2>
+
+    <p>
+      AURUM may provide challenge and competition features that allow
+      eligible members to participate in activities with defined
+      objectives, rules, timelines, evidence requirements, and outcomes.
+    </p>
+
+    <p>
+      Each challenge may have its own rules covering eligibility,
+      participation, submission requirements, judging, prize allocation,
+      deadlines, and dispute procedures. Members must review those
+      rules before joining.
+    </p>
+
+    <h3>7.1 Participant Responsibilities</h3>
+
+    <ul>
+      <li>Participate honestly and in good faith.</li>
+      <li>Submit genuine and relevant evidence when required.</li>
+      <li>Respect the challenge's stated rules and deadlines.</li>
+      <li>Not manipulate submissions, votes, results, or participant activity.</li>
+      <li>Accept legitimate moderation and verification procedures.</li>
+    </ul>
+
+    <h3>7.2 Challenge Outcomes</h3>
+
+    <p>
+      Challenge outcomes may be determined using the evaluation criteria
+      disclosed for the relevant activity. Depending on the challenge,
+      this may involve evidence review, measurable performance, voting,
+      or authorized moderation.
+    </p>
+
+    <p>
+      AURUM may investigate suspected manipulation, fraudulent evidence,
+      rule violations, or technical errors and may withhold or correct
+      an outcome while an investigation is ongoing.
+    </p>
+
+    <h3>7.3 Entry Contributions and Prize Pools</h3>
+
+    <p>
+      Where a challenge requires a financial contribution, the applicable
+      amount, currency, payment conditions, prize structure, and any
+      platform fees must be presented through the relevant challenge
+      interface before the member confirms participation.
+    </p>
+
+    <p>
+      The rules displayed for a specific challenge form part of the
+      conditions governing that challenge. Members should not assume
+      that all challenges have identical payment, refund, or prize rules.
+    </p>
+
+    <h3>7.4 Sponsorship of Challenges</h3>
+
+    <p>
+      Eligible challenges may receive sponsorship from individuals
+      or organizations. Sponsorship arrangements must follow the
+      applicable sponsorship terms and challenge rules.
+    </p>
+
+    <p>
+      AURUM's sponsorship platform fee is 10% of the final challenge
+      prize pool, where applicable. The fee calculation and resulting
+      prize allocation must be disclosed through the relevant
+      sponsorship or challenge information.
+    </p>
+
+    <p>
+      Sponsors must provide accurate information and must not use
+      sponsorship placements to distribute unlawful, deceptive,
+      misleading, or prohibited material.
+    </p>
+
+    <h3>7.5 Legal and Geographic Restrictions</h3>
+
+    <p>
+      Some challenge formats, financial contributions, prize activities,
+      or sponsorship arrangements may be restricted by applicable law.
+      AURUM may limit availability, impose additional verification,
+      or decline an activity where necessary.
+    </p>
+
+    <p>
+      Members are responsible for ensuring that their participation
+      is lawful in their jurisdiction. Nothing in these Terms should
+      be interpreted as a representation that every challenge format
+      is lawful or available everywhere.
+    </p>
+
+    <h2>8. Work and Professional Opportunities</h2>
+
+    <p>
+      AURUM may allow clients, freelancers, professionals, organizations,
+      and Crews to publish opportunities, submit applications, evaluate
+      candidates, collaborate, and manage work-related activities.
+    </p>
+
+    <h3>8.1 User Responsibilities</h3>
+
+    <p>
+      Members must provide truthful information about their skills,
+      experience, qualifications, services, availability, and
+      professional requirements.
+    </p>
+
+    <p>
+      Clients and opportunity publishers are responsible for ensuring
+      that their opportunity descriptions, compensation terms,
+      selection criteria, and working arrangements are lawful
+      and accurately represented.
+    </p>
+
+    <h3>8.2 Agreements Between Members</h3>
+
+    <p>
+      Unless expressly stated otherwise in a separate written agreement,
+      work arrangements are entered into between the relevant users.
+      The parties are responsible for agreeing on deliverables,
+      timelines, compensation, revisions, communication, and
+      other contractual obligations.
+    </p>
+
+    <p>
+      AURUM provides technology and coordination features. The
+      availability of those features does not, by itself, make
+      AURUM the employer, employee, agent, partner, or legal
+      representative of a member.
+    </p>
+
+    <h3>8.3 Work Payments and Disputes</h3>
+
+    <p>
+      Where AURUM supports work-related payments, members must follow
+      the displayed payment, confirmation, release, and dispute
+      procedures.
+    </p>
+
+    <p>
+      Members must not misrepresent completed work, withhold agreed
+      deliverables dishonestly, or use payment features for fraudulent
+      purposes.
+    </p>
+
+    <p>
+      AURUM may assist with platform-related disputes through available
+      review or moderation processes. AURUM does not guarantee that
+      every disagreement between users will be resolved or that
+      a member will recover every disputed amount.
+    </p>
+
+    <h2>9. Crews and Team Responsibilities</h2>
+
+    <p>
+      Crews are collaborative teams formed by members for professional,
+      creative, or other permitted activities on AURUM.
+    </p>
+
+    <p>
+      Crew members may be assigned roles and permissions. A Crew
+      Captain or other authorized role holder may manage membership,
+      invitations, applications, team communication, and responsibilities
+      within the limits of the available permissions.
+    </p>
+
+    <p>
+      Crew members are responsible for understanding the roles they
+      accept and for acting honestly within their assigned authority.
+    </p>
+
+    <p>
+      A Crew is not automatically a separate legal entity, partnership,
+      employer, or company merely because it exists on AURUM.
+      Members must establish any separate legal arrangement they
+      require outside the Platform.
+    </p>
+
+    <p>
+      AURUM may investigate abuse of Crew permissions, unauthorized
+      financial actions, misrepresentation, or other violations.
+    </p>
+
+    <h2>10. Wallets, Currencies, and Financial Transactions</h2>
+
+    <p>
+      AURUM provides supported financial features through its Platform
+      infrastructure and applicable third-party payment providers.
+      Access to these features depends on verification, provider
+      availability, geographic restrictions, and applicable law.
+    </p>
+
+    <h3>10.1 Supported Currencies</h3>
+
+    <p>
+      AURUM supports multiple transaction and balance currencies.
+      The available currencies and payment methods may change
+      depending on the member's location and the services available.
+    </p>
+
+    <p>The current payment-provider allocation is:</p>
+
+    <ul>
+      <li><strong>Paystack:</strong> Nigerian Naira (NGN) transactions.</li>
+      <li><strong>Flutterwave:</strong> United States Dollars (USD), Ghanaian Cedi (GHS), Kenyan Shilling (KES), and South African Rand (ZAR) transactions, subject to provider availability.</li>
+    </ul>
+
+    <p>
+      A transaction is processed in the currency shown for that
+      transaction. Members must review the amount and currency
+      before confirming a payment.
+    </p>
+
+    <div class="notice">
+      <p>
+        <strong>No automatic foreign-exchange conversion:</strong>
+        AURUM does not automatically convert one wallet balance
+        into another currency balance. A member's balance in one
+        currency must not be interpreted as an equivalent balance
+        in another currency unless an explicitly disclosed
+        conversion service is introduced.
+      </p>
+    </div>
+
+    <h3>10.2 Funding Fees</h3>
+
+    <p>
+      AURUM applies a funding fee of 2% to supported wallet funding
+      transactions. The applicable fee and total amount payable
+      should be displayed before the transaction is confirmed.
+    </p>
+
+    <h3>10.3 Withdrawal Fees</h3>
+
+    <p>
+      AURUM applies a withdrawal fee of 2% to supported wallet
+      withdrawal transactions. The applicable fee, net amount,
+      and any relevant provider charges should be disclosed
+      before the withdrawal is confirmed.
+    </p>
+
+    <h3>10.4 Transaction Currency and Settlement</h3>
+
+    <p>
+      Each financial activity must use its stated settlement currency.
+      Members are responsible for confirming that the currency
+      displayed for a funding, withdrawal, challenge, sponsorship,
+      or work-related transaction is correct.
+    </p>
+
+    <p>
+      Different currency balances are maintained and accounted
+      for separately. A displayed currency preference does not
+      change the actual currency in which a transaction was
+      processed or settled.
+    </p>
+
+    <h3>10.5 Payment Providers</h3>
+
+    <p>
+      Payments may be processed through third-party providers,
+      including Paystack and Flutterwave, or other providers
+      introduced by AURUM where supported.
+    </p>
+
+    <p>
+      The relevant provider's terms, policies, processing requirements,
+      and availability may apply to your transaction. AURUM does not
+      control all aspects of third-party payment processing, banking
+      networks, or financial institutions.
+    </p>
+
+    <h3>10.6 Transaction Confirmation and Reversals</h3>
+
+    <p>
+      A transaction is not considered successfully completed merely
+      because a member initiates it or sees a pending status.
+      Transactions must receive the required confirmation from
+      the relevant payment or Platform systems.
+    </p>
+
+    <p>
+      Failed, reversed, disputed, refunded, or otherwise adjusted
+      transactions may be reflected in the member's transaction
+      records and available balance in accordance with the
+      applicable transaction rules and law.
+    </p>
+
+    <h3>10.7 Withdrawals and Verification</h3>
+
+    <p>
+      Withdrawals may require identity verification, valid payout
+      information, security checks, and compliance with provider
+      requirements.
+    </p>
+
+    <p>
+      Processing times may depend on AURUM, the payment provider,
+      the receiving financial institution, and other external
+      circumstances.
+    </p>
+
+    <h3>10.8 Financial Security and Investigations</h3>
+
+    <p>
+      AURUM may temporarily restrict transactions or account
+      functionality where reasonably necessary to investigate
+      suspected fraud, unauthorized access, payment reversals,
+      legal requirements, or security risks.
+    </p>
+
+    <p>
+      Where legally permissible, AURUM will provide relevant
+      information about material restrictions and the steps
+      required to resolve them.
+    </p>
+
+    <h3>10.9 Financial Records</h3>
+
+    <p>
+      Members should review their transaction histories and report
+      suspected errors or unauthorized transactions promptly.
+      AURUM may maintain transaction records for accounting,
+      security, dispute resolution, legal compliance, and
+      operational purposes.
+    </p>
+
+    <h2>11. Referral and Marketer Programmes</h2>
+
+    <p>
+      AURUM may provide referral or marketer programmes that allow
+      eligible members to invite new users and earn commissions
+      under separately published programme rules.
+    </p>
+
+    <p>
+      Participation may require an application, approval, identity
+      verification, and acceptance of additional programme conditions.
+    </p>
+
+    <p>
+      Where a programme is active, its separate rules will explain
+      eligible referrals, commission calculations, qualifying
+      transactions, applicable currencies, payout thresholds,
+      payout requests, and payment procedures.
+    </p>
+
+    <p>
+      Referral commissions must not be assumed to be available
+      merely because a member shares an invitation link.
+      Commissions are subject to the programme's qualifying
+      conditions and confirmed transactions.
+    </p>
+
+    <p>
+      Members must not refer themselves, create duplicate or
+      deceptive accounts, manipulate qualifying transactions,
+      or use fraudulent methods to obtain commissions.
+    </p>
+
+    <p>
+      AURUM may reject, reverse, withhold, or investigate commissions
+      associated with fraudulent, refunded, reversed, or otherwise
+      ineligible transactions, subject to applicable law and
+      the programme rules.
+    </p>
+
+    <p>
+      Unless expressly stated otherwise in the applicable programme
+      rules, referral commissions are separate from ordinary wallet
+      balances and are not automatically credited to a member's
+      AURUM wallet.
+    </p>
+
+    <h2>12. Notifications and Communications</h2>
+
+    <p>
+      AURUM may send service-related communications through
+      in-app notifications, email, or other supported channels.
+    </p>
+
+    <p>These communications may include:</p>
+
+    <ul>
+      <li>Account security and verification notices.</li>
+      <li>Important transaction and payment updates.</li>
+      <li>Work applications, hiring, and opportunity updates.</li>
+      <li>Crew invitations, membership, and team activity updates.</li>
+      <li>Challenge invitations, submissions, and outcome updates.</li>
+      <li>Direct message and other relevant interaction alerts.</li>
+      <li>Material changes to Platform policies and Terms.</li>
+    </ul>
+
+    <p>
+      Certain operational, security, legal, and transaction-related
+      communications may be necessary for providing the service
+      and may not be optional.
+    </p>
+
+    <p>
+      Where available, members may manage preferences for optional
+      promotional or non-essential communications. Unsubscribing
+      from promotional emails does not necessarily disable
+      essential service communications.
+    </p>
+
+    <h2>13. Third-Party Services and External Links</h2>
+
+    <p>
+      AURUM may integrate with or link to third-party websites,
+      payment providers, communication services, and other
+      external platforms.
+    </p>
+
+    <p>
+      Those services are operated independently and may have
+      their own terms, privacy policies, and security practices.
+      AURUM is not responsible for third-party services beyond
+      responsibilities imposed by applicable law.
+    </p>
+
+    <p>
+      Members should review the applicable third-party terms
+      before using external services.
+    </p>
+
+    <h2>14. Privacy and Personal Information</h2>
+
+    <p>
+      AURUM processes personal information in accordance with
+      its <a href="/privacy.html">Privacy Policy</a> and
+      applicable data protection laws.
+    </p>
+
+    <p>
+      The Privacy Policy explains the categories of information
+      collected, purposes of processing, relevant sharing
+      arrangements, retention practices, and available privacy
+      rights.
+    </p>
+
+    <p>
+      Members should review the Privacy Policy before using
+      the Platform.
+    </p>
+
+    <h2>15. Account Suspension and Termination</h2>
+
+    <h3>15.1 Account Closure by You</h3>
+
+    <p>
+      You may request closure of your account through available
+      account settings or by contacting AURUM support.
+    </p>
+
+    <p>
+      Account closure does not automatically cancel outstanding
+      financial obligations, resolve pending disputes, or
+      eliminate records that AURUM is legally required or
+      reasonably permitted to retain.
+    </p>
+
+    <h3>15.2 Suspension or Termination by AURUM</h3>
+
+    <p>
+      AURUM may restrict, suspend, or terminate an account where
+      reasonably necessary because of:
+    </p>
+
+    <ul>
+      <li>Violation of these Terms or applicable law.</li>
+      <li>False identity, age, or verification information.</li>
+      <li>Fraud, abuse, manipulation, or suspicious financial activity.</li>
+      <li>Threats to member safety or Platform security.</li>
+      <li>Repeated infringement of intellectual property rights.</li>
+      <li>Legal, regulatory, or payment-provider requirements.</li>
+      <li>Other conduct that materially threatens the integrity of AURUM.</li>
+    </ul>
+
+    <p>
+      Where appropriate and legally permissible, AURUM may provide
+      notice and an opportunity to appeal.
+    </p>
+
+    <h3>15.3 Outstanding Transactions</h3>
+
+    <p>
+      Suspending or closing an account does not automatically
+      cancel legitimate outstanding payment obligations or
+      entitlements. Pending transactions, disputes, and balances
+      will be handled in accordance with applicable rules,
+      provider requirements, and law.
+    </p>
+
+    <h2>16. Disclaimers</h2>
+
+    <p>
+      AURUM is provided on an "as available" basis. Although
+      we aim to provide reliable services, we do not guarantee
+      uninterrupted access, error-free operation, or continuous
+      availability of every feature.
+    </p>
+
+    <p>
+      AURUM does not guarantee the conduct, honesty, qualifications,
+      performance, or reliability of other members, organizations,
+      clients, freelancers, Crew members, sponsors, or opportunity
+      publishers.
+    </p>
+
+    <p>
+      Platform information, user-generated content, rankings,
+      achievements, and professional claims should not be
+      treated as guaranteed outcomes or professional endorsements.
+    </p>
+
+    <p>
+      Nothing on AURUM constitutes financial, investment, tax,
+      or legal advice. Members should obtain independent
+      professional advice where appropriate.
+    </p>
+
+    <h2>17. Limitation of Liability</h2>
+
+    <p>
+      To the maximum extent permitted by applicable law, AURUM
+      shall not be liable for indirect, incidental, special,
+      exemplary, punitive, or consequential losses arising
+      from the use of or inability to use the Platform.
+    </p>
+
+    <p>
+      This includes, where legally permissible, loss of
+      anticipated profits, business opportunities, data,
+      reputation, or goodwill.
+    </p>
+
+    <p>
+      Nothing in these Terms excludes or limits liability
+      that cannot lawfully be excluded or limited under
+      applicable law.
+    </p>
+
+    <h2>18. Indemnification</h2>
+
+    <p>
+      To the extent permitted by applicable law, you agree
+      to be responsible for claims, losses, liabilities,
+      and reasonable expenses arising directly from your
+      unlawful conduct, material violation of these Terms,
+      infringement of third-party rights, or misuse of
+      the Platform.
+    </p>
+
+    <h2>19. Changes to the Platform and These Terms</h2>
+
+    <p>
+      AURUM may update its features, services, policies,
+      and these Terms as the Platform evolves or where
+      necessary for operational, security, or legal reasons.
+    </p>
+
+    <p>
+      Material changes will be communicated through
+      appropriate Platform notices or other reasonable
+      communication channels where required.
+    </p>
+
+    <p>
+      Where applicable law requires renewed acceptance
+      of revised Terms, AURUM may require you to review
+      and accept the updated version before continuing
+      to use affected services.
+    </p>
+
+    <p>
+      The date of the latest published version will be
+      displayed at the beginning of this document.
+    </p>
+
+    <h2>20. Governing Law and Disputes</h2>
+
+    <p>
+      These Terms and disputes arising from your use of
+      AURUM are subject to the applicable laws governing
+      the relevant relationship and jurisdiction.
+    </p>
+
+    <p>
+      Where a dispute arises, the parties should first
+      make reasonable efforts to resolve it through
+      AURUM's support channels.
+    </p>
+
+    <p>
+      Nothing in these Terms prevents a member from
+      exercising rights or remedies that cannot lawfully
+      be waived or restricted under applicable law.
+    </p>
+
+    <p>
+      Any final governing-law, jurisdiction, arbitration,
+      and dispute-resolution provisions will be specified
+      in the legally approved version of these Terms.
+    </p>
+
+    <h2>21. General Provisions</h2>
+
+    <ul>
+      <li><strong>Severability:</strong> If a provision is found unenforceable, the remaining provisions continue to apply to the extent permitted by law.</li>
+      <li><strong>No waiver:</strong> Failure to enforce a provision does not automatically waive the right to enforce it later.</li>
+      <li><strong>Assignment:</strong> You may not transfer your rights or obligations under these Terms without any required consent.</li>
+      <li><strong>Entire agreement:</strong> These Terms and applicable policies or additional service terms form the agreement governing your use of AURUM.</li>
+      <li><strong>Language:</strong> The English version is the reference version unless applicable law requires otherwise.</li>
+    </ul>
+
+    <h2>22. Contact AURUM</h2>
+
+    <p>
+      For questions, complaints, or requests relating to these
+      Terms, contact the AURUM support team.
+    </p>
+
+    <div class="contact-card">
+      <p><strong>AURUM Support</strong></p>
+      <p>
+        Email:
+        <a href="mailto:support@tryaurum.store">
+          support@tryaurum.store
+        </a>
+      </p>
+      <p>
+        Website:
+        <a href="https://tryaurum.store">
+          tryaurum.store
+        </a>
+      </p>
+    </div>
+
+  </main>
 
   <footer>
-    <a href="/" style="font-family: 'Cormorant Garamond', serif; font-size: 1.1rem; letter-spacing: 0.25em; color: var(--gold); text-decoration: none;">AURUM</a>
+    <a href="/" class="footer-logo">AURUM</a>
+
     <div class="footer-links">
+      <a href="/">Home</a>
       <a href="/tos.html">Terms</a>
       <a href="/privacy.html">Privacy</a>
       <a href="mailto:support@tryaurum.store">Support</a>
     </div>
-    <span class="footer-copy">© 2025 AURUM.</span>
+
+    <span class="copyright">AURUM</span>
   </footer>
 
 </body>
