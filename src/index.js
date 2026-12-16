@@ -25,6 +25,7 @@ import { handleWorkRoutes }             from './routes/work.js';
 import { handleAdminRoutes }            from './routes/admin.js';
 import { handleWalletRoutes }           from './routes/wallet.js';
 import { handleFoundingRoutes }         from './routes/founding.js';
+import { handleMarketingRoutes }        from './routes/marketing.js';
 import { handleCrewRoutes }             from './routes/crew.js';
 import { handleDmRoutes }               from './routes/dm.js';
 import { handleUserSearchRoutes }       from './routes/userSearch.js';
@@ -1133,7 +1134,8 @@ export default {
         (await handleTipsRoutes(pathname, request, env))                      ||
         (await handleSubscriptionRoutes(pathname, request, env))              ||
         (await handleChallengePaymentRoutes(pathname, request, env))          ||
-        (await handleFoundingRoutes(pathname, request, env))                  ||
+        (await handleFoundingRoutes(pathname, request, env))   
+		          (await handleMarketingRoutes(pathname, request, env))                ||||
         (await handleLeagueRoutes(pathname, request.method, request, env))    ||
         (await handleBadgeRoutes(pathname, request.method, request, env))     ||
         (await handlePostRoutes(pathname, request.method, request, env))      ||
