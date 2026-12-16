@@ -83,85 +83,248 @@ export async function getDmChannels(userId, db) {
 
 export async function getDmMessages(channelId, limit, before, db) {
   const params = [channelId];
+
   let query = `
     SELECT
-      m.id, m.sender_id, m.content, m.created_at, m.deleted_at, m.reply_to_message_id,
-      r.content AS reply_content, r.deleted_at AS reply_deleted_at,
+      m.id, m.sender_id, m.content, m.created_at, m.deleted_at,
+      m.reply_to_message_id,
+      r.content AS reply_content,
+      r.deleted_at AS reply_deleted_at,
       ru.username AS reply_sender_username
     FROM dm_messages m
     LEFT JOIN dm_messages r ON r.id = m.reply_to_message_id
     LEFT JOIN users ru ON ru.id = r.sender_id
     WHERE m.channel_id = ?
   `;
+
   if (before) {
     query += ` AND m.created_at < ?`;
     params.push(before);
   }
+
   query += ` ORDER BY m.created_at DESC LIMIT ?`;
-  params.push(limit || 50);
+  params.push(Math.min(Math.max(Number(limit) || 50, 1), 100));
+
   const { results } = await db.prepare(query).bind(...params).all();
+
+  if (!results.length) return [];
+
+  const placeholders = results.map(() => '?').join(',');
+
+  const { results: attachmentRows } = await db.prepare(`
+    SELECT
+      id,
+      message_id,
+      original_name,
+      content_type,
+      size_bytes
+    FROM dm_attachments
+    WHERE channel_id = ?
+      AND message_id IN (${placeholders})
+    ORDER BY created_at ASC
+  `).bind(
+    channelId,
+    ...results.map(message => message.id)
+  ).all();
+
+  const attachmentsByMessage = {};
+
+  for (const attachment of attachmentRows) {
+    if (!attachmentsByMessage[attachment.message_id]) {
+      attachmentsByMessage[attachment.message_id] = [];
+    }
+
+    attachmentsByMessage[attachment.message_id].push({
+      id: attachment.id,
+      name: attachment.original_name,
+      content_type: attachment.content_type,
+      size_bytes: attachment.size_bytes,
+      url: `/api/dm/attachments/${attachment.id}`,
+    });
+  }
+
   return results.map(m => ({
     id: m.id,
     sender_id: m.sender_id,
     content: m.deleted_at ? null : m.content,
     deleted: !!m.deleted_at,
     created_at: m.created_at,
+
+    attachments: attachmentsByMessage[m.id] || [],
+
     reply_to: m.reply_to_message_id ? {
       id: m.reply_to_message_id,
       sender_username: m.reply_sender_username,
-      content: m.reply_deleted_at ? null : (m.reply_content || '').slice(0, 80),
+      content: m.reply_deleted_at
+        ? null
+        : (m.reply_content || '').slice(0, 80),
       deleted: !!m.reply_deleted_at,
     } : null,
   }));
 }
-
-export async function sendDmMessage(channelId, senderId, content, db, replyToMessageId = null) {
+export async function sendDmMessage(
+  channelId,
+  senderId,
+  content,
+  db,
+  replyToMessageId = null,
+  attachmentIds = []
+) {
   const channel = await db
-    .prepare(`SELECT user_a_id, user_b_id FROM dm_channels WHERE id = ?`)
+    .prepare(`
+      SELECT user_a_id, user_b_id
+      FROM dm_channels
+      WHERE id = ?
+    `)
     .bind(channelId)
     .first();
+
   if (!channel) return { error: 'Channel not found' };
-  if (senderId !== channel.user_a_id && senderId !== channel.user_b_id) {
-    return { error: 'You are not a participant in this conversation' };
+
+  if (
+    senderId !== channel.user_a_id &&
+    senderId !== channel.user_b_id
+  ) {
+    return {
+      error: 'You are not a participant in this conversation'
+    };
   }
-  if (!content || content.trim().length === 0) {
+
+  const cleanContent = String(content || '').trim();
+
+  const ids = [...new Set(
+    Array.isArray(attachmentIds)
+      ? attachmentIds.filter(id => typeof id === 'string')
+      : []
+  )];
+
+  if (ids.length > 5) {
+    return { error: 'You can attach a maximum of 5 files per message' };
+  }
+
+  if (!cleanContent && !ids.length) {
     return { error: 'Message cannot be empty' };
   }
+
+  if (cleanContent.length > 2000) {
+    return { error: 'Message is too long' };
+  }
+
+  if (ids.length) {
+    const placeholders = ids.map(() => '?').join(',');
+
+    const { results: ownedAttachments } = await db.prepare(`
+      SELECT id
+      FROM dm_attachments
+      WHERE channel_id = ?
+        AND uploader_id = ?
+        AND message_id IS NULL
+        AND id IN (${placeholders})
+    `).bind(
+      channelId,
+      senderId,
+      ...ids
+    ).all();
+
+    if (ownedAttachments.length !== ids.length) {
+      return {
+        error: 'One or more attachments are invalid or unavailable'
+      };
+    }
+  }
+
   let validReplyId = null;
+
   if (replyToMessageId) {
     const repliedMsg = await db
-      .prepare(`SELECT id FROM dm_messages WHERE id = ? AND channel_id = ? AND deleted_at IS NULL`)
+      .prepare(`
+        SELECT id
+        FROM dm_messages
+        WHERE id = ?
+          AND channel_id = ?
+          AND deleted_at IS NULL
+      `)
       .bind(replyToMessageId, channelId)
       .first();
-    if (!repliedMsg) return { error: 'The message you are replying to was not found' };
+
+    if (!repliedMsg) {
+      return {
+        error: 'The message you are replying to was not found'
+      };
+    }
+
     validReplyId = repliedMsg.id;
   }
-  const messageId = crypto.randomUUID();
-  await db
-    .prepare(`INSERT INTO dm_messages (id, channel_id, sender_id, content, reply_to_message_id) VALUES (?, ?, ?, ?, ?)`)
-    .bind(messageId, channelId, senderId, content, validReplyId)
-    .run();
-  const recipientId = senderId === channel.user_a_id ? channel.user_b_id : channel.user_a_id;
-  const senderRow = await db.prepare(`SELECT username FROM users WHERE id = ?`).bind(senderId).first();
-  if (await notificationEnabled(recipientId, 'messages', db)) {
-  try {
-    await publishNotification(db, {
-      recipientUserId: recipientId,
-      type: 'dm_received',
-      title: 'New message',
-      body: `${senderRow?.username || 'Someone'} sent you a message.`,
-      actionUrl: `/messages/${channelId}`,
-      preference: 'messages',
-      actorType: 'member',
-      actorId: senderId,
-      resourceType: 'dm_message',
-      resourceId: messageId,
-      requestId: messageId,
-    });
-  } catch (error) {
-    console.error('[dm-notification]', error);
-  }
-}
 
-  return { message_id: messageId, reply_to_message_id: validReplyId };
+  const messageId = crypto.randomUUID();
+
+  await db.prepare(`
+    INSERT INTO dm_messages (
+      id,
+      channel_id,
+      sender_id,
+      content,
+      reply_to_message_id
+    )
+    VALUES (?, ?, ?, ?, ?)
+  `).bind(
+    messageId,
+    channelId,
+    senderId,
+    cleanContent,
+    validReplyId
+  ).run();
+
+  if (ids.length) {
+    const placeholders = ids.map(() => '?').join(',');
+
+    await db.prepare(`
+      UPDATE dm_attachments
+      SET message_id = ?
+      WHERE channel_id = ?
+        AND uploader_id = ?
+        AND message_id IS NULL
+        AND id IN (${placeholders})
+    `).bind(
+      messageId,
+      channelId,
+      senderId,
+      ...ids
+    ).run();
+  }
+
+  const recipientId =
+    senderId === channel.user_a_id
+      ? channel.user_b_id
+      : channel.user_a_id;
+
+  const senderRow = await db
+    .prepare(`SELECT username FROM users WHERE id = ?`)
+    .bind(senderId)
+    .first();
+
+  if (await notificationEnabled(recipientId, 'messages', db)) {
+    try {
+      await publishNotification(db, {
+        recipientUserId: recipientId,
+        type: 'dm_received',
+        title: 'New message',
+        body: `${senderRow?.username || 'Someone'} sent you a message.`,
+        actionUrl: `/messages/${channelId}`,
+        preference: 'messages',
+        actorType: 'member',
+        actorId: senderId,
+        resourceType: 'dm_message',
+        resourceId: messageId,
+        requestId: messageId,
+      });
+    } catch (error) {
+      console.error('[dm-notification]', error);
+    }
+  }
+
+  return {
+    message_id: messageId,
+    reply_to_message_id: validReplyId,
+  };
 }
