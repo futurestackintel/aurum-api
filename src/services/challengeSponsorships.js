@@ -532,13 +532,35 @@ export async function getChallengeSponsorships(
       s.status,
       s.accepted_at,
       s.created_at,
-      u.username,
+            u.username,
       u.display_name,
+      u.account_type,
+
+      CASE
+        WHEN u.account_type = 'organization'
+          THEN CASE
+            WHEN op.verification_status = 'verified' THEN 1
+            ELSE 0
+          END
+        ELSE u.is_verified
+      END AS sponsor_verified,
+
+      CASE
+        WHEN u.account_type = 'organization'
+          AND op.verification_status = 'verified'
+        THEN 1
+        ELSE 0
+      END AS sponsor_is_verified_organization,
       COALESCE(SUM(
         CASE WHEN c.status = 'posted' THEN c.amount_minor ELSE 0 END
       ), 0) AS funded_minor
     FROM challenge_sponsorships s
-    JOIN users u ON u.id = s.sponsor_user_id
+        JOIN users u
+      ON u.id = s.sponsor_user_id
+
+    LEFT JOIN organization_profiles op
+      ON op.user_id = u.id
+
     LEFT JOIN challenge_sponsorship_contributions c
       ON c.sponsorship_id = s.id
     WHERE s.challenge_id = ?
@@ -569,6 +591,10 @@ export async function getChallengeSponsorships(
       sponsor_user_id: row.sponsor_user_id,
       sponsor_username: row.username || null,
       sponsor_name: row.display_name || row.username || 'AURUM member',
+	      sponsor_account_type: row.account_type || 'individual',
+      sponsor_verified: Boolean(row.sponsor_verified),
+      sponsor_is_verified_organization:
+        Boolean(row.sponsor_is_verified_organization),
       currency_code: row.currency_code,
       status: row.status,
       proposed_amount: fromMinorUnits(row.proposed_amount_minor, exponent),
