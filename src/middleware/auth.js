@@ -109,6 +109,43 @@ export async function requireAuth(request, env) {
 
   try {
     const payload = await verifyJWT(token);
+		    const pathname = new URL(request.url).pathname;
+
+    // These endpoints must remain accessible so users can
+    // discover and resolve outstanding legal acceptance.
+    const legalExemptPaths = new Set([
+      '/api/auth/me',
+      '/api/auth/register',
+      '/api/auth/legal-acceptance',
+      '/api/organizations/apply',
+      '/api/organizations/status',
+    ]);
+
+    if (!legalExemptPaths.has(pathname)) {
+      const account = await env.DB.prepare(`
+        SELECT
+          terms_accepted_version,
+          privacy_accepted_version
+        FROM users
+        WHERE clerk_id = ?
+          AND deleted_at IS NULL
+      `).bind(payload.sub).first();
+
+      // Applicants without an activated AURUM account are
+      // not blocked by the existing-user acceptance gate.
+      if (
+        account &&
+        (
+          account.terms_accepted_version !== '2026-12-16' ||
+          account.privacy_accepted_version !== '2026-12-16'
+        )
+      ) {
+        return {
+          error: 'LEGAL_ACCEPTANCE_REQUIRED',
+          code: 'LEGAL_ACCEPTANCE_REQUIRED'
+        };
+      }
+		}
 
     return {
       id: payload.sub,
