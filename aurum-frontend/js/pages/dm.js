@@ -71,32 +71,89 @@ const DmPage = {
     const openToken = this.threadToken = (this.threadToken || 0) + 1;
     this.container.innerHTML = `
       <div class="dm-thread">
-        <div class="dm-thread-header">
-          <button class="dm-back-btn" id="dm-back-btn" aria-label="Back">&larr;</button>
-          <div class="avatar avatar-sm dm-thread-avatar">${AURUM.avatarInnerHTML(avatarUrl, this.escapeHTML(username).charAt(0).toUpperCase())}</div>
-          <button class="dm-thread-name dm-profile-link" id="dm-profile-link">${this.escapeHTML(username)}</button>
-          <span class="dm-connection-status" id="dm-connection-status" role="status">Connecting…</span>
-        </div>
-        <div id="dm-thread-messages" class="dm-thread-messages">
-          <p class="dm-loading-text">Loading messages...</p>
-        </div>
-        <div id="dm-reply-bar-container"></div>
-		        <div
-          id="dm-typing-indicator"
-          class="dm-typing-indicator"
-          style="display:none;"
-          aria-live="polite"
-        ></div>
+              <div id="dm-pending-attachments" class="dm-pending-attachments"></div>
+
         <div class="dm-input-bar">
-          <input class="input dm-input" id="dm-message-input" maxlength="2000" placeholder="Send a message..." />
-          <button class="dm-send-btn" id="dm-send-btn" aria-label="Send">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+          <input
+            type="file"
+            id="dm-attachment-input"
+            accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,application/pdf,text/plain"
+            multiple
+            hidden
+          />
+
+          <button
+            type="button"
+            class="dm-attach-btn"
+            id="dm-attach-btn"
+            aria-label="Attach files"
+            title="Attach files"
+          >＋</button>
+
+          <input
+            class="input dm-input"
+            id="dm-message-input"
+            maxlength="2000"
+            placeholder="Send a message..."
+          />
+
+          <button
+            class="dm-send-btn"
+            id="dm-send-btn"
+            aria-label="Send"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M22 2L11 13"/>
+              <path d="M22 2l-7 20-4-9-9-4 20-7z"/>
+            </svg>
           </button>
         </div>
-      </div>`;
+		</div>`:
     document.getElementById('dm-back-btn').addEventListener('click', () => this.closeThread());
     document.getElementById('dm-profile-link').addEventListener('click', () => App.openPublicProfile(username));
     document.getElementById('dm-send-btn').addEventListener('click', () => this.sendMessage());
+	      this.pendingDmAttachments = [];
+
+    const attachmentInput = document.getElementById('dm-attachment-input');
+
+    document.getElementById('dm-attach-btn').addEventListener('click', () => {
+      attachmentInput.click();
+    });
+
+    attachmentInput.addEventListener('change', async () => {
+      const files = Array.from(attachmentInput.files || []);
+      attachmentInput.value = '';
+
+      if (!files.length) return;
+
+      if (this.pendingDmAttachments.length + files.length > 5) {
+        AURUM.showToast('You can attach a maximum of 5 files per message.', 'error');
+        return;
+      }
+
+      const attachButton = document.getElementById('dm-attach-btn');
+      if (attachButton) attachButton.disabled = true;
+
+      try {
+        for (const file of files) {
+          if (file.size > 15 * 1024 * 1024) {
+            throw new Error(`${file.name} exceeds the 15 MB file limit.`);
+          }
+
+          const attachment = await AURUM.DmAPI.uploadAttachment(
+            this.activeChannelId,
+            file
+          );
+
+          this.pendingDmAttachments.push(attachment);
+          this.renderPendingAttachments();
+        }
+      } catch (error) {
+        AURUM.showToast(error.message || 'Unable to upload attachment.', 'error');
+      } finally {
+        if (attachButton?.isConnected) attachButton.disabled = false;
+      }
+    });
         const messageInput = document.getElementById(
       'dm-message-input'
     );
@@ -321,7 +378,7 @@ const DmPage = {
             return;
           }
 
-          this.appendMessage(msg);
+          this.loadMessages();
 
         } catch (error) {
           // Ignore malformed messages.
@@ -517,44 +574,137 @@ const DmPage = {
       }
       if (!isCurrent()) return;
       this.dmMessageReactions = reactions;
-      list.innerHTML = messages.slice().reverse().map(m => `
+            list.innerHTML = messages.slice().reverse().map(m => `
         <div class="dm-message-wrap${m.sender_id === me?.id ? ' dm-message-mine' : ''}" data-message-id="${m.id}">
           ${m.reply_to ? `
             <div class="reply-quote">
               <span class="reply-quote-sender">${this.escapeHTML(m.reply_to.sender_username || 'Someone')}</span>
               <span class="reply-quote-text">${m.reply_to.deleted ? 'Message removed' : this.escapeHTML(m.reply_to.content)}</span>
             </div>` : ''}
-          <p class="dm-bubble">${m.deleted ? '<em>message deleted</em>' : this.escapeHTML(m.content)}</p>
+
+          ${m.content ? `
+            <p class="dm-bubble">${m.deleted ? '<em>message deleted</em>' : this.escapeHTML(m.content)}</p>
+          ` : ''}
+
+          ${(m.attachments || []).map(attachment => `
+            <button
+              type="button"
+              class="dm-attachment-card"
+              data-dm-attachment="${this.escapeHTML(attachment.id)}"
+              data-dm-filename="${this.escapeHTML(attachment.name)}"
+            >
+              <span class="dm-attachment-icon">↗</span>
+              <span class="dm-attachment-details">
+                <strong>${this.escapeHTML(attachment.name)}</strong>
+                <small>${this.escapeHTML(attachment.content_type)}</small>
+              </span>
+            </button>
+          `).join('')}
+
           ${this.reactionBarHTML(m.id, (this.dmMessageReactions[m.id] || {}))}
         </div>
       `).join('');
+
+      list.querySelectorAll('[data-dm-attachment]').forEach(button => {
+        button.addEventListener('click', async () => {
+          const attachmentId = button.dataset.dmAttachment;
+          const filename = button.dataset.dmFilename || 'attachment';
+
+          button.disabled = true;
+
+          try {
+            const blob = await AURUM.DmAPI.getAttachmentBlob(attachmentId);
+            const objectUrl = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+
+            link.href = objectUrl;
+            link.download = filename;
+            link.target = '_blank';
+            link.rel = 'noopener';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+
+            setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+          } catch (error) {
+            AURUM.showToast(error.message || 'Unable to open attachment.', 'error');
+          } finally {
+            if (button.isConnected) button.disabled = false;
+          }
+        });
+      });
       list.scrollTop = list.scrollHeight;
     } catch (err) {
       if (isCurrent()) list.innerHTML = `<p style="color:var(--color-danger);">Failed to load messages.</p>`;
     }
   },
 
-  async sendMessage() {
+	  renderPendingAttachments() {
+    const container = document.getElementById('dm-pending-attachments');
+    if (!container) return;
+
+    container.innerHTML = this.pendingDmAttachments.map((attachment, index) => `
+      <div class="dm-pending-file">
+        <span>${this.escapeHTML(attachment.name)}</span>
+        <button
+          type="button"
+          data-remove-attachment="${index}"
+          aria-label="Remove attachment"
+        >×</button>
+      </div>
+    `).join('');
+
+    container.querySelectorAll('[data-remove-attachment]').forEach(button => {
+      button.addEventListener('click', () => {
+        const index = Number(button.dataset.removeAttachment);
+        this.pendingDmAttachments.splice(index, 1);
+        this.renderPendingAttachments();
+      });
+    });
+  },
+
+    async sendMessage() {
     const input = document.getElementById('dm-message-input');
+    if (!input) return;
+
     const content = input.value.trim();
-    if (!content) return;
+    const attachments = [...(this.pendingDmAttachments || [])];
+
+    if (!content && !attachments.length) return;
+
     const replyToId = this.replyingToMessage?.id || null;
     const button = document.getElementById('dm-send-btn');
+
     if (button?.disabled) return;
     if (button) button.disabled = true;
+
     try {
-      await AURUM.DmAPI.sendMessage(this.activeChannelId, content, replyToId);
-      if (input.value.trim() === content) input.value = '';
+      await AURUM.DmAPI.sendMessage(
+        this.activeChannelId,
+        content,
+        replyToId,
+        attachments.map(item => item.id)
+      );
+
+      if (input.value.trim() === content) {
+        input.value = '';
+      }
+
+      this.pendingDmAttachments = [];
+      this.renderPendingAttachments();
+
       this.replyingToMessage = null;
       this.renderReplyBar();
+
+      this.sendTypingState(false);
+      await this.loadMessages();
+
     } catch (err) {
       AURUM.showToast(err.message || 'Could not send message.', 'error');
     } finally {
       if (button?.isConnected) button.disabled = false;
     }
   },
-
-  async openChannelById(channelId) {
     try {
       const { channels } = await AURUM.DmAPI.getChannels();
       const channel = (channels || []).find(c => String(c.channel_id) === String(channelId));
@@ -836,6 +986,103 @@ const DmPage = {
 
       .dm-typing-indicator:not([style*="display: block"]) {
         visibility: hidden;
+      }
+
+	        .dm-attach-btn {
+        width: 38px;
+        height: 38px;
+        flex-shrink: 0;
+        border-radius: var(--radius-full);
+        border: 1px solid var(--color-border);
+        background: var(--color-surface-2);
+        color: var(--color-gold);
+        font-size: 23px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .dm-attach-btn:disabled {
+        opacity: 0.5;
+        cursor: wait;
+      }
+
+      .dm-pending-attachments {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 0 var(--space-4);
+      }
+
+      .dm-pending-file {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        max-width: 100%;
+        padding: 6px 10px;
+        border: 1px solid var(--color-border-gold);
+        border-radius: var(--radius-md);
+        background: var(--color-surface-2);
+        color: var(--color-text);
+        font-size: 11px;
+      }
+
+      .dm-pending-file span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .dm-pending-file button {
+        border: 0;
+        background: transparent;
+        color: var(--color-text-muted);
+        font-size: 17px;
+        cursor: pointer;
+      }
+
+      .dm-attachment-card {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        max-width: 78%;
+        margin-top: 5px;
+        padding: 10px 12px;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-lg);
+        background: var(--color-surface-2);
+        color: var(--color-text);
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .dm-attachment-card:hover {
+        border-color: var(--color-border-gold);
+      }
+
+      .dm-attachment-icon {
+        font-size: 20px;
+        color: var(--color-gold);
+      }
+
+      .dm-attachment-details {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        min-width: 0;
+      }
+
+      .dm-attachment-details strong {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 12px;
+      }
+
+      .dm-attachment-details small {
+        color: var(--color-text-muted);
+        font-size: 10px;
       }
     `;
     document.head.appendChild(style);
