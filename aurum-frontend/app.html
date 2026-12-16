@@ -908,16 +908,41 @@
       <button class="auth-tab active" data-tab="signin">Sign In</button>
       <button class="auth-tab" data-tab="signup">Join AURUM</button>
     </div>
-
     <!-- Sign In -->
     <div class="auth-form-panel active" id="panel-signin">
-		      <div class="organization-account-choice">
+
+      <div class="input-group">
+        <label class="input-label">Email</label>
+        <input class="input" type="email" id="signin-email"
+          placeholder="your@email.com" autocomplete="email" />
+      </div>
+
+      <div class="input-group">
+        <label class="input-label">Password</label>
+        <input class="input" type="password" id="signin-password"
+          placeholder="••••••••" autocomplete="current-password" />
+      </div>
+
+      <button class="btn btn-primary btn-full" id="btn-signin" disabled>
+        Enter AURUM
+      </button>
+
+      <p id="signin-error"
+        style="color:var(--color-danger);font-size:var(--text-sm);text-align:center;display:none;">
+      </p>
+    </div>
+
+    <!-- Sign Up -->
+    <div class="auth-form-panel" id="panel-signup">
+
+      <div class="organization-account-choice">
         <p class="organization-choice-title">Choose your AURUM identity</p>
 
         <div class="organization-choice-grid">
+
           <label class="organization-choice active" data-account-choice="individual">
             <input type="radio" name="signup-account-type"
-                   value="individual" checked>
+              value="individual" checked>
             <span class="organization-choice-icon">◈</span>
             <strong>Individual</strong>
             <small>Join as a person, creator or professional.</small>
@@ -925,15 +950,17 @@
 
           <label class="organization-choice" data-account-choice="organization">
             <input type="radio" name="signup-account-type"
-                   value="organization">
+              value="organization">
             <span class="organization-choice-icon">▦</span>
             <strong>Organization</strong>
             <small>Join as a registered organization.</small>
           </label>
+
         </div>
       </div>
 
       <div id="organization-signup-fields" style="display:none;">
+
         <div class="organization-signup-heading">
           <span>ORGANIZATION VERIFICATION</span>
           <p>Submit your organization's details for review before activation.</p>
@@ -942,78 +969,115 @@
         <div class="input-group">
           <label class="input-label">Legal organization name *</label>
           <input class="input" id="signup-org-legal-name"
-                 maxlength="160" placeholder="Registered organization name">
+            maxlength="160" placeholder="Registered organization name">
         </div>
 
         <div class="input-group">
           <label class="input-label">Registration number</label>
           <input class="input" id="signup-org-registration"
-                 maxlength="100" placeholder="Business registration number">
+            maxlength="100" placeholder="Business registration number">
         </div>
 
         <div class="input-group">
           <label class="input-label">Country *</label>
           <input class="input" id="signup-org-country"
-                 maxlength="100" placeholder="e.g. Nigeria">
+            maxlength="100" placeholder="e.g. Nigeria">
         </div>
 
         <div class="input-group">
           <label class="input-label">Industry *</label>
           <input class="input" id="signup-org-industry"
-                 maxlength="100" placeholder="e.g. Technology">
+            maxlength="100" placeholder="e.g. Technology">
         </div>
 
         <div class="input-group">
           <label class="input-label">Official website *</label>
           <input class="input" id="signup-org-website"
-                 type="url" placeholder="https://example.com">
+            type="url" placeholder="https://example.com">
         </div>
 
         <div class="input-group">
           <label class="input-label">Organization description *</label>
           <textarea class="input" id="signup-org-description"
-                    maxlength="2000" rows="4"
-                    placeholder="Tell us about your organization..."></textarea>
+            maxlength="2000" rows="4"
+            placeholder="Tell us about your organization..."></textarea>
         </div>
 
         <div class="input-group">
           <label class="input-label">Verification evidence URL *</label>
           <input class="input" id="signup-org-evidence"
-                 type="url" placeholder="https://...">
+            type="url" placeholder="https://...">
           <small style="color:var(--color-text-muted);">
             Provide a link to official registration or other verifiable evidence.
           </small>
         </div>
-	  </div>
-		
-      <div class="input-group">
-        <label class="input-label">Email</label>
-        <input class="input" type="email" id="signin-email" placeholder="your@email.com" autocomplete="email" />
-      </div>
-      <div class="input-group">
-        <label class="input-label">Password</label>
-        <input class="input" type="password" id="signin-password" placeholder="••••••••" autocomplete="current-password" />
-      </div>
-      <button class="btn btn-primary btn-full" id="btn-signin" disabled>Enter AURUM</button>
-      <p id="signin-error" style="color:var(--color-danger);font-size:var(--text-sm);text-align:center;display:none;"></p>
-    </div>
 
-    <!-- Sign Up -->
-    <div class="auth-form-panel" id="panel-signup">
+      </div>
+
       <div class="input-group">
         <label class="input-label">Username</label>
-        <input class="input" type="text" id="signup-username" placeholder="YourHandle" autocomplete="username" />
+        <input class="input" type="text" id="signup-username"
+          placeholder="YourHandle" autocomplete="username" />
       </div>
+
       <div class="input-group">
         <label class="input-label">Email</label>
-        <input class="input" type="email" id="signup-email" placeholder="your@email.com" autocomplete="email" />
+        <input class="input" type="email" id="signup-email"
+          placeholder="your@email.com" autocomplete="email" />
       </div>
+
       <div class="input-group">
         <label class="input-label">Password</label>
-        <input class="input" type="password" id="signup-password" placeholder="Min. 8 characters" autocomplete="new-password" />
+        <input class="input" type="password" id="signup-password"
+          placeholder="Min. 8 characters" autocomplete="new-password" />
       </div>
-      <button class="btn btn-primary btn-full" id="btn-signup" disabled>Claim Your Spot</button>
-      <p id="signup-error" style="color:var(--color-danger);font-size:var(--text-sm);text-align:center;display:none;"></p>
+
+      <!-- Mandatory Legal Acceptance -->
+      <div class="signup-legal-consent"
+        style="margin:18px 0;padding:15px;border:1px solid var(--color-border);border-radius:12px;">
+
+        <p style="font-weight:600;margin-bottom:12px;">
+          Before joining AURUM
+        </p>
+
+        <label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:12px;">
+          <input type="checkbox" id="signup-age-confirmed"
+            style="margin-top:4px;">
+          <span>I confirm that I am 18 years or older.</span>
+        </label>
+
+        <label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:12px;">
+          <input type="checkbox" id="signup-terms-accepted"
+            style="margin-top:4px;">
+          <span>
+            I agree to the
+            <a href="/tos.html" target="_blank" rel="noopener noreferrer">
+              Terms and Conditions
+            </a>.
+          </span>
+        </label>
+
+        <label style="display:flex;gap:10px;align-items:flex-start;">
+          <input type="checkbox" id="signup-privacy-accepted"
+            style="margin-top:4px;">
+          <span>
+            I acknowledge and agree to the
+            <a href="/privacy.html" target="_blank" rel="noopener noreferrer">
+              Privacy Policy
+            </a>.
+          </span>
+        </label>
+
+      </div>
+
+      <button class="btn btn-primary btn-full" id="btn-signup" disabled>
+        Claim Your Spot
+      </button>
+
+      <p id="signup-error"
+        style="color:var(--color-danger);font-size:var(--text-sm);text-align:center;display:none;">
+      </p>
+
     </div>
 
 	        <div id="account-recovery" style="display:none;margin-top:16px;">
