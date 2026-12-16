@@ -102,12 +102,13 @@ async function resolveViewer(request, env, required = false) {
 
 async function getVisibleUser(db, username, viewerId) {
   const user = await db.prepare(`
-    SELECT
+        SELECT
       id,
       username,
       display_name,
       bio,
       avatar_url,
+      account_type,
       league,
       aurum_score,
       hide_aurum_score,
@@ -301,7 +302,27 @@ async function publicProfile(pathUsername, request, env) {
     return json({ error: 'Profile not found.' }, 404);
   }
 
-  const details = await profileDetails(env.DB, user.id);
+    const details = await profileDetails(env.DB, user.id);
+
+  const isOrganization = user.account_type === 'organization';
+
+  const organization = isOrganization
+    ? await env.DB.prepare(`
+        SELECT
+          legal_name,
+          registration_number,
+          country,
+          industry,
+          website_url,
+          description,
+          logo_url,
+          cover_url,
+          verification_status,
+          verified_at
+        FROM organization_profiles
+        WHERE user_id = ?
+      `).bind(user.id).first()
+    : null;
 
   const { results: badges } = await env.DB.prepare(`
     SELECT badge_type, verified_at AS awarded_at
@@ -318,35 +339,79 @@ async function publicProfile(pathUsername, request, env) {
     user.is_owner
   );
 
+  const organizationVerified =
+    isOrganization &&
+    organization?.verification_status === 'verified';
+
   const profile = {
     username: user.username,
-    display_name: user.display_name,
-    bio: user.bio,
+
+    display_name: isOrganization
+      ? organization?.legal_name || user.display_name
+      : user.display_name,
+
+    bio: isOrganization
+      ? organization?.description || user.bio
+      : user.bio,
+
+    account_type: user.account_type || 'individual',
+
+    organization: isOrganization && organization
+      ? {
+          legal_name: organization.legal_name,
+          registration_number: organization.registration_number,
+          country: organization.country,
+          industry: organization.industry,
+          website_url: organization.website_url,
+          description: organization.description,
+          logo_url: organization.logo_url,
+          cover_url: organization.cover_url,
+          verification_status: organization.verification_status,
+          verified_at: organization.verified_at,
+        }
+      : null,
 
     headline: details?.headline || null,
-    location: details?.location || null,
+
+    location: isOrganization
+      ? organization?.country || null
+      : details?.location || null,
 
     skills: parseJSON(details?.skills_json, []),
     interests: parseJSON(details?.interests_json, []),
     social_links: parseJSON(details?.social_links_json, {}),
-    website_url: details?.website_url || null,
 
-        profile_photo_url:
-      user.is_owner || details?.profile_photo_visible !== 0
-        ? profileMediaURL(details?.profile_photo_media_id)
-        : null,
+    website_url: isOrganization
+      ? organization?.website_url || null
+      : details?.website_url || null,
 
-    cover_image_url: profileMediaURL(details?.cover_media_id),
+    profile_photo_url: isOrganization
+      ? organization?.logo_url || null
+      : (
+          user.is_owner || details?.profile_photo_visible !== 0
+            ? profileMediaURL(details?.profile_photo_media_id)
+            : null
+        ),
 
-	  profile_photo_media_id: details?.profile_photo_media_id || null,
-cover_media_id: details?.cover_media_id || null,
+    cover_image_url: isOrganization
+      ? organization?.cover_url || null
+      : profileMediaURL(details?.cover_media_id),
+
+    profile_photo_media_id:
+      details?.profile_photo_media_id || null,
+
+    cover_media_id:
+      details?.cover_media_id || null,
 
     profile_photo_visible:
       details?.profile_photo_visible !== 0,
 
-    profile_visibility: user.profile_visibility || 'members',
+    profile_visibility:
+      user.profile_visibility || 'members',
 
     verified: !!user.is_verified,
+
+    organization_verified: organizationVerified,
 
     aurum_score: user.hide_aurum_score
       ? null
@@ -357,6 +422,7 @@ cover_media_id: details?.cover_media_id || null,
       : user.league,
 
     challenge_wins: user.total_challenges_won || 0,
+
     streak: user.streak_current || 0,
 
     total_tips_given:
