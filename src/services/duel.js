@@ -1666,13 +1666,41 @@ export async function getActiveDuels(limit, offset, viewerId, db) {
             THEN MAX(0, CAST((julianday(d.ends_at) - julianday(?)) * 86400 AS INTEGER))
           ELSE NULL
         END AS time_remaining_seconds,
-        uc.username AS challenger_username, uc.league AS challenger_league,
+                uc.username AS challenger_username,
+        uc.league AS challenger_league,
         uc.avatar_url AS challenger_avatar_url,
-        ut.username AS target_username,     ut.league AS target_league,
-        ut.avatar_url AS target_avatar_url
+        uc.account_type AS challenger_account_type,
+        CASE
+          WHEN uc.account_type = 'organization'
+            THEN CASE
+              WHEN challenger_org.verification_status = 'verified'
+                THEN 1
+              ELSE 0
+            END
+          ELSE uc.is_verified
+        END AS challenger_verified,
+
+        ut.username AS target_username,
+        ut.league AS target_league,
+        ut.avatar_url AS target_avatar_url,
+        ut.account_type AS target_account_type,
+        CASE
+          WHEN ut.account_type = 'organization'
+            THEN CASE
+              WHEN target_org.verification_status = 'verified'
+                THEN 1
+              ELSE 0
+            END
+          ELSE ut.is_verified
+        END AS target_verified
+
       FROM duels d
       JOIN users uc ON uc.id = d.challenger_id
       JOIN users ut ON ut.id = d.target_id
+      LEFT JOIN organization_profiles challenger_org
+        ON challenger_org.user_id = uc.id
+      LEFT JOIN organization_profiles target_org
+        ON target_org.user_id = ut.id
       WHERE d.status IN ('pending', 'active', 'resolved', 'tied')
       ORDER BY d.created_at DESC
       LIMIT ? OFFSET ?
@@ -1696,13 +1724,41 @@ export async function getDuelById(duelId, db) {
             THEN MAX(0, CAST((julianday(d.ends_at) - julianday(?)) * 86400 AS INTEGER))
           ELSE NULL
         END AS time_remaining_seconds,
-        uc.username AS challenger_username, uc.league AS challenger_league,
+                uc.username AS challenger_username,
+        uc.league AS challenger_league,
         uc.avatar_url AS challenger_avatar_url,
-        ut.username AS target_username,     ut.league AS target_league,
-        ut.avatar_url AS target_avatar_url
+        uc.account_type AS challenger_account_type,
+        CASE
+          WHEN uc.account_type = 'organization'
+            THEN CASE
+              WHEN challenger_org.verification_status = 'verified'
+                THEN 1
+              ELSE 0
+            END
+          ELSE uc.is_verified
+        END AS challenger_verified,
+
+        ut.username AS target_username,
+        ut.league AS target_league,
+        ut.avatar_url AS target_avatar_url,
+        ut.account_type AS target_account_type,
+        CASE
+          WHEN ut.account_type = 'organization'
+            THEN CASE
+              WHEN target_org.verification_status = 'verified'
+                THEN 1
+              ELSE 0
+            END
+          ELSE ut.is_verified
+        END AS target_verified
+
       FROM duels d
       JOIN users uc ON uc.id = d.challenger_id
       JOIN users ut ON ut.id = d.target_id
+      LEFT JOIN organization_profiles challenger_org
+        ON challenger_org.user_id = uc.id
+      LEFT JOIN organization_profiles target_org
+        ON target_org.user_id = ut.id
       WHERE d.id = ?
     `)
     .bind(now, duelId)
