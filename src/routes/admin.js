@@ -220,7 +220,6 @@ export async function handleAdminRoutes(path, method, request, env) {
     }
 
     const now = new Date().toISOString();
-    const now = new Date().toISOString();
 
     if (decision === 'reject') {
       const rejection = await env.DB.prepare(`
@@ -484,8 +483,7 @@ export async function handleAdminRoutes(path, method, request, env) {
         error: 'Organization approval failed. No activation was confirmed.'
       }, 500);
 	}
-
-
+  }
 	  // ── Stage 5.6 Task 2: Skill evidence verification ───────
 
   if (path === '/api/admin/skill-evidence' && method === 'GET') {
