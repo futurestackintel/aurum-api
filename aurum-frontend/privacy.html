@@ -3,456 +3,979 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Privacy Policy — AURUM</title>
-  <meta name="description" content="AURUM Privacy Policy. How we collect, use, and protect your data." />
+  <meta name="description" content="Learn how AURUM collects, uses, stores, and protects personal information." />
+  <meta name="theme-color" content="#090909" />
+  <title>Privacy Policy | AURUM</title>
+
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=DM+Sans:wght@300;400;500&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500;600&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
 
   <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
 
     :root {
-      --bg:      #0A0A0A;
+      --bg: #090909;
       --surface: #111111;
-      --gold:    #C9A84C;
-      --white:   #F5F5F0;
-      --muted:   #6B6B6B;
-      --subtle:  #1A1A1A;
-      --border:  rgba(201,168,76,0.12);
-      --font-display: 'Cormorant Garamond', Georgia, serif;
-      --font-body:    'DM Sans', system-ui, sans-serif;
-      --font-mono:    'JetBrains Mono', monospace;
+      --gold: #C9A84C;
+      --text: #F4F1E9;
+      --muted: #A09B90;
+      --border: rgba(201,168,76,0.17);
+      --display: 'Cormorant Garamond', Georgia, serif;
+      --body: 'DM Sans', Arial, sans-serif;
     }
 
     body {
       background: var(--bg);
-      color: var(--white);
-      font-family: var(--font-body);
-      font-weight: 300;
-      line-height: 1.7;
+      color: var(--text);
+      font-family: var(--body);
+      line-height: 1.75;
       -webkit-font-smoothing: antialiased;
     }
 
-    nav {
+    a {
+      color: var(--gold);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 24px 40px;
+      padding: 22px 7%;
       border-bottom: 1px solid var(--border);
     }
 
-    .nav-logo {
-      font-family: var(--font-display);
-      font-size: 1.4rem;
-      font-weight: 500;
-      letter-spacing: 0.25em;
+    .logo {
       color: var(--gold);
-      text-decoration: none;
+      font-family: var(--display);
+      font-size: 1.65rem;
+      letter-spacing: 0.25em;
     }
 
-    .nav-back {
-      font-size: 0.75rem;
+    .back-link {
       color: var(--muted);
-      text-decoration: none;
-      letter-spacing: 0.1em;
-      transition: color 0.2s;
+      font-size: 0.82rem;
     }
-    .nav-back:hover { color: var(--white); }
 
-    .doc-wrap {
-      max-width: 760px;
+    main {
+      width: min(900px, 100%);
       margin: 0 auto;
-      padding: 80px 24px 120px;
+      padding: 75px 28px 110px;
     }
 
-    .doc-label {
-      font-family: var(--font-mono);
-      font-size: 0.65rem;
-      letter-spacing: 0.3em;
+    .eyebrow {
       color: var(--gold);
       text-transform: uppercase;
-      margin-bottom: 20px;
-      display: block;
+      letter-spacing: 0.24em;
+      font-size: 0.7rem;
+      margin-bottom: 18px;
     }
 
-    .doc-title {
-      font-family: var(--font-display);
-      font-size: clamp(2.2rem, 5vw, 3.5rem);
+    h1 {
+      font-family: var(--display);
+      font-size: clamp(2.7rem, 7vw, 4.5rem);
       font-weight: 300;
       line-height: 1.1;
-      margin-bottom: 12px;
+      margin-bottom: 15px;
     }
 
-    .doc-date {
-      font-family: var(--font-mono);
-      font-size: 0.7rem;
+    .updated {
       color: var(--muted);
-      letter-spacing: 0.1em;
-      margin-bottom: 56px;
+      font-size: 0.78rem;
+      margin-bottom: 42px;
     }
 
-    .doc-intro {
-      font-size: 0.95rem;
-      color: var(--muted);
-      line-height: 1.8;
-      margin-bottom: 48px;
-      padding-bottom: 48px;
-      border-bottom: 1px solid var(--border);
+    .intro {
+      padding: 26px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--gold);
+      border-radius: 8px;
+      margin-bottom: 45px;
+    }
+
+    .intro p {
+      color: var(--text);
+      margin: 0;
     }
 
     h2 {
-      font-family: var(--font-display);
-      font-size: 1.5rem;
-      font-weight: 400;
-      margin-top: 52px;
-      margin-bottom: 16px;
+      color: var(--text);
+      font-family: var(--display);
+      font-size: 1.85rem;
+      font-weight: 500;
+      margin: 48px 0 15px;
+      line-height: 1.25;
     }
 
     h3 {
-      font-size: 0.88rem;
-      font-weight: 500;
-      color: var(--white);
-      letter-spacing: 0.05em;
-      margin-top: 28px;
-      margin-bottom: 10px;
+      color: var(--gold);
+      font-size: 0.95rem;
+      font-weight: 600;
+      margin: 27px 0 10px;
+    }
+
+    p, li {
+      color: var(--muted);
+      font-size: 0.9rem;
     }
 
     p {
-      font-size: 0.88rem;
-      color: var(--muted);
       margin-bottom: 16px;
-      line-height: 1.8;
     }
 
-    ul { padding-left: 20px; margin-bottom: 16px; }
+    ul, ol {
+      padding-left: 23px;
+      margin: 12px 0 20px;
+    }
 
     li {
-      font-size: 0.88rem;
-      color: var(--muted);
-      margin-bottom: 8px;
-      line-height: 1.7;
+      margin-bottom: 9px;
+      padding-left: 3px;
     }
 
-    .highlight-box {
-      background: var(--subtle);
-      border-left: 2px solid var(--gold);
-      padding: 20px 24px;
-      margin: 24px 0;
+    strong {
+      color: var(--text);
+      font-weight: 600;
     }
 
-    .highlight-box p { margin: 0; font-size: 0.85rem; color: var(--white); opacity: 0.85; }
+    .notice {
+      background: rgba(201,168,76,0.10);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px 22px;
+      margin: 23px 0;
+    }
 
-    strong { color: var(--white); font-weight: 500; }
-    a { color: var(--gold); text-decoration: none; }
-    a:hover { opacity: 0.8; }
+    .notice p {
+      color: var(--text);
+      margin: 0;
+    }
 
     .data-table {
       width: 100%;
       border-collapse: collapse;
       margin: 24px 0;
-      font-size: 0.82rem;
+      font-size: 0.84rem;
     }
 
     .data-table th {
-      font-family: var(--font-mono);
-      font-size: 0.65rem;
-      letter-spacing: 0.15em;
       color: var(--gold);
-      text-transform: uppercase;
       text-align: left;
-      padding: 12px 16px;
+      padding: 13px;
       border-bottom: 1px solid var(--border);
-      background: var(--subtle);
+      background: var(--surface);
     }
 
     .data-table td {
-      padding: 12px 16px;
       color: var(--muted);
-      border-bottom: 1px solid rgba(255,255,255,0.03);
+      padding: 13px;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
       vertical-align: top;
     }
 
-    .data-table tr:last-child td { border-bottom: none; }
-
-    .section-divider {
-      height: 1px;
-      background: var(--border);
-      margin: 48px 0;
+    .contact-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 25px;
+      border-radius: 10px;
+      margin-top: 22px;
     }
 
     footer {
       border-top: 1px solid var(--border);
-      padding: 32px 40px;
+      padding: 28px 7%;
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 16px;
+      gap: 18px;
     }
 
-    .footer-links { display: flex; gap: 24px; }
-    .footer-links a { font-size: 0.75rem; color: var(--muted); text-decoration: none; }
-    .footer-links a:hover { color: var(--white); }
-    .footer-copy { font-size: 0.7rem; color: var(--muted); opacity: 0.5; }
+    .footer-logo {
+      color: var(--gold);
+      font-family: var(--display);
+      letter-spacing: 0.2em;
+      font-size: 1.2rem;
+    }
+
+    .footer-links {
+      display: flex;
+      gap: 22px;
+      flex-wrap: wrap;
+    }
+
+    .footer-links a,
+    .copyright {
+      color: var(--muted);
+      font-size: 0.76rem;
+    }
 
     @media (max-width: 600px) {
-      nav { padding: 20px; }
-      footer { padding: 24px 20px; flex-direction: column; align-items: flex-start; }
-      .data-table { font-size: 0.78rem; }
+      header {
+        padding: 19px 20px;
+      }
+
+      main {
+        padding: 52px 20px 75px;
+      }
+
+      .intro {
+        padding: 20px;
+      }
+
+      .data-table {
+        font-size: 0.76rem;
+      }
+
+      footer {
+        padding: 25px 20px;
+        flex-direction: column;
+        align-items: flex-start;
+      }
     }
   </style>
 </head>
+
 <body>
 
-  <nav>
-    <a href="/" class="nav-logo">AURUM</a>
-    <a href="/" class="nav-back">← Back to site</a>
-  </nav>
+  <header>
+    <a href="/" class="logo">AURUM</a>
+    <a href="/" class="back-link">← Back to AURUM</a>
+  </header>
 
-  <div class="doc-wrap">
-    <span class="doc-label">Legal</span>
-    <h1 class="doc-title">Privacy Policy</h1>
-    <div class="doc-date">Effective Date: June 1, 2025 &nbsp;·&nbsp; Last Updated: June 2025</div>
+  <main>
 
-    <div class="doc-intro">
-      This Privacy Policy explains how AURUM ("Company," "we," "us," or "our") collects, uses, stores, and protects your personal information when you use the AURUM platform at tryaurum.store (the "Platform"). Please read this carefully. By using the Platform, you agree to the practices described here.    </div>
+    <div class="eyebrow">Privacy and data protection</div>
 
-    <h2>1. Information We Collect</h2>
+    <h1>Privacy Policy</h1>
 
-    <h3>1.1 Information You Provide Directly</h3>
-    <ul>
-      <li><strong>Account information:</strong> Name, email address, username, and password (via Clerk authentication).</li>
-      <li><strong>Profile information:</strong> Biography, league tier, achievement badges, and Wealth Passport data you choose to share publicly.</li>
-      <li><strong>Achievement content:</strong> Posts, milestone updates, challenge submissions, and proof materials you submit to The Ledger or Arena.</li>
-      <li><strong>Payment information:</strong> Billing details submitted for subscriptions and transactions (processed and stored by our payment processors — we do not store full card details).</li>
-      <li><strong>Communications:</strong> Emails or messages you send to our support team at support@tryaurum.store.</li>
-    </ul>
-
-    <h3>1.2 Information Collected Automatically</h3>
-    <ul>
-      <li><strong>Usage data:</strong> Pages visited, features used, time spent on the Platform, and interaction patterns.</li>
-      <li><strong>Device and browser information:</strong> IP address, browser type, operating system, device identifiers, and referring URLs.</li>
-      <li><strong>Transaction data:</strong> Tip amounts sent and received, challenge entries, stake amounts, and subscription history.</li>
-      <li><strong>Aurum Score activity:</strong> Achievement posts, challenge participation, engagement metrics, and streak data used to calculate your score.</li>
-    </ul>
-
-    <h3>1.3 Information from Third Parties</h3>
-    <ul>
-      <li><strong>Authentication providers:</strong> Basic profile data from Clerk when you sign in (email, name, profile image if provided).</li>
-      <li><strong>Payment processors:</strong> Transaction status and confirmation data from Stripe and Paystack. We do not receive full payment card details.</li>
-    </ul>
-
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th>Data Type</th>
-          <th>Source</th>
-          <th>Purpose</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>Email address</td>
-          <td>You / Clerk</td>
-          <td>Account access, notifications</td>
-        </tr>
-        <tr>
-          <td>Username & profile</td>
-          <td>You</td>
-          <td>Public leaderboard, platform identity</td>
-        </tr>
-        <tr>
-          <td>Payment data</td>
-          <td>Stripe / Paystack</td>
-          <td>Transaction processing only</td>
-        </tr>
-        <tr>
-          <td>Usage analytics</td>
-          <td>Plausible Analytics</td>
-          <td>Product improvement (anonymized)</td>
-        </tr>
-        <tr>
-          <td>Achievement content</td>
-          <td>You</td>
-          <td>Platform features, leaderboard</td>
-        </tr>
-        <tr>
-          <td>IP address</td>
-          <td>Cloudflare</td>
-          <td>Security, fraud prevention</td>
-        </tr>
-      </tbody>
-    </table>
-
-    <h2>2. How We Use Your Information</h2>
-    <p>We use your information only for the purposes stated below:</p>
-    <ul>
-      <li>To create and manage your account.</li>
-      <li>To operate the Platform and provide its core features: The Ledger, The Arena, leaderboards, tips, challenges, and the Treasury.</li>
-      <li>To calculate and update your Aurum Score.</li>
-      <li>To process payments, manage subscriptions, and hold and release Treasury funds.</li>
-      <li>To verify achievement claims and administer the Proof of Stake system.</li>
-      <li>To send transactional emails: account confirmations, payment receipts, challenge results, and notifications you have opted into.</li>
-      <li>To enforce our Terms of Service and detect and prevent fraud, abuse, or violations.</li>
-      <li>To analyze anonymized usage patterns to improve Platform performance and features.</li>
-      <li>To comply with applicable legal obligations.</li>
-    </ul>
-
-    <div class="highlight-box">
-      <p>We do not sell your personal data to third parties. We do not use your data to serve you third-party advertisements. AURUM products are ad-free.</p>
+    <div class="updated">
+      Effective date: To be confirmed before publication
+      &nbsp;·&nbsp;
+      Last updated: To be confirmed before publication
     </div>
 
-    <h2>3. Third-Party Services</h2>
-    <p>The Platform relies on the following third-party services to operate. Each has its own privacy policy.</p>
-
-    <h3>3.1 Clerk (Authentication)</h3>
-    <p>We use <strong>Clerk</strong> to manage user authentication, session management, and email verification. Clerk processes your email address and authentication credentials. For details, see <a href="https://clerk.com/privacy" target="_blank" rel="noopener">clerk.com/privacy</a>.</p>
-
-    <h3>3.2 Stripe (Payment Processing)</h3>
-    <p><strong>Stripe</strong> processes all payment card transactions, including subscriptions and Treasury deposits. Stripe conducts KYC (Know Your Customer) verification for applicable transactions and handles full payment card data on our behalf. AURUM does not store your full card number, CVV, or card expiry date. See <a href="https://stripe.com/privacy" target="_blank" rel="noopener">stripe.com/privacy</a>.</p>
-
-    <h3>3.3 Paystack (Regional Payment Processing)</h3>
-    <p><strong>Paystack</strong> is available as a regional payment processing option. Paystack's data handling is subject to its own privacy policy at <a href="https://paystack.com/privacy" target="_blank" rel="noopener">paystack.com/privacy</a>. Payment data submitted through Paystack is governed by Paystack's terms and privacy controls.</p>
-
-    <h3>3.4 Cloudflare (Infrastructure)</h3>
-    <p>Our Platform is hosted on <strong>Cloudflare Pages and Workers</strong>. Cloudflare processes network traffic and may collect IP addresses and request logs as part of its standard infrastructure operations. See <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">cloudflare.com/privacypolicy</a>.</p>
-
-    <h3>3.5 Resend (Email Delivery)</h3>
-    <p><strong>Resend</strong> handles transactional email delivery, including account notifications and platform alerts. Resend processes your email address for delivery purposes only.</p>
-
-    <h3>3.6 Plausible Analytics (Usage Analytics)</h3>
-    <p>We use <strong>Plausible Analytics</strong>, a privacy-first analytics tool that does not use cookies and does not collect personally identifiable information. Usage statistics are aggregated and anonymous. No cross-site tracking occurs. See <a href="https://plausible.io/privacy" target="_blank" rel="noopener">plausible.io/privacy</a>.</p>
-
-    <h3>3.7 Cloudflare R2 (File Storage)</h3>
-    <p>Achievement media, profile images, and other uploaded files are stored securely on <strong>Cloudflare R2</strong> object storage. Access to stored files is controlled through the Platform's authentication layer.</p>
-
-    <h2>4. Public Data</h2>
-    <p>The following information is visible to the public — including non-members — as part of the Platform's core design:</p>
-    <ul>
-      <li>Leaderboard rankings, usernames, and Aurum Scores.</li>
-      <li>League tier and verified achievement badges.</li>
-      <li>Achievement posts submitted to The Ledger (unless deleted by the user).</li>
-      <li>Total tips given (visible on your Wealth Passport).</li>
-      <li>Challenge participation history.</li>
-    </ul>
-    <p>Sovereign tier members who activate <strong>Stealth Mode</strong> compete under a verified pseudonym. Their real identity is not exposed on public leaderboards while Stealth Mode is active.</p>
-
-    <div class="highlight-box">
-      <p>By joining AURUM, you acknowledge that achievement posts and leaderboard data are public by design. Do not post information you wish to keep private.</p>
+    <div class="intro">
+      <p>
+        This Privacy Policy explains how AURUM collects, uses,
+        stores, shares, and protects personal information when
+        you access or use the AURUM website, applications,
+        services, and associated Platform features.
+        It also explains the privacy rights that may be
+        available to you under applicable law.
+      </p>
     </div>
 
-    <h2>5. Payment Data Handling</h2>
-    <p>AURUM takes the following approach to payment data:</p>
-    <ul>
-      <li>All payment card processing is handled entirely by Stripe and/or Paystack. AURUM never receives or stores full card numbers, CVV codes, or card expiry dates.</li>
-      <li>Transaction amounts, dates, and statuses are stored in our database to operate the Treasury, maintain challenge records, and generate your transaction history.</li>
-      <li>AML (Anti-Money Laundering) compliance obligations are delegated to our payment processor partners, who conduct the required due diligence.</li>
-      <li>We may retain transaction records for up to seven (7) years to comply with financial recordkeeping obligations.</li>
-    </ul>
+    <h2>1. Who We Are</h2>
 
-    <div class="highlight-box">
-      <p><strong>Aurum Balance — Important Information</strong></p>
-    </div>
-    <ul>
-      <li><strong>Aurum Balance is denominated in US Dollars (USD).</strong> Your balance reflects a USD amount at all times.</li>
-      <li><strong>Aurum Balance is not a cryptocurrency or proprietary token.</strong> It is a USD cash balance held on your behalf by our payment processor and carries no speculative or investment value.</li>
-      <li><strong>Funds are processed and held by Paystack</strong>, a licensed payment processor. AURUM does not hold user funds directly in its own accounts.</li>
-      <li><strong>Withdrawals are sent to your linked bank account via Paystack Transfer.</strong> Bank account details you provide for withdrawal are transmitted to and stored by Paystack under their privacy policy.</li>
-      <li><strong>AURUM retains a 5% platform fee</strong> on tips and challenge pool contributions. This fee is recorded in our transaction logs.</li>
-      <li><strong>AURUM reserves the right to freeze balances</strong> pending fraud investigation or regulatory review. Records related to frozen accounts may be retained beyond our standard retention period and may be disclosed to relevant authorities where required by law.</li>
-		</ul>
-
-    <h2>6. Data Retention</h2>
-    <ul>
-      <li><strong>Active accounts:</strong> Data is retained for as long as your account is active.</li>
-      <li><strong>Deleted accounts:</strong> Upon account deletion, your profile and public content are removed within 30 days. Transaction records, Treasury logs, and challenge records may be retained for up to 7 years for legal and financial compliance purposes.</li>
-      <li><strong>Anonymized analytics:</strong> Aggregated, anonymized usage data may be retained indefinitely for product development purposes.</li>
-    </ul>
-
-    <h2>7. Your Rights</h2>
-    <p>Depending on your jurisdiction, you may have the following rights regarding your personal data:</p>
-    <ul>
-      <li><strong>Access:</strong> Request a copy of the personal data we hold about you.</li>
-      <li><strong>Correction:</strong> Request correction of inaccurate or incomplete data.</li>
-      <li><strong>Deletion:</strong> Request deletion of your personal data, subject to legal retention requirements.</li>
-      <li><strong>Portability:</strong> Request your personal data in a structured, commonly used format.</li>
-      <li><strong>Objection:</strong> Object to processing of your personal data for certain purposes.</li>
-      <li><strong>Restriction:</strong> Request restriction of processing in certain circumstances.</li>
-    </ul>
-    <p>To exercise any of these rights, email us at <a href="mailto:support@tryaurum.store">support@tryaurum.store</a> with the subject line "Data Request." We will respond within 30 days. We may require identity verification before processing your request.</p>
-
-    <h2>8. Data Deletion Requests</h2>
-    <p>To request deletion of your account and personal data:</p>
-    <ul>
-      <li>Email <a href="mailto:support@tryaurum.store">support@tryaurum.store</a> with subject: "Account Deletion Request."</li>
-      <li>Include your registered email address and username.</li>
-      <li>We will confirm deletion within 30 days.</li>
-      <li>Note: deletion cannot be reversed. Any Treasury-held funds or active challenge entries must be resolved before account deletion is finalized.</li>
-    </ul>
-
-    <h2>9. GDPR — Information for EEA and UK Users</h2>
-    <p>If you are located in the European Economic Area (EEA) or the United Kingdom, the following additional information applies:</p>
-
-    <h3>9.1 Legal Basis for Processing</h3>
-    <ul>
-      <li><strong>Contract performance:</strong> Processing necessary to provide you with the Platform services you have subscribed to.</li>
-      <li><strong>Legitimate interests:</strong> Fraud detection, security, platform integrity, and product improvement.</li>
-      <li><strong>Legal obligation:</strong> Compliance with applicable financial and legal recordkeeping requirements.</li>
-      <li><strong>Consent:</strong> For optional communications, where we have obtained your express consent.</li>
-    </ul>
-
-    <h3>9.2 Data Transfers</h3>
-    <p>AURUM is operated from the United States. If you access the Platform from the EEA or UK, your data is transferred to the United States. We rely on Standard Contractual Clauses (SCCs) and the data transfer mechanisms provided by our third-party service providers (Clerk, Stripe, Cloudflare) to ensure adequate protection of your data during such transfers.</p>
-
-    <h3>9.3 Right to Lodge a Complaint</h3>
-    <p>If you believe our processing of your personal data infringes applicable data protection law, you have the right to lodge a complaint with your local data protection authority.</p>
-
-    <h2>10. Cookie Policy</h2>
-    <p>AURUM uses a minimal set of cookies and similar technologies:</p>
-    <ul>
-      <li><strong>Session cookies (essential):</strong> Set by Clerk to maintain your authenticated session. These are strictly necessary and cannot be disabled without breaking login functionality.</li>
-      <li><strong>Security cookies (essential):</strong> Used by Cloudflare to identify trusted traffic and protect against DDoS and bot attacks.</li>
-      <li><strong>Analytics:</strong> We use Plausible Analytics, which is <strong>cookieless</strong>. No tracking cookies are set for analytics purposes.</li>
-    </ul>
-    <p>We do not use advertising cookies, third-party tracking pixels, or social media tracking technologies.</p>
-
-    <h2>11. Children's Privacy</h2>
-    <p>AURUM is not intended for users under the age of 18. We do not knowingly collect personal data from minors. If we become aware that a user under 18 has created an account, we will delete it promptly. If you believe a minor is using the Platform, please contact us at <a href="mailto:support@tryaurum.store">support@tryaurum.store</a>.</p>
-
-    <h2>12. Security</h2>
-    <p>We implement industry-standard security measures to protect your data, including:</p>
-    <ul>
-      <li>TLS/SSL encryption for all data in transit (Full Strict mode via Cloudflare).</li>
-      <li>Encrypted storage for sensitive credentials.</li>
-      <li>HMAC-verified webhook signatures for payment events.</li>
-      <li>CORS restrictions limiting API access to authorized domains only.</li>
-      <li>Role-based access controls for Platform administration.</li>
-    </ul>
-    <p>Despite these measures, no system is fully secure. You use the Platform at your own risk. Report suspected security vulnerabilities to <a href="mailto:support@tryaurum.store">support@tryaurum.store</a>.</p>
-
-    <h2>13. Changes to This Privacy Policy</h2>
-    <p>We may update this Privacy Policy from time to time. When we do, we will update the "Last Updated" date at the top of this page and, where appropriate, notify registered users by email. Your continued use of the Platform after changes are posted constitutes your acceptance of the updated policy.</p>
-
-    <div class="section-divider"></div>
-
-    <h2>Contact Us</h2>
-    <p>For any privacy-related questions, data requests, or concerns, contact us at:</p>
     <p>
-      <strong>AURUM — Privacy Inquiries</strong><br>
-      Email: <a href="mailto:support@tryaurum.store">support@tryaurum.store</a><br>
-      Subject line: "Privacy Request" or "Data Request"
+      AURUM is a digital platform that connects individuals,
+      professionals, organizations, communities, opportunities,
+      achievements, and supported financial activities.
     </p>
-  </div>
+
+    <p>
+      For purposes of applicable data protection laws,
+      the legal entity responsible for determining how
+      personal information is processed must be identified
+      in the final published version of this Policy.
+    </p>
+
+    <div class="notice">
+      <p>
+        <strong>Publication requirement:</strong>
+        AURUM's registered legal entity name and relevant
+        privacy contact details must be confirmed and
+        inserted before this Policy is published as final.
+      </p>
+    </div>
+
+    <h2>2. Information We Collect</h2>
+
+    <p>
+      The information we process depends on how you use
+      AURUM and which features you choose to access.
+    </p>
+
+    <h3>2.1 Account and Identity Information</h3>
+
+    <ul>
+      <li>Name and display name.</li>
+      <li>Email address and username.</li>
+      <li>Authentication and account identifiers.</li>
+      <li>Profile image and other information you choose to provide.</li>
+      <li>Account type and relevant account status.</li>
+      <li>Age or identity verification information where required.</li>
+      <li>Security and account recovery information.</li>
+    </ul>
+
+    <h3>2.2 Profile and Professional Information</h3>
+
+    <ul>
+      <li>Biography, skills, experience, and professional interests.</li>
+      <li>Portfolio projects and work samples.</li>
+      <li>Professional opportunities and applications.</li>
+      <li>Organization names and registration information.</li>
+      <li>Organization verification documents or evidence.</li>
+      <li>Crew membership, roles, and team responsibilities.</li>
+      <li>Achievements, recognition, and relevant profile activity.</li>
+    </ul>
+
+    <h3>2.3 Content and Communication Information</h3>
+
+    <ul>
+      <li>Ledger posts, comments, reactions, and other interactions.</li>
+      <li>Challenge submissions and supporting evidence.</li>
+      <li>Images, videos, documents, and other uploaded media.</li>
+      <li>Direct messages and attachments exchanged through AURUM.</li>
+      <li>Support requests and communications with our team.</li>
+      <li>Reports, appeals, and moderation-related submissions.</li>
+    </ul>
+
+    <h3>2.4 Financial and Transaction Information</h3>
+
+    <ul>
+      <li>Wallet and account identifiers.</li>
+      <li>Transaction amounts and currencies.</li>
+      <li>Funding and withdrawal records.</li>
+      <li>Payment references and transaction statuses.</li>
+      <li>Applicable fees and transaction histories.</li>
+      <li>Challenge contributions and prize-related records.</li>
+      <li>Sponsorship and work-related payment records.</li>
+      <li>Relevant payment verification and dispute information.</li>
+    </ul>
+
+    <p>
+      Payment providers may independently collect payment
+      credentials, bank information, identity verification
+      information, and other details required to process
+      transactions.
+    </p>
+
+    <h3>2.5 Referral and Marketer Information</h3>
+
+    <p>
+      Where referral or marketer programmes are available,
+      we may process referral codes, invitation relationships,
+      qualifying transaction records, commission calculations,
+      applications, approval information, payout requests,
+      and payment status information.
+    </p>
+
+    <h3>2.6 Technical and Usage Information</h3>
+
+    <p>
+      When you access AURUM, relevant technical information
+      may be processed, including:
+    </p>
+
+    <ul>
+      <li>IP address and network information.</li>
+      <li>Device, browser, and operating system information.</li>
+      <li>Authentication and session information.</li>
+      <li>Access timestamps and security logs.</li>
+      <li>Pages, features, and services accessed.</li>
+      <li>Errors, performance information, and diagnostic records.</li>
+      <li>Information used to detect suspicious or unauthorized activity.</li>
+    </ul>
+
+    <h3>2.7 Information from Third Parties</h3>
+
+    <p>
+      We may receive relevant information from service
+      providers and external systems that support AURUM.
+      Examples include:
+    </p>
+
+    <ul>
+      <li>Authentication information from Clerk.</li>
+      <li>Payment confirmation and transaction information from Paystack and Flutterwave.</li>
+      <li>Delivery and message status information from email service providers.</li>
+      <li>Infrastructure, security, and technical information from Cloudflare.</li>
+      <li>Information submitted by other members through legitimate Platform interactions, reports, or invitations.</li>
+    </ul>
+
+    <h2>3. How We Use Information</h2>
+
+    <p>We may use personal information to:</p>
+
+    <ul>
+      <li>Create, authenticate, and manage member accounts.</li>
+      <li>Maintain Passport identities and member profiles.</li>
+      <li>Provide Ledger, Arena, Work, Crew, and communication features.</li>
+      <li>Manage organization applications and verification.</li>
+      <li>Process applications, opportunities, and team collaboration.</li>
+      <li>Operate supported wallet and transaction services.</li>
+      <li>Maintain accurate financial and transaction records.</li>
+      <li>Administer eligible challenges, judging, and sponsorship activities.</li>
+      <li>Operate referral and marketer programmes where available.</li>
+      <li>Deliver service notifications and relevant communications.</li>
+      <li>Investigate reports, disputes, fraud, and abuse.</li>
+      <li>Protect the security and integrity of AURUM.</li>
+      <li>Improve Platform functionality, reliability, and user experience.</li>
+      <li>Comply with legal, regulatory, and contractual obligations.</li>
+    </ul>
+
+    <h2>4. Legal Bases for Processing</h2>
+
+    <p>
+      Depending on the applicable data protection law
+      and the circumstances of the processing, we may
+      rely on one or more of the following legal bases:
+    </p>
+
+    <ul>
+      <li><strong>Contract:</strong> Processing necessary to create your account and provide requested Platform services.</li>
+      <li><strong>Legal obligation:</strong> Processing required to comply with applicable laws and lawful requests.</li>
+      <li><strong>Legitimate interests:</strong> Processing for security, fraud prevention, service reliability, and Platform administration where permitted by law.</li>
+      <li><strong>Consent:</strong> Processing for purposes where applicable law requires your permission.</li>
+      <li><strong>Vital interests or public interest:</strong> Where applicable law recognizes these grounds and the circumstances justify their use.</li>
+    </ul>
+
+    <p>
+      Where we rely on consent, you may withdraw it
+      subject to applicable law. Withdrawal does not
+      automatically invalidate processing that
+      occurred lawfully before withdrawal.
+    </p>
+
+    <h2>5. Public Profiles and Public Content</h2>
+
+    <p>
+      AURUM includes public-facing features that allow
+      members to establish professional and social
+      identities and share content.
+    </p>
+
+    <p>
+      Depending on your profile visibility settings
+      and the feature being used, information may be
+      visible to other members or to people who do
+      not have AURUM accounts.
+    </p>
+
+    <p>Information that may be publicly visible includes:</p>
+
+    <ul>
+      <li>Username, display name, and profile image.</li>
+      <li>Public biography and professional information.</li>
+      <li>Published Ledger posts and associated media.</li>
+      <li>Portfolio projects and publicly shared work.</li>
+      <li>Public Crew information and membership details.</li>
+      <li>Public achievements, recognition, and verification indicators.</li>
+      <li>Other information you choose to publish publicly.</li>
+    </ul>
+
+    <div class="notice">
+      <p>
+        <strong>Important:</strong>
+        Public content may be viewed, copied, shared,
+        or indexed by external services. Consider
+        carefully before publishing personal or
+        confidential information.
+      </p>
+    </div>
+
+    <p>
+      Profile visibility settings may restrict access
+      to certain profile information. However, they
+      cannot guarantee removal of copies previously
+      shared or stored by other people or external services.
+    </p>
+
+    <h2>6. Messages and Private Communications</h2>
+
+    <p>
+      AURUM may provide direct messages, Crew communication,
+      and other private interaction features.
+    </p>
+
+    <p>
+      Message content and attachments are processed
+      to deliver communications, maintain conversation
+      functionality, protect Platform security, and
+      investigate reports or suspected abuse where
+      reasonably necessary.
+    </p>
+
+    <p>
+      Access to private communications should be
+      restricted to authorized purposes and personnel
+      in accordance with applicable law and internal
+      access controls.
+    </p>
+
+    <p>
+      Members should avoid sending passwords, sensitive
+      financial credentials, or unnecessary confidential
+      information through ordinary messaging features.
+    </p>
+
+    <h2>7. Payment Providers and Financial Information</h2>
+
+    <p>
+      AURUM uses supported third-party payment providers
+      to process eligible financial transactions.
+    </p>
+
+    <h3>7.1 Paystack</h3>
+
+    <p>
+      Paystack processes supported Nigerian Naira
+      (NGN) transactions.
+    </p>
+
+    <p>
+      Relevant transaction information may be exchanged
+      with Paystack to initiate, verify, process,
+      reconcile, and support transactions.
+    </p>
+
+    <p>
+      Paystack maintains its own privacy practices
+      and terms, which apply to information it
+      processes as an independent service provider
+      or data controller, as applicable.
+    </p>
+
+    <p>
+      Privacy information:
+      <a href="https://paystack.com/privacy" target="_blank" rel="noopener noreferrer">
+        Paystack Privacy Policy
+      </a>
+    </p>
+
+    <h3>7.2 Flutterwave</h3>
+
+    <p>
+      Flutterwave processes supported transactions
+      in USD, GHS, KES, and ZAR, subject to the
+      availability of its services.
+    </p>
+
+    <p>
+      Relevant payment and transaction information
+      may be exchanged with Flutterwave for payment
+      processing, verification, reconciliation,
+      and related purposes.
+    </p>
+
+    <p>
+      Privacy information:
+      <a href="https://flutterwave.com" target="_blank" rel="noopener noreferrer">
+        Flutterwave official website
+      </a>
+    </p>
+
+    <h3>7.3 Information We Maintain</h3>
+
+    <p>
+      AURUM may maintain transaction references,
+      amounts, currencies, dates, statuses, applicable
+      fees, and other records necessary to operate
+      financial features and maintain accurate
+      transaction histories.
+    </p>
+
+    <p>
+      AURUM does not need to store full payment
+      card credentials in order to maintain its
+      own transaction records.
+    </p>
+
+    <h3>7.4 Currency Information</h3>
+
+    <p>
+      AURUM supports separate currency balances
+      and transactions. Financial information
+      is recorded using the actual currency
+      associated with the relevant transaction.
+    </p>
+
+    <p>
+      Changing a display preference does not
+      automatically convert financial balances
+      or alter the original transaction currency.
+    </p>
+
+    <h3>7.5 Financial Verification and Compliance</h3>
+
+    <p>
+      AURUM and its payment providers may process
+      additional identity, transaction, and
+      verification information where required
+      for fraud prevention, security, payment
+      processing, or applicable legal obligations.
+    </p>
+
+    <h2>8. Service Providers and Data Sharing</h2>
+
+    <p>
+      We may share relevant information with
+      service providers that help operate AURUM.
+      These providers may process information
+      on our behalf or independently under
+      their own legal responsibilities.
+    </p>
+
+    <h3>8.1 Clerk — Authentication</h3>
+
+    <p>
+      Clerk supports authentication, session
+      management, and related account functions.
+    </p>
+
+    <p>
+      <a href="https://clerk.com/privacy" target="_blank" rel="noopener noreferrer">
+        Clerk Privacy Policy
+      </a>
+    </p>
+
+    <h3>8.2 Cloudflare — Infrastructure and Security</h3>
+
+    <p>
+      Cloudflare provides infrastructure services
+      used to operate AURUM, including relevant
+      hosting, network, security, and storage
+      functionality.
+    </p>
+
+    <p>
+      <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener noreferrer">
+        Cloudflare Privacy Policy
+      </a>
+    </p>
+
+    <h3>8.3 Resend — Email Delivery</h3>
+
+    <p>
+      Resend supports email delivery for relevant
+      Platform communications. Information such
+      as recipient email addresses and message
+      delivery information may be processed
+      for this purpose.
+    </p>
+
+    <p>
+      <a href="https://resend.com/legal/privacy-policy" target="_blank" rel="noopener noreferrer">
+        Resend Privacy Information
+      </a>
+    </p>
+
+    <h3>8.4 Storage and Media Services</h3>
+
+    <p>
+      AURUM uses cloud storage infrastructure
+      to store supported uploaded files, including
+      profile images, social media attachments,
+      and sponsorship media.
+    </p>
+
+    <p>
+      Access to stored content is managed through
+      the relevant Platform permissions and
+      access controls.
+    </p>
+
+    <h3>8.5 Other Disclosures</h3>
+
+    <p>
+      We may disclose information where reasonably
+      necessary:
+    </p>
+
+    <ul>
+      <li>To comply with applicable laws, regulations, or valid legal processes.</li>
+      <li>To respond to lawful requests from competent authorities.</li>
+      <li>To protect members, AURUM, or other people from fraud, harm, or security threats.</li>
+      <li>To investigate suspected violations of our Terms.</li>
+      <li>In connection with a business restructuring, acquisition, or transfer, subject to applicable law and appropriate safeguards.</li>
+    </ul>
+
+    <h2>9. International Data Transfers</h2>
+
+    <p>
+      AURUM and its service providers may process
+      information in countries other than the
+      country in which you live.
+    </p>
+
+    <p>
+      Where personal information is transferred
+      internationally, we will take steps required
+      by applicable data protection law to ensure
+      that the transfer is lawful and that
+      appropriate safeguards are in place.
+    </p>
+
+    <p>
+      The countries involved and applicable
+      transfer mechanisms may depend on the
+      services used and the location of the
+      relevant service provider.
+    </p>
+
+    <h2>10. Data Retention</h2>
+
+    <p>
+      We retain personal information only for
+      as long as reasonably necessary for the
+      purposes described in this Policy,
+      subject to applicable legal requirements.
+    </p>
+
+    <p>Retention considerations may include:</p>
+
+    <ul>
+      <li>Whether your account remains active.</li>
+      <li>Whether information is required to provide a requested service.</li>
+      <li>Whether a transaction, dispute, or investigation remains unresolved.</li>
+      <li>Applicable financial, accounting, and legal recordkeeping obligations.</li>
+      <li>Security, fraud-prevention, and audit requirements.</li>
+      <li>Whether information is needed to establish or defend legal claims.</li>
+    </ul>
+
+    <p>
+      When information is no longer required,
+      we will take appropriate steps to delete,
+      anonymize, or securely dispose of it,
+      subject to applicable law and legitimate
+      retention requirements.
+    </p>
+
+    <h2>11. Your Privacy Rights</h2>
+
+    <p>
+      Depending on your location and the applicable
+      data protection law, you may have rights
+      relating to your personal information.
+    </p>
+
+    <ul>
+      <li><strong>Access:</strong> Request information about personal data we process about you.</li>
+      <li><strong>Correction:</strong> Request correction of inaccurate or incomplete information.</li>
+      <li><strong>Deletion:</strong> Request deletion where applicable law provides that right.</li>
+      <li><strong>Portability:</strong> Request a copy of eligible personal information in a commonly used format.</li>
+      <li><strong>Objection:</strong> Object to certain types of processing.</li>
+      <li><strong>Restriction:</strong> Request restriction of processing in qualifying circumstances.</li>
+      <li><strong>Consent withdrawal:</strong> Withdraw consent where processing is based on consent.</li>
+      <li><strong>Complaint:</strong> Lodge a complaint with a competent data protection authority.</li>
+    </ul>
+
+    <p>
+      These rights are subject to applicable legal
+      conditions and exceptions. We may need to
+      verify your identity before acting on a request.
+    </p>
+
+    <h2>12. Account Deletion and Data Requests</h2>
+
+    <p>
+      You may request account closure or exercise
+      applicable privacy rights through available
+      account functionality or by contacting
+      AURUM support.
+    </p>
+
+    <p>
+      A deletion request does not necessarily
+      require immediate deletion of every record.
+      Some information may need to be retained
+      for legitimate legal, financial, security,
+      or dispute-resolution purposes.
+    </p>
+
+    <p>
+      Where information must be retained, access
+      and processing will be limited as required
+      by applicable law.
+    </p>
+
+    <p>
+      We will respond to valid privacy requests
+      within the period required by applicable law.
+    </p>
+
+    <h2>13. Cookies and Similar Technologies</h2>
+
+    <p>
+      AURUM and its service providers may use
+      cookies, local storage, session identifiers,
+      and similar technologies to support:
+    </p>
+
+    <ul>
+      <li>Authentication and account sessions.</li>
+      <li>Security and abuse prevention.</li>
+      <li>User preferences and settings.</li>
+      <li>Platform functionality and performance.</li>
+      <li>Analytics, where enabled.</li>
+    </ul>
+
+    <p>
+      Some technologies are necessary for the
+      Platform to function. Where applicable
+      law requires consent for optional cookies
+      or similar technologies, we will provide
+      appropriate controls.
+    </p>
+
+    <h2>14. Children's Privacy and Age Restriction</h2>
+
+    <div class="notice">
+      <p>
+        <strong>AURUM is strictly an 18+ platform.</strong>
+        Individuals under the age of eighteen
+        are not permitted to register for or
+        use AURUM.
+      </p>
+    </div>
+
+    <p>
+      AURUM does not intentionally offer accounts
+      or services to children under 18.
+    </p>
+
+    <p>
+      If we become aware that an individual
+      under 18 has created an account or
+      provided personal information in
+      violation of this restriction, we may
+      restrict the account and take appropriate
+      steps to handle the information in
+      accordance with applicable law.
+    </p>
+
+    <p>
+      If you believe a person under 18 is
+      using AURUM, please contact our support
+      team.
+    </p>
+
+    <h2>15. Data Security</h2>
+
+    <p>
+      We use reasonable technical and
+      organizational safeguards designed
+      to protect personal information
+      against unauthorized access, loss,
+      alteration, misuse, or disclosure.
+    </p>
+
+    <p>These safeguards may include:</p>
+
+    <ul>
+      <li>Authenticated access to protected Platform features.</li>
+      <li>Access restrictions and role-based permissions.</li>
+      <li>Secure communication protocols.</li>
+      <li>Security monitoring and audit records.</li>
+      <li>Payment-provider security controls.</li>
+      <li>Storage access restrictions and operational safeguards.</li>
+      <li>Processes for investigating suspected security incidents.</li>
+    </ul>
+
+    <p>
+      No electronic system or transmission
+      method can be guaranteed to be completely
+      secure. Members should protect their
+      authentication credentials and report
+      suspected account compromise promptly.
+    </p>
+
+    <h2>16. Automated Processing and Platform Decisions</h2>
+
+    <p>
+      AURUM may use automated systems to
+      support account operations, security,
+      fraud detection, notifications,
+      ranking calculations, and other
+      Platform functionality.
+    </p>
+
+    <p>
+      Where applicable law grants you rights
+      relating to decisions made solely by
+      automated processing, you may exercise
+      those rights through the relevant
+      privacy request process.
+    </p>
+
+    <h2>17. Changes to This Policy</h2>
+
+    <p>
+      We may update this Privacy Policy
+      when our services, data practices,
+      technology, or legal obligations change.
+    </p>
+
+    <p>
+      Material changes will be communicated
+      through appropriate Platform notices
+      or other reasonable channels where
+      required by applicable law.
+    </p>
+
+    <p>
+      The effective date and last-updated
+      date will be revised when a new
+      version is published.
+    </p>
+
+    <h2>18. Contact and Privacy Requests</h2>
+
+    <p>
+      For privacy questions, complaints,
+      access requests, correction requests,
+      or deletion requests, contact AURUM.
+    </p>
+
+    <div class="contact-card">
+      <p><strong>AURUM — Privacy Inquiries</strong></p>
+
+      <p>
+        Email:
+        <a href="mailto:support@tryaurum.store">
+          support@tryaurum.store
+        </a>
+      </p>
+
+      <p>
+        Website:
+        <a href="https://tryaurum.store">
+          tryaurum.store
+        </a>
+      </p>
+
+      <p>
+        Please use the subject line
+        <strong>Privacy Request</strong>
+        when contacting us about personal information.
+      </p>
+    </div>
+
+  </main>
 
   <footer>
-    <a href="/" style="font-family: 'Cormorant Garamond', serif; font-size: 1.1rem; letter-spacing: 0.25em; color: var(--gold); text-decoration: none;">AURUM</a>
+    <a href="/" class="footer-logo">AURUM</a>
+
     <div class="footer-links">
+      <a href="/">Home</a>
       <a href="/tos.html">Terms</a>
       <a href="/privacy.html">Privacy</a>
       <a href="mailto:support@tryaurum.store">Support</a>
     </div>
-        <span class="footer-copy">© 2026 AURUM.</span>
+
+    <span class="copyright">AURUM</span>
   </footer>
 
 </body>
