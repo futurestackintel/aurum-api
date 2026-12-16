@@ -563,9 +563,11 @@ window.WorkPage = {
 	  const workspaceAction = event.target.closest('[data-ws-action]');
       if (workspaceAction) return this.handleWorkspaceAction(workspaceAction);
 		
-      if (event.target.id === 'work-create-open') {
+           if (event.target.id === 'work-create-open') {
+        this.showCreateStep(1);
         this.modal('work-create-modal', true);
-      }
+        return;
+		   }
 
       if (event.target.id === 'work-search-button') {
         this.loadOpportunities();
@@ -713,9 +715,9 @@ window.WorkPage = {
     const hourly = data.get('pricing_model') === 'hourly';
     const multiHire = data.get('multi_hire_enabled') === 'on';
 
-    const amount = hourly
-      ? `${this.escape(data.get('hourly_rate'))} / hour`
-      : this.escape(data.get('fixed_budget'));
+        const amount = hourly
+      ? `${data.get('hourly_rate')} / hour`
+      : data.get('fixed_budget');
 
     const rows = [
       ['Title', data.get('title')],
@@ -728,12 +730,12 @@ window.WorkPage = {
       ['Pricing', hourly ? 'Hourly' : 'Fixed price'],
       ['Currency', currency],
       [hourly ? 'Hourly rate' : 'Fixed budget', amount],
-      ...(hourly ? [['Spending limit', this.escape(data.get('spending_limit'))]] : []),
+      ...(hourly ? [['Spending limit', data.get('spending_limit')]] : []),
       ['Hiring', multiHire
-        ? `Multiple hires — maximum ${this.escape(data.get('hire_capacity'))}`
+        ? `Multiple hires — maximum ${data.get('hire_capacity')}`
         : 'Single hire']
     ];
-
+	  
     this.container.querySelector('#work-create-review').innerHTML = `
       <div class="work-review-description">
         <span>OPPORTUNITY DESCRIPTION</span>
