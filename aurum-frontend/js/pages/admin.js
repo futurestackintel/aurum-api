@@ -26,6 +26,7 @@ window.AdminPage = {
     { key: 'entries',    label: 'Entries'  },
     { key: 'challenges', label: 'Resolve'  },
 	  { key: 'organizations', label: 'Organizations' },
+	      { key: 'organization-awards', label: 'Org Awards' },
 	{ key: 'work-disputes', label: 'Work Disputes' },
 	{ key: 'judging-corrections', label: 'Judging Corrections' },
   ],
@@ -105,6 +106,8 @@ window.AdminPage = {
         case 'challenges': return this.loadResolvable(list);
 			          case 'organizations':
           return this.loadOrganizations(list);
+			          case 'organization-awards':
+          return this.loadOrganizationAchievements(list);
 		case 'work-disputes': return this.loadWorkDisputes(list);
 		case 'judging-corrections':	return this.loadJudgingCorrections(list);
       }
@@ -273,6 +276,288 @@ window.AdminPage = {
         }
       });
     });
+  },
+
+	  /* --------------------------------------------------
+     ORGANIZATION ACHIEVEMENTS
+  -------------------------------------------------- */
+
+  async loadOrganizationAchievements(list) {
+    const data =
+      await AURUM.AdminAPI.getOrganizationAchievements();
+
+    const rows = data.organizations || [];
+
+    const organizations = new Map();
+
+    rows.forEach(row => {
+      if (!organizations.has(row.organization_id)) {
+        organizations.set(row.organization_id, {
+          id: row.organization_id,
+          name: row.legal_name || row.display_name || row.username,
+          username: row.username,
+          industry: row.industry,
+          achievements: []
+        });
+      }
+
+      if (row.achievement_id) {
+        organizations.get(row.organization_id)
+          .achievements.push(row);
+      }
+    });
+
+    const items = [...organizations.values()];
+
+    if (!items.length) {
+      list.innerHTML = `
+        <div class="admin-empty">
+          No verified organizations are available yet.
+        </div>
+      `;
+      return;
+    }
+
+    const categories = [
+      ['credibility', 'Credibility'],
+      ['sponsorship', 'Sponsorship'],
+      ['impact', 'Impact'],
+      ['team', 'Team'],
+      ['work', 'Work'],
+      ['milestone', 'Milestone'],
+      ['special', 'Special Recognition']
+    ];
+
+    list.innerHTML = items.map(org => `
+      <article class="admin-card org-award-card"
+        data-org-award-card="${this.escapeHTML(org.id)}">
+
+        <div class="admin-card-top">
+          <strong class="admin-card-user">
+            ${this.escapeHTML(org.name)}
+          </strong>
+
+          <span class="badge badge-muted">
+            Verified organization
+          </span>
+        </div>
+
+        <div class="admin-card-meta">
+          <span>@${this.escapeHTML(org.username)}</span>
+          <span>${this.escapeHTML(org.industry || 'Industry not specified')}</span>
+        </div>
+
+        <div class="org-award-existing">
+          <h4>Organization achievements</h4>
+
+          ${
+            org.achievements.length
+              ? org.achievements.map(item => `
+                <div class="org-award-item">
+                  <div>
+                    <strong>
+                      ${this.escapeHTML(item.title)}
+                    </strong>
+
+                    <p>
+                      ${this.escapeHTML(item.description)}
+                    </p>
+
+                    <small>
+                      ${this.escapeHTML(item.category)}
+                      · ${item.awarded_at
+                        ? AURUM.timeAgo(item.awarded_at)
+                        : ''}
+                    </small>
+                  </div>
+
+                  ${
+                    item.revoked_at
+                      ? `
+                        <span class="badge badge-muted">
+                          Revoked
+                        </span>
+                      `
+                      : `
+                        <button
+                          class="btn btn-outline btn-sm"
+                          data-org-revoke="${this.escapeHTML(org.id)}"
+                          data-achievement-id="${this.escapeHTML(item.achievement_id)}">
+                          Revoke
+                        </button>
+                      `
+                  }
+                </div>
+              `).join('')
+              : `
+                <p class="admin-empty">
+                  No achievements awarded yet.
+                </p>
+              `
+          }
+        </div>
+
+        <form class="org-award-form"
+          data-org-award-form="${this.escapeHTML(org.id)}">
+
+          <h4>Award a new achievement</h4>
+
+          <label>
+            Achievement title
+            <input
+              type="text"
+              name="title"
+              maxlength="160"
+              minlength="2"
+              placeholder="e.g. Outstanding Community Impact"
+              required>
+          </label>
+
+          <label>
+            Recognition category
+            <select name="category" required>
+              ${categories.map(([value, label]) => `
+                <option value="${value}">
+                  ${label}
+                </option>
+              `).join('')}
+            </select>
+          </label>
+
+          <label>
+            Achievement description
+            <textarea
+              name="description"
+              minlength="2"
+              maxlength="2000"
+              rows="3"
+              placeholder="Explain what the organization achieved..."
+              required></textarea>
+          </label>
+
+          <button class="btn btn-primary btn-sm" type="submit">
+            Award achievement
+          </button>
+        </form>
+      </article>
+    `).join('');
+
+    list.querySelectorAll('[data-org-award-form]')
+      .forEach(form => {
+        form.addEventListener('submit', async event => {
+          event.preventDefault();
+
+          const organizationId =
+            form.dataset.orgAwardForm;
+
+          const submitButton =
+            form.querySelector('button[type="submit"]');
+
+          const formData = new FormData(form);
+
+          const payload = {
+            title: String(formData.get('title') || '').trim(),
+            category: String(formData.get('category') || ''),
+            description: String(
+              formData.get('description') || ''
+            ).trim()
+          };
+
+          if (
+            payload.title.length < 2 ||
+            payload.description.length < 2
+          ) {
+            AURUM.showToast(
+              'Complete the achievement details.',
+              'error'
+            );
+            return;
+          }
+
+          if (!confirm(
+            'Award this achievement to the organization?'
+          )) return;
+
+          submitButton.disabled = true;
+          submitButton.textContent = 'Awarding...';
+
+          try {
+            await AURUM.AdminAPI.awardOrganizationAchievement(
+              organizationId,
+              payload
+            );
+
+            AURUM.showToast(
+              'Organization achievement awarded.',
+              'gold'
+            );
+
+            await this.loadOrganizationAchievements(list);
+
+          } catch (error) {
+            AURUM.showToast(
+              error.message || 'Could not award achievement.',
+              'error'
+            );
+
+            submitButton.disabled = false;
+            submitButton.textContent = 'Award achievement';
+          }
+        });
+      });
+
+    list.querySelectorAll('[data-org-revoke]')
+      .forEach(button => {
+        button.addEventListener('click', async () => {
+          const organizationId = button.dataset.orgRevoke;
+          const achievementId = button.dataset.achievementId;
+
+          const reason = prompt(
+            'Explain why this achievement is being revoked. At least 10 characters are required.'
+          );
+
+          if (reason === null) return;
+
+          if (reason.trim().length < 10) {
+            AURUM.showToast(
+              'Please provide a longer revocation reason.',
+              'error'
+            );
+            return;
+          }
+
+          if (!confirm(
+            'Revoke this organization achievement?'
+          )) return;
+
+          button.disabled = true;
+          button.textContent = 'Revoking...';
+
+          try {
+            await AURUM.AdminAPI.revokeOrganizationAchievement(
+              organizationId,
+              achievementId,
+              reason.trim()
+            );
+
+            AURUM.showToast(
+              'Organization achievement revoked.',
+              'default'
+            );
+
+            await this.loadOrganizationAchievements(list);
+
+          } catch (error) {
+            AURUM.showToast(
+              error.message || 'Could not revoke achievement.',
+              'error'
+            );
+
+            button.disabled = false;
+            button.textContent = 'Revoke';
+          }
+        });
+      });
   },
 
   /* --------------------------------------------------
@@ -1243,6 +1528,81 @@ window.AdminPage = {
         flex-direction: column;
         gap: 10px;
         margin-top: 14px;
+      }
+
+	        .org-award-card {
+        border: 1px solid rgba(201, 168, 76, 0.2);
+      }
+
+      .org-award-existing {
+        margin-top: 22px;
+      }
+
+      .org-award-existing h4,
+      .org-award-form h4 {
+        margin: 0 0 14px;
+        font-size: 14px;
+      }
+
+      .org-award-item {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 14px 0;
+        border-bottom: 1px solid var(--color-border);
+      }
+
+      .org-award-item p {
+        margin: 6px 0;
+        color: var(--color-text-muted);
+        font-size: 13px;
+        line-height: 1.6;
+      }
+
+      .org-award-item small {
+        color: var(--color-gold);
+        text-transform: capitalize;
+      }
+
+      .org-award-form {
+        display: grid;
+        gap: 12px;
+        margin-top: 22px;
+        padding: 18px;
+        border: 1px solid rgba(201, 168, 76, 0.2);
+        border-radius: 14px;
+        background: rgba(201, 168, 76, 0.04);
+      }
+
+      .org-award-form label {
+        display: grid;
+        gap: 7px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .org-award-form input,
+      .org-award-form select,
+      .org-award-form textarea {
+        width: 100%;
+        min-width: 0;
+        padding: 12px;
+        border: 1px solid var(--color-border);
+        border-radius: 9px;
+        background: var(--color-surface);
+        color: var(--color-text);
+        font: inherit;
+      }
+
+      .org-award-form textarea {
+        resize: vertical;
+      }
+
+      @media (max-width: 600px) {
+        .org-award-item {
+          flex-direction: column;
+        }
       }
     `;
     document.head.appendChild(style);
