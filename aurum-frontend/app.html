@@ -3398,7 +3398,10 @@ getCategoryLabel(categoryId) {
 
       if (url === '/profile') { App.navigate('profile'); return; }
       const messageMatch = url.match(/^\/messages\/([^/]+)/);
-      if (messageMatch) { window.DmPage?.openChannelById(messageMatch[1]); return; }
+      if (messageMatch) {
+  window.DmPage?.openThreadById(messageMatch[1]);
+  return;
+	  }
 
       if (url === '/leaderboard') {
         App.navigate('leaderboard');
