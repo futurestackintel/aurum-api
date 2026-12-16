@@ -6095,6 +6095,17 @@ export async function getChallenges(
      SELECT
       c.id,
       c.creator_id,
+	        creator.username AS creator_username,
+      creator.display_name AS creator_display_name,
+      creator.account_type AS creator_account_type,
+      CASE
+        WHEN creator.account_type = 'organization'
+          THEN CASE
+            WHEN creator_org.verification_status = 'verified' THEN 1
+            ELSE 0
+          END
+        ELSE creator.is_verified
+      END AS creator_verified,
       c.title,
       c.challenge_type AS type,
       c.primary_skill,
@@ -6121,9 +6132,16 @@ export async function getChallenges(
       MAX(
         CASE WHEN cb.expires_at > ? THEN 1 ELSE 0 END
       ) AS is_boosted
-    FROM challenges c
+        FROM challenges c
+
     JOIN financial_currencies fc
       ON fc.currency_code = c.currency_code
+
+    LEFT JOIN users creator
+      ON creator.id = c.creator_id
+
+    LEFT JOIN organization_profiles creator_org
+      ON creator_org.user_id = creator.id
     LEFT JOIN challenge_gold_buttons cgb
       ON cgb.challenge_id = c.id
     LEFT JOIN challenge_boosts cb
@@ -6292,12 +6310,33 @@ export async function getChallengeById(
 ) {
   try {
     const challenge = await db.prepare(`
-      SELECT
+            SELECT
         c.*,
-        fc.minor_unit_exponent
+        fc.minor_unit_exponent,
+
+        creator.username AS creator_username,
+        creator.display_name AS creator_display_name,
+        creator.account_type AS creator_account_type,
+
+        CASE
+          WHEN creator.account_type = 'organization'
+            THEN CASE
+              WHEN creator_org.verification_status = 'verified' THEN 1
+              ELSE 0
+            END
+          ELSE creator.is_verified
+        END AS creator_verified
+
       FROM challenges c
+
       JOIN financial_currencies fc
         ON fc.currency_code = c.currency_code
+
+      LEFT JOIN users creator
+        ON creator.id = c.creator_id
+
+      LEFT JOIN organization_profiles creator_org
+        ON creator_org.user_id = creator.id
       WHERE c.id = ?
         AND c.deleted_at IS NULL
     `).bind(challengeId).first();
