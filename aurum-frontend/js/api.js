@@ -1496,29 +1496,109 @@ updateRecruitment: (crewId, recruitmentMode, recruitmentConfig = {}) =>
 };
 
 const DmAPI = {
-	  getSocketTicket: (channelId) =>
+  getSocketTicket: (channelId) =>
     apiRequest(
       'POST',
       `/api/dm/channels/${channelId}/ws-ticket`
     ),
-	
+
   getChannels: () =>
     apiRequest('GET', '/api/dm/channels'),
+
   getOrCreateChannel: (targetUserId) =>
-    apiRequest('POST', '/api/dm/channels', { target_user_id: targetUserId }),
+    apiRequest('POST', '/api/dm/channels', {
+      target_user_id: targetUserId
+    }),
+
   getMessages: (channelId, before) => {
     let path = `/api/dm/channels/${channelId}/messages?limit=50`;
     if (before) path += `&before=${encodeURIComponent(before)}`;
     return apiRequest('GET', path);
   },
-  sendMessage: (channelId, content, replyToMessageId) =>
-    apiRequest('POST', `/api/dm/channels/${channelId}/messages`, { content, reply_to_message_id: replyToMessageId || undefined }),
+
+  uploadAttachment: async (channelId, file) => {
+    const token = await getFreshToken();
+
+    if (!token) {
+      throw new Error('NOT_AUTHENTICATED');
+    }
+
+    const form = new FormData();
+    form.append('file', file, file.name);
+
+    const response = await fetch(
+      `${API_BASE}/api/dm/channels/${channelId}/attachments`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`
+        },
+        body: form
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || 'Attachment upload failed');
+    }
+
+    return data.attachment;
+  },
+
+  getAttachmentBlob: async (attachmentId) => {
+    const token = await getFreshToken();
+
+    if (!token) {
+      throw new Error('NOT_AUTHENTICATED');
+    }
+
+    const response = await fetch(
+      `${API_BASE}/api/dm/attachments/${encodeURIComponent(attachmentId)}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      }
+    );
+
+    if (!response.ok) {
+      let message = 'Unable to open attachment';
+
+      try {
+        const data = await response.json();
+        message = data.error || message;
+      } catch (error) {}
+
+      throw new Error(message);
+    }
+
+    return response.blob();
+  },
+
+  sendMessage: (channelId, content, replyToMessageId, attachmentIds = []) =>
+    apiRequest(
+      'POST',
+      `/api/dm/channels/${channelId}/messages`,
+      {
+        content,
+        reply_to_message_id: replyToMessageId || undefined,
+        attachment_ids: attachmentIds
+      }
+    ),
+
   reactToMessage: (messageId, emoji) =>
-    apiRequest('POST', `/api/dm-messages/${messageId}/reactions`, { emoji }),
+    apiRequest('POST', `/api/dm-messages/${messageId}/reactions`, {
+      emoji
+    }),
+
   removeReaction: (messageId) =>
     apiRequest('DELETE', `/api/dm-messages/${messageId}/reactions`),
+
   getReactions: (messageIds) =>
-    apiRequest('POST', '/api/dm-messages/reactions/batch', { message_ids: messageIds }),
+    apiRequest('POST', '/api/dm-messages/reactions/batch', {
+      message_ids: messageIds
+    }),
 };
 
 
