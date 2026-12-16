@@ -75,6 +75,14 @@ export async function handleAuthRoutes(pathname, request, env) {
       return jsonResponse({ error: 'Invalid acceptance data.' }, 400);
     }
 
+        if (!validateLegalAcceptance(body)) {
+      return jsonResponse({
+        error: 'Confirm that you are 18 or older and accept both documents.'
+      }, 400);
+    }
+
+    const now = new Date().toISOString();
+
     const result = await env.DB.prepare(`
       UPDATE users
       SET
