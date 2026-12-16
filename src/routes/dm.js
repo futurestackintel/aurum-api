@@ -208,6 +208,67 @@ export async function handleDmRoutes(path, method, request, env) {
     }
   }
 
+	  // ── DELETE private DM draft attachment ───────────────────
+  const dmDeleteAttachmentMatch = path.match(
+    /^\/api\/dm\/attachments\/([^/]+)$/
+  );
+
+  if (dmDeleteAttachmentMatch && method === 'DELETE') {
+    const user = await requireAuth(request, env);
+    if (user.error) return jsonResponse({ error: user.error }, 401);
+
+    try {
+      if (!env.AURUM_MEDIA) {
+        return jsonResponse({
+          error: 'Private media storage unavailable'
+        }, 503);
+      }
+
+      const userRow = await db
+        .prepare(`SELECT id FROM users WHERE clerk_id = ?`)
+        .bind(user.id)
+        .first();
+
+      if (!userRow) {
+        return jsonResponse({ error: 'User not found' }, 404);
+      }
+
+      const deleted = await db.prepare(`
+        DELETE FROM dm_attachments
+        WHERE id = ?
+          AND uploader_id = ?
+          AND message_id IS NULL
+        RETURNING object_key
+      `).bind(
+        dmDeleteAttachmentMatch[1],
+        userRow.id
+      ).first();
+
+      if (!deleted) {
+        return jsonResponse({
+          error: 'Draft attachment not found or cannot be deleted'
+        }, 404);
+      }
+
+      try {
+        await env.AURUM_MEDIA.delete(deleted.object_key);
+      } catch (storageError) {
+        console.error(
+          'DM draft attachment storage cleanup failed:',
+          storageError
+        );
+      }
+
+      return jsonResponse({ success: true });
+
+    } catch (error) {
+      console.error('DM attachment deletion error:', error);
+      return jsonResponse({
+        error: 'Unable to remove attachment.'
+      }, 500);
+    }
+  }
+
   // ── Private DM attachment download ────────────────────────
   const dmAttachmentMatch = path.match(
     /^\/api\/dm\/attachments\/([^/]+)$/
