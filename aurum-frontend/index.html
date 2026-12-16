@@ -532,29 +532,16 @@
       }
     }
 
-    /* =====================================================
-       MOCK FALLBACK DATA
+        /* =====================================================
+       LANDING PAGE INITIALIZATION
+       No fabricated leaderboard entries or fallback statistics.
     ===================================================== */
-    function getMockLeaderboard(type) {
-      const labels = { earners: 'earned', generous: 'given', champions: 'wins' };
-      const label  = labels[type] || 'score';
-      return [
-        { username: 'ShadowKing', initials: 'SK', league: 'Sovereign', value: 284000, verified: true,  scoreLabel: label },
-        { username: 'NovaBuild',  initials: 'NB', league: 'Gold',      value: 197500, verified: true,  scoreLabel: label },
-        { stealth: true,                           league: 'Sovereign', value: 156000,                  scoreLabel: label },
-        { username: 'IronFounder',initials: 'IF', league: 'Gold',      value: 134200, verified: false, scoreLabel: label },
-        { username: 'ZeroToOne',  initials: 'ZO', league: 'Silver',    value: 98700,  verified: false, scoreLabel: label },
-        { username: 'ApexStar',   initials: 'AS', league: 'Gold',      value: 87300,  verified: true,  scoreLabel: label },
-        { username: 'VaultMind',  initials: 'VM', league: 'Silver',    value: 65100,  verified: false, scoreLabel: label },
-      ];
-    }
 
-    /* =====================================================
-       INIT
-    ===================================================== */
-    loadLeaderboard();
-    loadStats();
-    loadFoundingBanner();
+    const landingYear = document.getElementById('landing-year');
+
+    if (landingYear) {
+      landingYear.textContent = new Date().getFullYear();
+		}
   </script>
 </body>
 </html>
