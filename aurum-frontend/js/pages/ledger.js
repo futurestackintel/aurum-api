@@ -1935,8 +1935,13 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
 
               ${
                 activity.actor_verified
-                  ? '<span class="ledger-activity-verified">✓</span>'
-                  : ''
+  ? `<span
+       class="ledger-activity-verified"
+       title="${activity.actor_account_type === 'organization'
+         ? 'Verified AURUM organization'
+         : 'Verified AURUM member'}"
+     >✓</span>`
+  : ''
               }
             </div>
 
