@@ -1247,6 +1247,50 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
         });
       });
   },
+	    document
+      .querySelectorAll('[data-activity-share]')
+      .forEach(button => {
+        if (button.dataset.bound) return;
+
+        button.dataset.bound = '1';
+
+        button.addEventListener('click', async () => {
+          const activityId = button.dataset.activityShare;
+
+          if (!activityId) return;
+
+          const shareUrl =
+            `${location.origin}/share/ledger/${encodeURIComponent(activityId)}`;
+
+          const title = button.dataset.shareTitle || 'AURUM activity';
+
+          try {
+            if (navigator.share) {
+              await navigator.share({
+                title: `${title} | AURUM`,
+                text: 'Discover this activity on AURUM.',
+                url: shareUrl
+              });
+            } else if (navigator.clipboard?.writeText) {
+              await navigator.clipboard.writeText(shareUrl);
+
+              AURUM.showToast(
+                'Share link copied.',
+                'gold'
+              );
+            } else {
+              throw new Error('Sharing is unavailable on this device.');
+            }
+          } catch (error) {
+            if (error.name === 'AbortError') return;
+
+            AURUM.showToast(
+              error.message || 'Could not share this activity.',
+              'error'
+            );
+          }
+        });
+      });
   /* -----------------------------------------
      POST DETAIL VIEW — full-screen swap
   ----------------------------------------- */
@@ -1424,6 +1468,77 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
 
     }
 
+  },
+
+  async openActivityById(activityId) {
+    if (!activityId) return;
+
+    try {
+      const result = await AURUM.LedgerAPI.getActivity(activityId);
+      const activity = result.activity;
+
+      if (!activity) {
+        throw new Error('This activity is no longer available.');
+      }
+
+      if (App.currentView !== 'ledger') {
+        App.navigate('ledger');
+      }
+
+      const feed = document.getElementById('ledger-feed');
+
+      if (!feed) {
+        throw new Error('The Ledger could not be opened.');
+      }
+
+      const existing = [...feed.querySelectorAll('[data-activity-id]')]
+        .find(element =>
+          element.dataset.activityId === String(activity.id)
+        );
+
+      if (existing) {
+        existing.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center'
+        });
+
+        existing.classList.add('ledger-activity-highlight');
+
+        setTimeout(() => {
+          existing.classList.remove('ledger-activity-highlight');
+        }, 2200);
+
+        return;
+      }
+
+      feed.insertAdjacentHTML(
+        'afterbegin',
+        this.activityHTML(activity)
+      );
+
+      this.bindActivityEvents();
+
+      const card = feed.querySelector(
+        `[data-activity-id="${CSS.escape(String(activity.id))}"]`
+      );
+
+      card?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center'
+      });
+
+      card?.classList.add('ledger-activity-highlight');
+
+      setTimeout(() => {
+        card?.classList.remove('ledger-activity-highlight');
+      }, 2200);
+
+    } catch (error) {
+      AURUM.showToast(
+        error.message || 'This activity is unavailable.',
+        'error'
+      );
+    }
   },
 
     closePostDetail(fromPopstate = false) {
@@ -1904,7 +2019,10 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
       : `<span class="ledger-activity-author">${escape(name)}</span>`;
 
     return `
-      <article class="ledger-activity-card ${config.tone}">
+      <article
+  class="ledger-activity-card ${config.tone}"
+  data-activity-id="${escape(activity.id)}"
+>
 
         <div class="ledger-activity-topline">
           <span class="ledger-activity-label">
@@ -1964,9 +2082,30 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
         </div>
 
         <div class="ledger-activity-footer">
-          <span>✦ AURUM GENERAL LEDGER</span>
-          <span class="ledger-activity-status">PUBLIC ACTIVITY</span>
-        </div>
+  <span>✦ AURUM GENERAL LEDGER</span>
+
+  <div class="ledger-activity-footer-actions">
+    <span class="ledger-activity-status">
+      ${activity.visibility === 'public' ? 'PUBLIC ACTIVITY' : 'MEMBERS ACTIVITY'}
+    </span>
+
+    ${
+      activity.visibility === 'public'
+        ? `
+          <button
+            type="button"
+            class="ledger-activity-share"
+            data-activity-share="${escape(activity.id)}"
+            data-share-title="${escape(activity.title)}"
+            aria-label="Share this AURUM activity"
+          >
+            ↗ Share
+          </button>
+        `
+        : ''
+    }
+  </div>
+</div>
 
       </article>
     `;
