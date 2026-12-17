@@ -29,6 +29,9 @@ window.AdminPage = {
 	      { key: 'organization-awards', label: 'Org Awards' },
 	{ key: 'work-disputes', label: 'Work Disputes' },
 	{ key: 'judging-corrections', label: 'Judging Corrections' },
+	      { key: 'marketer-applications', label: 'Marketer Applications' },
+    { key: 'marketer-settings', label: 'Commission Settings' },
+    { key: 'marketer-payouts', label: 'Marketer Payouts' },
   ],
 
   open() {
@@ -110,9 +113,665 @@ window.AdminPage = {
           return this.loadOrganizationAchievements(list);
 		case 'work-disputes': return this.loadWorkDisputes(list);
 		case 'judging-corrections':	return this.loadJudgingCorrections(list);
+			          case 'marketer-applications':
+          return this.loadMarketerApplications(list);
+
+        case 'marketer-settings':
+          return this.loadMarketerSettings(list);
+
+        case 'marketer-payouts':
+          return this.loadMarketerPayouts(list);
       }
     } catch (err) {
       list.innerHTML = `<div class="admin-empty">Could not load this queue.</div>`;
+    }
+  },
+
+	  /* --------------------------------------------------
+     MARKETER APPLICATION MANAGEMENT
+  -------------------------------------------------- */
+
+  async loadMarketerApplications(list) {
+    const data = await AURUM.AdminAPI.getMarketerApplications('pending');
+    const items = data.applications || [];
+
+    if (!items.length) {
+      list.innerHTML = `
+        <div class="admin-empty">
+          No pending marketer applications.
+        </div>
+      `;
+      return;
+    }
+
+    list.innerHTML = items.map(item => `
+      <article class="admin-card">
+
+        <div class="admin-card-top">
+          <strong class="admin-card-user">
+            ${this.escapeHTML(item.display_name || item.username)}
+          </strong>
+          <span class="badge badge-muted">Pending</span>
+        </div>
+
+        <div class="admin-card-meta">
+          <span>@${this.escapeHTML(item.username)}</span>
+          <span>${this.escapeHTML(item.email)}</span>
+        </div>
+
+        <p class="admin-card-content">
+          <strong>Referral code:</strong>
+          ${this.escapeHTML(item.referral_code || 'Unavailable')}
+        </p>
+
+        <p class="admin-card-content">
+          <strong>Promotion channels:</strong>
+          ${this.escapeHTML((item.promotion_channels || []).join(', '))}
+        </p>
+
+        <p class="admin-card-content">
+          <strong>Audience:</strong><br>
+          ${this.escapeHTML(item.audience_description)}
+        </p>
+
+        ${
+          item.application_note
+            ? `
+              <p class="admin-card-content">
+                <strong>Additional information:</strong><br>
+                ${this.escapeHTML(item.application_note)}
+              </p>
+            `
+            : ''
+        }
+
+        <div class="admin-card-meta">
+          <span>Submitted ${AURUM.timeAgo(item.created_at)}</span>
+        </div>
+
+        <div class="admin-card-actions">
+          <button
+            class="btn btn-primary btn-sm"
+            data-marketer-approve="${this.escapeHTML(item.id)}">
+            Approve
+          </button>
+
+          <button
+            class="btn btn-outline btn-sm"
+            data-marketer-reject="${this.escapeHTML(item.id)}">
+            Reject
+          </button>
+        </div>
+
+      </article>
+    `).join('');
+
+    list.querySelectorAll('[data-marketer-approve]')
+      .forEach(button => {
+        button.addEventListener('click', async () => {
+          const id = button.dataset.marketerApprove;
+
+          if (!confirm(
+            'Approve this application and activate the marketer account?'
+          )) return;
+
+          button.disabled = true;
+          button.textContent = 'Approving...';
+
+          try {
+            await AURUM.AdminAPI.reviewMarketerApplication(
+              id,
+              'approve'
+            );
+
+            AURUM.showToast(
+              'Marketer approved and activated.',
+              'success'
+            );
+
+            await this.loadMarketerApplications(list);
+
+          } catch (error) {
+            AURUM.showToast(error.message, 'error');
+            button.disabled = false;
+            button.textContent = 'Approve';
+          }
+        });
+      });
+
+    list.querySelectorAll('[data-marketer-reject]')
+      .forEach(button => {
+        button.addEventListener('click', async () => {
+          const id = button.dataset.marketerReject;
+
+          const reason = prompt(
+            'Provide the reason for rejecting this application. At least 10 characters are required.'
+          );
+
+          if (reason === null) return;
+
+          if (reason.trim().length < 10) {
+            AURUM.showToast(
+              'The rejection reason must contain at least 10 characters.',
+              'error'
+            );
+            return;
+          }
+
+          button.disabled = true;
+          button.textContent = 'Rejecting...';
+
+          try {
+            await AURUM.AdminAPI.reviewMarketerApplication(
+              id,
+              'reject',
+              reason.trim()
+            );
+
+            AURUM.showToast(
+              'Marketer application rejected.',
+              'success'
+            );
+
+            await this.loadMarketerApplications(list);
+
+          } catch (error) {
+            AURUM.showToast(error.message, 'error');
+            button.disabled = false;
+            button.textContent = 'Reject';
+          }
+        });
+      });
+  },
+
+
+  /* --------------------------------------------------
+     MARKETER COMMISSION SETTINGS
+  -------------------------------------------------- */
+
+  async loadMarketerSettings(list) {
+    const data = await AURUM.AdminAPI.getMarketerSettings();
+    const settings = data.settings || [];
+
+    if (!settings.length) {
+      list.innerHTML = `
+        <div class="admin-empty">
+          No financial currencies are available.
+        </div>
+      `;
+      return;
+    }
+
+    list.innerHTML = `
+      <div class="admin-card">
+        <h3>Commission configuration</h3>
+
+        <p class="admin-card-content">
+          Configure the commission percentage and minimum
+          payout separately for each settlement currency.
+          Disabled currencies cannot generate new commissions.
+        </p>
+
+        <p class="admin-card-meta">
+          Commission rates are entered as percentages.
+          Minimum payout amounts use the currency's major unit.
+        </p>
+      </div>
+
+      ${settings.map(item => {
+        const exponent = Number(item.minor_unit_exponent);
+        const divisor = Math.pow(10, exponent);
+
+        const minimumMajor =
+          Number(item.minimum_payout_minor || 0) / divisor;
+
+        const percentage =
+          Number(item.commission_rate_bps || 0) / 100;
+
+        return `
+          <article class="admin-card"
+            data-marketer-setting="${this.escapeHTML(item.currency_code)}">
+
+            <div class="admin-card-top">
+              <strong class="admin-card-user">
+                ${this.escapeHTML(item.currency_code)}
+              </strong>
+
+              <span class="badge ${
+                Number(item.is_enabled) === 1
+                  ? 'badge-success'
+                  : 'badge-muted'
+              }">
+                ${Number(item.is_enabled) === 1 ? 'Enabled' : 'Disabled'}
+              </span>
+            </div>
+
+            <label class="admin-form-label">
+              Commission percentage
+              <input
+                class="admin-form-input"
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                data-marketer-rate
+                value="${percentage}">
+            </label>
+
+            <label class="admin-form-label">
+              Minimum payout (${this.escapeHTML(item.currency_code)})
+              <input
+                class="admin-form-input"
+                type="number"
+                min="0"
+                step="${1 / divisor}"
+                data-marketer-minimum
+                value="${minimumMajor}">
+            </label>
+
+            <label class="admin-form-label marketer-enabled-label">
+              <input
+                type="checkbox"
+                data-marketer-enabled
+                ${Number(item.is_enabled) === 1 ? 'checked' : ''}>
+              Enable commissions for this currency
+            </label>
+
+            <button
+              class="btn btn-primary btn-sm"
+              data-marketer-save="${this.escapeHTML(item.currency_code)}">
+              Save ${this.escapeHTML(item.currency_code)} settings
+            </button>
+
+          </article>
+        `;
+      }).join('')}
+    `;
+
+    list.querySelectorAll('[data-marketer-save]')
+      .forEach(button => {
+        button.addEventListener('click', async () => {
+          const card = button.closest('[data-marketer-setting]');
+          const currency = button.dataset.marketerSave;
+
+          const rateInput = card.querySelector('[data-marketer-rate]');
+          const minimumInput = card.querySelector('[data-marketer-minimum]');
+          const enabledInput = card.querySelector('[data-marketer-enabled]');
+
+          const ratePercent = Number(rateInput.value);
+          const minimumMajor = Number(minimumInput.value);
+
+          const exponent = Number(
+            settings.find(item => item.currency_code === currency)
+              ?.minor_unit_exponent ?? 2
+          );
+
+          const minimumMinor = Math.round(
+            minimumMajor * Math.pow(10, exponent)
+          );
+
+          if (
+            !Number.isFinite(ratePercent) ||
+            ratePercent < 0 ||
+            ratePercent > 100 ||
+            !Number.isFinite(minimumMajor) ||
+            minimumMajor < 0 ||
+            !Number.isSafeInteger(minimumMinor)
+          ) {
+            AURUM.showToast(
+              'Enter a valid commission percentage and payout amount.',
+              'error'
+            );
+            return;
+          }
+
+          const rateBps = Math.round(ratePercent * 100);
+
+          if (enabledInput.checked && (
+            rateBps <= 0 || minimumMinor <= 0
+          )) {
+            AURUM.showToast(
+              'An enabled currency requires a positive commission rate and minimum payout.',
+              'error'
+            );
+            return;
+          }
+
+          if (!confirm(
+            `Save ${currency} commission settings?`
+          )) return;
+
+          button.disabled = true;
+          button.textContent = 'Saving...';
+
+          try {
+            await AURUM.AdminAPI.updateMarketerSettings(
+              currency,
+              {
+                commission_rate_bps: rateBps,
+                minimum_payout_minor: minimumMinor,
+                is_enabled: enabledInput.checked,
+              }
+            );
+
+            AURUM.showToast(
+              `${currency} commission settings saved.`,
+              'success'
+            );
+
+            await this.loadMarketerSettings(list);
+
+          } catch (error) {
+            AURUM.showToast(error.message, 'error');
+            button.disabled = false;
+            button.textContent = `Save ${currency} settings`;
+          }
+        });
+      });
+  },
+
+
+  /* --------------------------------------------------
+     MARKETER PAYOUT MANAGEMENT
+  -------------------------------------------------- */
+
+  async loadMarketerPayouts(list) {
+    list.innerHTML = `
+      <div class="admin-card">
+        <label class="admin-form-label">
+          Filter payout requests
+          <select id="admin-marketer-payout-filter"
+            class="admin-form-input">
+            <option value="requested">Awaiting review</option>
+            <option value="approved">Approved</option>
+            <option value="paid">Paid</option>
+            <option value="rejected">Rejected</option>
+            <option value="all">All requests</option>
+          </select>
+        </label>
+      </div>
+
+      <div id="admin-marketer-payout-results">
+        <div class="admin-empty">Loading payout requests...</div>
+      </div>
+    `;
+
+    const filter = list.querySelector('#admin-marketer-payout-filter');
+    const results = list.querySelector('#admin-marketer-payout-results');
+
+    const load = async status => {
+      results.innerHTML = `
+        <div class="admin-empty">Loading payout requests...</div>
+      `;
+
+      try {
+        const data = await AURUM.AdminAPI.getMarketerPayouts(status);
+        const payouts = data.payouts || [];
+
+        if (!payouts.length) {
+          results.innerHTML = `
+            <div class="admin-empty">
+              No payout requests in this category.
+            </div>
+          `;
+          return;
+        }
+
+        results.innerHTML = payouts.map(item => `
+          <article class="admin-card">
+
+            <div class="admin-card-top">
+              <strong class="admin-card-user">
+                ${this.escapeHTML(item.display_name || item.username)}
+              </strong>
+
+              <span class="badge badge-muted">
+                ${this.escapeHTML(item.status)}
+              </span>
+            </div>
+
+            <div class="admin-card-meta">
+              <span>@${this.escapeHTML(item.username)}</span>
+              <span>${this.escapeHTML(item.email)}</span>
+            </div>
+
+            <h3>
+              ${this.escapeHTML(item.currency_code)}
+              ${this.formatAdminMoney(item.amount_minor, item.currency_code)}
+            </h3>
+
+            <div class="admin-card-content">
+              <p><strong>Referral code:</strong>
+                ${this.escapeHTML(item.referral_code || '—')}
+              </p>
+
+              <p><strong>Commission entries:</strong>
+                ${Number(item.commission_count || 0)}
+              </p>
+
+              <p><strong>Requested:</strong>
+                ${this.escapeHTML(item.requested_at || '—')}
+              </p>
+
+              <p><strong>Payment communication deadline:</strong>
+                ${this.escapeHTML(item.payment_due_at || '—')}
+              </p>
+
+              ${
+                item.external_payment_reference
+                  ? `
+                    <p><strong>External payment reference:</strong>
+                      ${this.escapeHTML(item.external_payment_reference)}
+                    </p>
+                  `
+                  : ''
+              }
+
+              ${
+                item.admin_note
+                  ? `
+                    <p><strong>Admin note:</strong>
+                      ${this.escapeHTML(item.admin_note)}
+                    </p>
+                  `
+                  : ''
+              }
+            </div>
+
+            ${
+              item.status === 'requested'
+                ? `
+                  <div class="admin-card-actions">
+                    <button
+                      class="btn btn-primary btn-sm"
+                      data-payout-approve="${this.escapeHTML(item.id)}">
+                      Approve payout
+                    </button>
+
+                    <button
+                      class="btn btn-outline btn-sm"
+                      data-payout-reject="${this.escapeHTML(item.id)}">
+                      Reject payout
+                    </button>
+                  </div>
+                `
+                : ''
+            }
+
+            ${
+              item.status === 'approved'
+                ? `
+                  <div class="admin-card-actions">
+                    <button
+                      class="btn btn-primary btn-sm"
+                      data-payout-paid="${this.escapeHTML(item.id)}">
+                      Record external payment
+                    </button>
+
+                    <button
+                      class="btn btn-outline btn-sm"
+                      data-payout-reject="${this.escapeHTML(item.id)}">
+                      Reject payout
+                    </button>
+                  </div>
+                `
+                : ''
+            }
+
+          </article>
+        `).join('');
+
+        results.querySelectorAll('[data-payout-approve]')
+          .forEach(button => {
+            button.addEventListener('click', async () => {
+              const id = button.dataset.payoutApprove;
+              const note = prompt(
+                'Optional internal approval note:'
+              );
+
+              if (note === null) return;
+
+              button.disabled = true;
+
+              try {
+                await AURUM.AdminAPI.updateMarketerPayout(
+                  id,
+                  'approve',
+                  { admin_note: note.trim() }
+                );
+
+                AURUM.showToast('Payout approved.', 'success');
+                await load(filter.value);
+
+              } catch (error) {
+                AURUM.showToast(error.message, 'error');
+                button.disabled = false;
+              }
+            });
+          });
+
+        results.querySelectorAll('[data-payout-paid]')
+          .forEach(button => {
+            button.addEventListener('click', async () => {
+              const id = button.dataset.payoutPaid;
+
+              const reference = prompt(
+                'Enter the external payment transaction/reference number. This confirms that the payment was made outside AURUM.'
+              );
+
+              if (reference === null) return;
+
+              if (reference.trim().length < 3) {
+                AURUM.showToast(
+                  'A valid external payment reference is required.',
+                  'error'
+                );
+                return;
+              }
+
+              const note = prompt('Optional payment note:');
+
+              if (note === null) return;
+
+              if (!confirm(
+                'Confirm that this payout has actually been paid externally? No AURUM wallet credit will be created.'
+              )) return;
+
+              button.disabled = true;
+              button.textContent = 'Recording...';
+
+              try {
+                await AURUM.AdminAPI.updateMarketerPayout(
+                  id,
+                  'paid',
+                  {
+                    external_payment_reference: reference.trim(),
+                    admin_note: note.trim(),
+                  }
+                );
+
+                AURUM.showToast(
+                  'External payout recorded as paid.',
+                  'success'
+                );
+
+                await load(filter.value);
+
+              } catch (error) {
+                AURUM.showToast(error.message, 'error');
+                button.disabled = false;
+                button.textContent = 'Record external payment';
+              }
+            });
+          });
+
+        results.querySelectorAll('[data-payout-reject]')
+          .forEach(button => {
+            button.addEventListener('click', async () => {
+              const id = button.dataset.payoutReject;
+
+              const reason = prompt(
+                'Provide the reason for rejecting this payout. At least 10 characters are required.'
+              );
+
+              if (reason === null) return;
+
+              if (reason.trim().length < 10) {
+                AURUM.showToast(
+                  'The rejection reason must contain at least 10 characters.',
+                  'error'
+                );
+                return;
+              }
+
+              if (!confirm(
+                'Reject this payout request? Its eligible commissions will be released for a future request.'
+              )) return;
+
+              button.disabled = true;
+
+              try {
+                await AURUM.AdminAPI.updateMarketerPayout(
+                  id,
+                  'reject',
+                  { admin_note: reason.trim() }
+                );
+
+                AURUM.showToast('Payout rejected.', 'success');
+                await load(filter.value);
+
+              } catch (error) {
+                AURUM.showToast(error.message, 'error');
+                button.disabled = false;
+              }
+            });
+          });
+
+      } catch (error) {
+        results.innerHTML = `
+          <div class="admin-empty">
+            ${this.escapeHTML(error.message || 'Could not load payouts.')}
+          </div>
+        `;
+      }
+    };
+
+    filter.addEventListener('change', () => load(filter.value));
+
+    await load(filter.value);
+  },
+
+
+  formatAdminMoney(minor, currency) {
+    const amount = Number(minor || 0);
+
+    try {
+      return new Intl.NumberFormat(undefined, {
+        style: 'currency',
+        currency,
+      }).format(amount / 100);
+    } catch {
+      return `${currency} ${amount / 100}`;
     }
   },
 
