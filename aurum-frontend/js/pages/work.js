@@ -79,13 +79,53 @@ window.WorkPage = {
     if (!this.container) return;
 
     if (!this.initialized) {
-      this.render();
-      this.bindEvents();
-      this.initialized = true;
-    }
+  this.render();
+  this.populateCurrencySelector();
+  this.bindEvents();
+  this.initialized = true;
+	}
 
     await this.loadOpportunities();
   },
+
+	populateCurrencySelector() {
+  const select = this.container.querySelector(
+    '#work-create-form select[name="currency"]'
+  );
+
+  if (!select) return;
+
+  const supported = (window.App?.supportedWalletCurrencies || [])
+    .map(item => item.currency_code);
+
+  const currencyNames = {
+    NGN: 'Nigerian Naira',
+    USD: 'US Dollar',
+    GHS: 'Ghanaian Cedi',
+    KES: 'Kenyan Shilling',
+    ZAR: 'South African Rand',
+  };
+
+  const preferred = window.App?.walletPreferredCurrency || 'NGN';
+
+  const available = supported.filter(code =>
+    Object.prototype.hasOwnProperty.call(currencyNames, code)
+  );
+
+  select.innerHTML = available.map(code => `
+    <option value="${code}">
+      ${code} — ${currencyNames[code]}
+    </option>
+  `).join('');
+
+  if (available.includes(preferred)) {
+    select.value = preferred;
+  } else if (available.length) {
+    select.value = available[0];
+  }
+
+  select.disabled = available.length === 0;
+},
 
   
   render() {
