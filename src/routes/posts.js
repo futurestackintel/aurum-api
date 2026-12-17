@@ -228,6 +228,167 @@ LEFT JOIN user_profile_details upd
   }
 
 	  // ==========================================================
+  // GENERAL LEDGER — SINGLE ACTIVITY
+  // GET /api/ledger/activities/:id
+  //
+  // Returns the complete stored activity projection only to
+  // viewers permitted by its visibility and account settings.
+  // ==========================================================
+
+  const activityDetailMatch = path.match(
+    /^\/api\/ledger\/activities\/([^/]+)$/
+  );
+
+  if (activityDetailMatch && method === 'GET') {
+    try {
+      const activityId = activityDetailMatch[1];
+
+      if (
+        !activityId ||
+        activityId.length > 100 ||
+        !/^[A-Za-z0-9_-]+$/.test(activityId)
+      ) {
+        return jsonResponse({
+          error: 'Invalid activity reference.'
+        }, 400);
+      }
+
+      const session = await optionalAuth(request, env);
+
+      const viewer = session.id
+        ? await db.prepare(`
+            SELECT id, is_suspended
+            FROM users
+            WHERE clerk_id = ?
+              AND account_deleted = 0
+              AND deleted_at IS NULL
+          `).bind(session.id).first()
+        : null;
+
+      const viewerId = viewer && !viewer.is_suspended
+        ? viewer.id
+        : null;
+
+      const activity = await db.prepare(`
+        SELECT
+          a.id,
+          a.activity_type,
+          a.resource_type,
+          a.resource_id,
+          a.title,
+          a.summary,
+          a.visibility,
+          a.metadata_json,
+          a.occurred_at,
+
+          u.id AS actor_id,
+          u.username AS actor_username,
+          u.display_name AS actor_display_name,
+
+          CASE
+            WHEN COALESCE(upd.profile_photo_visible, 1) = 0
+              THEN NULL
+            WHEN upd.profile_photo_media_id IS NULL
+              THEN NULL
+            ELSE '/api/profile/media/' || upd.profile_photo_media_id
+          END AS actor_profile_photo_url,
+
+          CASE
+            WHEN u.account_type = 'organization'
+              THEN CASE
+                WHEN op.verification_status = 'verified'
+                  THEN 1
+                ELSE 0
+              END
+            ELSE u.is_verified
+          END AS actor_verified,
+
+          u.account_type AS actor_account_type
+
+        FROM general_ledger_activities a
+
+        JOIN users u
+          ON u.id = a.actor_id
+
+        LEFT JOIN organization_profiles op
+          ON op.user_id = u.id
+
+        LEFT JOIN user_profile_details upd
+          ON upd.user_id = u.id
+
+        WHERE a.id = ?
+          AND a.removed_at IS NULL
+
+          AND u.account_deleted = 0
+          AND u.deleted_at IS NULL
+          AND u.is_suspended = 0
+
+          AND (
+            a.visibility = 'public'
+            OR (
+              a.visibility = 'members_only'
+              AND ? IS NOT NULL
+            )
+          )
+
+          AND (
+            COALESCE(u.profile_visibility, 'members') = 'public'
+            OR (
+              COALESCE(u.profile_visibility, 'members') = 'members'
+              AND ? IS NOT NULL
+            )
+            OR u.id = ?
+          )
+
+          AND (
+            u.stealth_mode = 0
+            OR u.id = ?
+          )
+
+        LIMIT 1
+      `).bind(
+        activityId,
+        viewerId,
+        viewerId,
+        viewerId,
+        viewerId
+      ).first();
+
+      if (!activity) {
+        return jsonResponse({
+          error: 'This activity is unavailable or you do not have permission to view it.'
+        }, 404);
+      }
+
+      let metadata = {};
+
+      try {
+        metadata = JSON.parse(
+          activity.metadata_json || '{}'
+        );
+      } catch {
+        metadata = {};
+      }
+
+      delete activity.metadata_json;
+
+      return jsonResponse({
+        activity: {
+          ...activity,
+          metadata
+        }
+      });
+
+    } catch (err) {
+      console.error('Ledger activity detail error:', err);
+
+      return jsonResponse({
+        error: 'Unable to load this Ledger activity.'
+      }, 500);
+    }
+  }
+
+	  // ==========================================================
   // GENERAL LEDGER — EXTERNAL SHARE PREVIEW
   // GET /api/ledger/activities/:id/share-preview
   //
