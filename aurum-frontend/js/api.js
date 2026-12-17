@@ -1216,6 +1216,20 @@ const WalletAPI = {
     apiRequest('POST', '/api/wallet/bank-details', data),
 };
 
+/* --- Marketer Programme --- */
+const MarketerAPI = {
+  dashboard: () =>
+    apiRequest('GET', '/api/marketer/dashboard'),
+
+  apply: (data) =>
+    apiRequest('POST', '/api/marketer/apply', data),
+
+  requestPayout: (currencyCode) =>
+    apiRequest('POST', '/api/marketer/payouts/request', {
+      currency_code: currencyCode,
+    }),
+};
+
 /* --- Founding Member --- */
 const FoundingAPI = {
   join: () => apiRequest('POST', '/api/founding/join'),
@@ -2070,6 +2084,7 @@ window.AURUM = {
   WalletAPI,
   WorkAPI,
   FoundingAPI,
+  MarketerAPI,
   CrewAPI,
   DmAPI,
   avatarInnerHTML,
