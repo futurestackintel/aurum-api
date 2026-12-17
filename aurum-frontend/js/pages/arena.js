@@ -32,12 +32,62 @@ window.ArenaPage = {
     this.container = document.getElementById(containerId);
     if (!this.container) return;
         if (!this.initialized) {
-      this.render();
-      this.loadChallenges('active');
-      this.loadDuels();
-      this.initialized = true;
-    }
+  this.render();
+  this.populateCurrencySelectors();
+  this.loadChallenges('active');
+  this.loadDuels();
+  this.initialized = true;
+}
   },
+
+	populateCurrencySelectors() {
+  const supported = (window.App?.supportedWalletCurrencies || [])
+    .map(item => item.currency_code);
+
+  const currencyNames = {
+    NGN: 'Nigerian Naira',
+    USD: 'US Dollar',
+    GHS: 'Ghanaian Cedi',
+    KES: 'Kenyan Shilling',
+    ZAR: 'South African Rand',
+  };
+
+  const preferred = window.App?.walletPreferredCurrency || 'NGN';
+
+  ['ch-currency', 'duel-currency'].forEach(id => {
+    const select = document.getElementById(id);
+    if (!select) return;
+
+    const previous = select.value;
+
+    const available = supported.filter(code =>
+      Object.prototype.hasOwnProperty.call(currencyNames, code)
+    );
+
+    select.innerHTML = available.map(code => `
+      <option value="${code}">
+        ${code} — ${currencyNames[code]}
+      </option>
+    `).join('');
+
+    if (available.includes(previous)) {
+      select.value = previous;
+    } else if (available.includes(preferred)) {
+      select.value = preferred;
+    } else if (available.length) {
+      select.value = available[0];
+    }
+
+    select.disabled = available.length === 0;
+  });
+
+  if (!supported.length) {
+    AURUM.showToast(
+      'Unable to load supported currencies. Please reload.',
+      'error'
+    );
+  }
+},
 
   render() {
     this.container.innerHTML = `
