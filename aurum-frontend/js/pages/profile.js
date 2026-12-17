@@ -372,6 +372,24 @@ window.ProfilePage = {
             <button class="btn btn-ghost btn-sm" id="btn-copy-referral">Copy</button>
           </div>
         </div>
+
+		        <!-- Marketer Programme -->
+        <div class="card" style="margin-top:18px;">
+          <p class="profile-section-title">AURUM Marketer Programme</p>
+
+          <p style="font-size:var(--text-sm);
+            color:var(--color-text-muted);
+            margin-bottom:var(--space-4);">
+            Grow the AURUM community, apply to become a marketer
+            and track eligible referral commissions.
+          </p>
+
+          <button class="btn btn-primary"
+            type="button"
+            onclick="App.navigate('marketer')">
+            Open Marketer Portal →
+          </button>
+        </div>
         
 
       </div>
