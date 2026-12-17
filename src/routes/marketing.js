@@ -358,13 +358,23 @@ export async function recordFirstDepositReferralCommission(db, operationId) {
     return { created: false, reason: 'not_first_successful_deposit' };
   }
 
-  const referral = await db.prepare(`
-    SELECT u.referred_by AS marketer_id, m.status AS marketer_status
+    const referral = await db.prepare(`
+    SELECT
+      u.referred_by AS marketer_id,
+      m.status AS marketer_status
     FROM users u
-    LEFT JOIN marketers m ON m.user_id = u.referred_by
+    LEFT JOIN marketers m
+      ON m.user_id = u.referred_by
     WHERE u.id = ?
       AND u.referred_by IS NOT NULL
   `).bind(operation.user_id).first();
+
+  if (referral?.marketer_id === operation.user_id) {
+    return {
+      created: false,
+      reason: 'self_referral_blocked',
+    };
+	}
 
   if (!referral?.marketer_id || referral.marketer_status !== 'active') {
     return { created: false, reason: 'no_active_referring_marketer' };
