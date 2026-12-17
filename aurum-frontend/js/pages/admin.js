@@ -536,8 +536,7 @@ window.AdminPage = {
             </div>
 
             <h3>
-              ${this.escapeHTML(item.currency_code)}
-                            ${this.formatAdminMoney(
+              ${this.formatAdminMoney(
                 item.amount_minor,
                 item.currency_code,
                 item.minor_unit_exponent
