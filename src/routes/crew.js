@@ -128,6 +128,101 @@ export async function handleCrewRoutes(path, method, request, env) {
     }
   }
 
+	  // ==========================================================
+  // CREW — EXTERNAL SHARE PREVIEW
+  // GET /api/crews/:id/share-preview
+  //
+  // Returns teaser information only.
+  // Full professional profile remains inside AURUM.
+  // ==========================================================
+
+  const crewSharePreviewMatch = path.match(
+    /^\/api\/crews\/([^/]+)\/share-preview$/
+  );
+
+  if (crewSharePreviewMatch && method === 'GET') {
+    try {
+      const crewId = crewSharePreviewMatch[1];
+
+      if (
+        !crewId ||
+        crewId.length > 100 ||
+        !/^[A-Za-z0-9_-]+$/.test(crewId)
+      ) {
+        return jsonResponse({
+          error: 'Invalid Crew reference.'
+        }, 400);
+      }
+
+      const preview = await db.prepare(`
+        SELECT
+          c.id,
+          c.name,
+          c.description,
+          c.member_count,
+
+          p.tagline,
+          p.logo_url,
+          p.banner_url,
+          p.is_public,
+
+          creator.username AS creator_username,
+          creator.display_name AS creator_display_name
+
+        FROM crews c
+
+        LEFT JOIN crew_professional_profiles p
+          ON p.crew_id = c.id
+
+        LEFT JOIN users creator
+          ON creator.id = c.creator_id
+
+        WHERE c.id = ?
+
+          AND COALESCE(p.is_public, 1) = 1
+
+          AND creator.account_deleted = 0
+          AND creator.deleted_at IS NULL
+          AND creator.is_suspended = 0
+
+        LIMIT 1
+      `).bind(crewId).first();
+
+      if (!preview) {
+        return jsonResponse({
+          error: 'This Crew is unavailable or not publicly shareable.'
+        }, 404);
+      }
+
+      const description = String(
+        preview.description || preview.tagline || ''
+      ).trim();
+
+      return jsonResponse({
+        preview: {
+          id: preview.id,
+          name: preview.name,
+          tagline: preview.tagline || '',
+          excerpt: description.slice(0, 180),
+          member_count: Number(preview.member_count || 0),
+          logo_url: preview.logo_url || null,
+          banner_url: preview.banner_url || null,
+          creator_name:
+            preview.creator_display_name ||
+            preview.creator_username ||
+            'AURUM Member'
+        }
+      });
+
+    } catch (err) {
+      console.error('Crew share preview error:', err);
+
+      return jsonResponse({
+        error: 'Unable to prepare this Crew preview.'
+      }, 500);
+    }
+  }
+
   if (publicProfileMatch && method === 'PUT') {
     const user = await requireAuth(request, env);
     if (user.error) return jsonResponse({ error: user.error }, 401);
