@@ -40,7 +40,7 @@ window.ArenaPage = {
 }
   },
 
-	populateCurrencySelectors() {
+	populateCurrencySelectors(forcePreferred = false) {
   const supported = (window.App?.supportedWalletCurrencies || [])
     .map(item => item.currency_code);
 
@@ -58,7 +58,7 @@ window.ArenaPage = {
     const select = document.getElementById(id);
     if (!select) return;
 
-    const previous = select.value;
+        const previous = select.value;
 
     const available = supported.filter(code =>
       Object.prototype.hasOwnProperty.call(currencyNames, code)
@@ -70,6 +70,15 @@ window.ArenaPage = {
       </option>
     `).join('');
 
+    if (!forcePreferred && available.includes(previous)) {
+      select.value = previous;
+    } else if (available.includes(preferred)) {
+      select.value = preferred;
+    } else if (available.length) {
+      select.value = available[0];
+    }
+
+    select.disabled = available.length === 0;
     if (available.includes(previous)) {
       select.value = previous;
     } else if (available.includes(preferred)) {
@@ -10578,7 +10587,8 @@ panel._liveEverConnected = false;
       document.getElementById('duel-opponent').value = '';
       document.getElementById('duel-description').value = '';
       document.getElementById('duel-stake').value = '10';
-      document.getElementById('duel-currency').value = 'USD';
+      document.getElementById('duel-currency').value =
+  window.App?.walletPreferredCurrency || 'NGN';
 
       window.ArenaDuelStudio?.updateStakeMinimum();
 
@@ -12634,7 +12644,7 @@ if (Number(prizeTarget) > 0) {
         'ch-verification': 'proof_upload',
         'ch-starts-at': '',
         'ch-max-entries': '',
-        'ch-currency': 'NGN',
+        'ch-currency': window.App?.walletPreferredCurrency || 'NGN',
         'ch-prize-target': '0',
         'ch-funding-deadline': '',
         'ch-creator-reward': '0',
