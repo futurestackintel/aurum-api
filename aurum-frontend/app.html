@@ -2103,14 +2103,14 @@ this.updateAppBar();
 		  accountData.supported_wallet_currencies || this.walletAccounts;
         this.walletAccount = accountData.account || null;
         this.walletPreferredCurrency =
-          this.walletAccount?.currency_preference || 'NGN';
+  this.walletAccount?.currency_preference || 'NGN';
 
-        if (!this.walletAccounts.some(x => x.currency_code === this.walletCurrency)) {
-          this.walletCurrency = this.walletAccounts.some(x => x.currency_code === this.walletPreferredCurrency)
-            ? this.walletPreferredCurrency
-            : (this.walletAccounts[0]?.currency_code || 'NGN');
-        }
-
+this.walletCurrency = this.supportedWalletCurrencies.some(
+  x => x.currency_code === this.walletPreferredCurrency
+)
+  ? this.walletPreferredCurrency
+  : (this.supportedWalletCurrencies[0]?.currency_code || 'NGN');
+		  
         this.walletBalance = this.walletBalanceFor(this.walletCurrency).available_minor;
         this.renderWalletBalances();
         this.updateWalletInBar();
@@ -2915,10 +2915,13 @@ document.querySelectorAll('.wallet-tab').forEach(button => {
 
 document.getElementById('wallet-currency').addEventListener('change', async e => {
   App.walletCurrency = e.target.value;
+
   App.renderWalletBalances();
+  App.updateWalletInBar();
+
   await App.loadWalletTransactions();
 });
-
+	  
 document.getElementById('btn-wallet-transactions').addEventListener('click', async () => {
   App.showWalletTab('overview');
   await App.loadWalletTransactions();
@@ -2997,9 +3000,19 @@ document.getElementById('btn-wallet-save-preference').addEventListener('click', 
     await AURUM.WalletAPI.setCurrency({ currency });
 
     App.walletPreferredCurrency = currency;
+    App.walletCurrency = currency;
+
+    const walletSelect = document.getElementById('wallet-currency');
+    if (walletSelect) {
+      walletSelect.value = currency;
+    }
+
+    App.renderWalletBalances();
     App.updateWalletInBar();
 
-    message.textContent = 'Preferred currency saved.';
+    await App.loadWalletTransactions();
+
+    message.textContent = `Preferred currency updated to ${currency}.`;
   } catch (err) {
     message.textContent = err.message || 'Could not save preference.';
   }
