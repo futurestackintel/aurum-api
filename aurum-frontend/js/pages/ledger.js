@@ -1230,7 +1230,8 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
     });
   },
 
- bindActivityEvents() {
+   bindActivityEvents() {
+    // Public activity profile links
     document
       .querySelectorAll('[data-activity-profile]')
       .forEach(button => {
@@ -1246,8 +1247,9 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
           }
         });
       });
-  },
-	    document
+
+    // Public activity sharing
+    document
       .querySelectorAll('[data-activity-share]')
       .forEach(button => {
         if (button.dataset.bound) return;
@@ -1291,6 +1293,7 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
           }
         });
       });
+  },
   /* -----------------------------------------
      POST DETAIL VIEW — full-screen swap
   ----------------------------------------- */
