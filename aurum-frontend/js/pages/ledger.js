@@ -916,22 +916,23 @@ this.activitySeen = new Set();
     const placeholder = '<option value="">Select currency</option>';
 
     if (socialSelect) {
+        const preferred = window.App?.walletPreferredCurrency;
+
+    const defaultCurrency = currencies.some(
+      c => c.currency_code === preferred
+    )
+      ? preferred
+      : currencies[0]?.currency_code || '';
+
+    if (socialSelect) {
       socialSelect.innerHTML = placeholder + options;
-      if (currencies.some(c => c.currency_code === 'NGN')) {
-        socialSelect.value = 'NGN';
-      } else if (currencies.length) {
-        socialSelect.value = currencies[0].currency_code;
-      }
+      socialSelect.value = defaultCurrency;
     }
 
     if (proofSelect) {
       proofSelect.innerHTML = placeholder + options;
-      if (currencies.some(c => c.currency_code === 'NGN')) {
-        proofSelect.value = 'NGN';
-      } else if (currencies.length) {
-        proofSelect.value = currencies[0].currency_code;
-      }
-    }
+      proofSelect.value = defaultCurrency;
+	}
 
     if (!currencies.length) {
       AURUM.showToast('No supported wallet currencies are currently enabled.', 'error');
