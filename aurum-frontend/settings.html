@@ -605,16 +605,10 @@
           Choose how amounts display across the platform
         </span>
       </div>
-      <select class="input" id="currency-select"
-        style="max-width:160px;margin-top:var(--space-3);">
-        <option value="USD">USD — US Dollar</option>
-      </select>
-      <div class="currency-coming-soon">
-        <span class="currency-coming-soon-label">
-          🔒 More currencies coming soon
-        </span>
-        <div class="currency-coming-soon-list">NGN · GHS · KES · ZAR</div>
-      </div>
+            <select class="input" id="currency-select"
+        style="max-width:200px;margin-top:var(--space-3);">
+        <option value="">Loading currencies...</option>
+			</select>
     </div>
 
     <!-- Bank account — Fix 11: generic placeholder examples -->
@@ -968,17 +962,41 @@
       /* no saved bank details yet, or fetch failed — leave fields blank */
     }
 
-    /* FIX: currency_preference lives on the wallet row, not the
-       user row — /api/auth/me never returns it. Fetch separately. */
+        /* Load supported wallet currencies and saved preference. */
     try {
-      const balanceData = await AURUM.WalletAPI.getBalance();
+      const account = await AURUM.WalletAPI.getAccount();
       const currencySelect = document.getElementById('currency-select');
-      if (currencySelect && balanceData.currency_preference) {
-        currencySelect.value = balanceData.currency_preference;
+
+      if (currencySelect) {
+        const currencies = account.supported_wallet_currencies || [];
+
+        currencySelect.innerHTML = currencies.map(currency => `
+          <option value="${currency.currency_code}">
+            ${currency.currency_code}
+          </option>
+        `).join('');
+
+        const preferred = account.currency_preference;
+
+        if (currencies.some(c => c.currency_code === preferred)) {
+          currencySelect.value = preferred;
+        } else if (currencies.length) {
+          currencySelect.value = currencies[0].currency_code;
+        } else {
+          currencySelect.innerHTML =
+            '<option value="">No supported currencies</option>';
+          currencySelect.disabled = true;
+        }
       }
     } catch (err) {
-      /* balance fetch failed — leave currency selector at default */
-    }
+      const currencySelect = document.getElementById('currency-select');
+
+      if (currencySelect) {
+        currencySelect.innerHTML =
+          '<option value="">Currencies unavailable</option>';
+        currencySelect.disabled = true;
+      }
+		  }
   }
 
   function populateSettings(user) {
