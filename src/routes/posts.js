@@ -227,6 +227,142 @@ LEFT JOIN user_profile_details upd
     }
   }
 
+	  // ==========================================================
+  // GENERAL LEDGER — EXTERNAL SHARE PREVIEW
+  // GET /api/ledger/activities/:id/share-preview
+  //
+  // Returns teaser-only information for external sharing.
+  // Never exposes full content, metadata or resource details.
+  // Only publicly visible activity from publicly visible,
+  // active accounts can be shared externally.
+  // ==========================================================
+
+  const activityShareMatch = path.match(
+    /^\/api\/ledger\/activities\/([^/]+)\/share-preview$/
+  );
+
+  if (activityShareMatch && method === 'GET') {
+    try {
+      const activityId = activityShareMatch[1];
+
+      if (
+        !activityId ||
+        activityId.length > 100 ||
+        !/^[A-Za-z0-9_-]+$/.test(activityId)
+      ) {
+        return jsonResponse({
+          error: 'Invalid activity reference.'
+        }, 400);
+      }
+
+      const activity = await db.prepare(`
+        SELECT
+          a.id,
+          a.activity_type,
+          a.title,
+          a.summary,
+          a.occurred_at,
+
+          u.username,
+          COALESCE(
+            NULLIF(u.display_name, ''),
+            u.username,
+            'AURUM Member'
+          ) AS author_name,
+
+          CASE
+            WHEN u.account_type = 'organization'
+              THEN CASE
+                WHEN op.verification_status = 'verified'
+                  THEN 1
+                ELSE 0
+              END
+            ELSE u.is_verified
+          END AS author_verified
+
+        FROM general_ledger_activities a
+
+        JOIN users u
+          ON u.id = a.actor_id
+
+        LEFT JOIN organization_profiles op
+          ON op.user_id = u.id
+
+        WHERE a.id = ?
+          AND a.removed_at IS NULL
+          AND a.visibility = 'public'
+
+          AND u.account_deleted = 0
+          AND u.deleted_at IS NULL
+          AND u.is_suspended = 0
+          AND u.stealth_mode = 0
+          AND COALESCE(u.profile_visibility, 'members') = 'public'
+
+        LIMIT 1
+      `).bind(activityId).first();
+
+      if (!activity) {
+        return jsonResponse({
+          error: 'This activity is unavailable for external sharing.'
+        }, 404);
+      }
+
+      const allowedTypes = new Set([
+        'achievement',
+        'challenge',
+        'duel',
+        'work',
+        'crew',
+        'arena',
+        'professional_update',
+      ]);
+
+      if (!allowedTypes.has(activity.activity_type)) {
+        return jsonResponse({
+          error: 'This activity cannot be shared.'
+        }, 404);
+      }
+
+      const teaser = String(activity.summary || '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 180);
+
+      const typeLabels = {
+        achievement: 'Achievement',
+        challenge: 'Challenge',
+        duel: 'Duel',
+        work: 'Work',
+        crew: 'Crew Update',
+        arena: 'Arena Activity',
+        professional_update: 'Professional Update',
+      };
+
+      return jsonResponse({
+        preview: {
+          id: activity.id,
+          activity_type: activity.activity_type,
+          activity_label: typeLabels[activity.activity_type],
+          title: String(activity.title || '').slice(0, 160),
+          excerpt: teaser,
+          author_name: activity.author_name,
+          author_username: activity.username,
+          author_verified: !!activity.author_verified,
+          occurred_at: activity.occurred_at,
+          platform: 'AURUM',
+          image_url: 'https://tryaurum.store/og-image.png',
+        }
+      });
+
+    } catch (err) {
+      console.error('Ledger share preview error:', err);
+
+      return jsonResponse({
+        error: 'Unable to prepare this share preview.'
+      }, 500);
+    }
+  }
+
   // ==========================================================
   // PROFILE POSTS
   // GET /api/profiles/:username/posts
