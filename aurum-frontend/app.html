@@ -1127,10 +1127,16 @@
     <a class="skip-link" href="#main-content">Skip to main content</a>
 
     <!-- App Bar -->
-    <div class="app-bar">
-      <button class="app-bar-home" type="button" aria-label="Go to Ledger" onclick="App.navigate('ledger')">
-        <img src="favicon-32x32.png" alt="" />
-      </button>
+<div class="app-bar">
+  <button class="app-bar-home" type="button"
+    aria-label="Go to Ledger"
+    onclick="App.navigate('ledger')">
+    <img src="favicon-32x32.png" alt="" />
+    <span class="app-bar-brand">
+      <strong>AURUM</strong>
+      <small>BEYOND THE ORDINARY</small>
+    </span>
+  </button>
       <div class="app-bar-right">
 
         <button class="app-bar-stats-capsule" id="appbar-wallet-wrap" type="button" style="display:none;cursor:pointer;"
@@ -3912,6 +3918,298 @@ if (url === '/crews') {
     subtree: true,
     attributeFilter: ['style']
   });
+	/* =====================================================
+   AURUM STAGE 8 — MODERN APP NAVIGATION
+===================================================== */
+
+.app-bar {
+  min-height: var(--nav-height);
+  padding-left: max(20px, var(--safe-left));
+  padding-right: max(20px, var(--safe-right));
+  background: rgba(10, 10, 10, 0.94);
+  border-bottom: 1px solid rgba(201, 168, 76, 0.16);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+}
+
+.app-bar-home {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 11px;
+  width: auto;
+  min-width: 112px;
+  height: 48px;
+  flex: 0 0 auto;
+  margin-left: 0;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  transition: background 180ms ease, border-color 180ms ease;
+}
+
+.app-bar-home:hover {
+  background: rgba(201, 168, 76, 0.07);
+  border-color: rgba(201, 168, 76, 0.18);
+}
+
+.app-bar-home img {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+}
+
+.app-bar-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  line-height: 1;
+}
+
+.app-bar-brand strong {
+  color: var(--color-gold);
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+}
+
+.app-bar-brand small {
+  color: var(--color-text-muted);
+  font-size: 7px;
+  font-weight: 500;
+  letter-spacing: 0.15em;
+  white-space: nowrap;
+}
+
+.app-bar-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  min-width: 0;
+  max-width: none;
+  overflow: visible;
+}
+
+.app-bar-stats-capsule {
+  min-height: 43px;
+  padding: 6px 13px;
+  background: linear-gradient(
+    135deg,
+    rgba(201, 168, 76, 0.09),
+    rgba(255, 255, 255, 0.025)
+  );
+  border-color: rgba(201, 168, 76, 0.2);
+  border-radius: 14px;
+}
+
+.notif-bell-btn,
+.admin-icon-btn {
+  width: 42px;
+  min-width: 42px;
+  height: 42px;
+  min-height: 42px;
+  flex: 0 0 42px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.025);
+  transition:
+    color 180ms ease,
+    background 180ms ease,
+    border-color 180ms ease;
+}
+
+.notif-bell-btn:hover,
+.admin-icon-btn:hover {
+  color: var(--color-gold);
+  background: rgba(201, 168, 76, 0.09);
+  border-color: rgba(201, 168, 76, 0.2);
+}
+
+.avatar-button {
+  width: 42px;
+  height: 42px;
+  border: 1px solid rgba(201, 168, 76, 0.4);
+  box-shadow: 0 0 0 3px rgba(201, 168, 76, 0.06);
+}
+
+/* Mobile navigation refinement */
+
+.bottom-nav {
+  background: rgba(13, 13, 13, 0.97);
+  border-top: 1px solid rgba(201, 168, 76, 0.2);
+  box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.25);
+  justify-content: space-around;
+  gap: 3px;
+}
+
+.nav-item {
+  flex: 1 1 0;
+  max-width: 100px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 7px 5px;
+  gap: 5px;
+  border-radius: 12px;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  color: var(--color-text-muted);
+}
+
+.nav-item svg {
+  width: 21px;
+  height: 21px;
+  transition: transform 180ms ease, filter 180ms ease;
+}
+
+.nav-item.active {
+  color: var(--color-gold);
+  background: rgba(201, 168, 76, 0.055);
+}
+
+.nav-item.active svg {
+  transform: translateY(-1px);
+  filter: drop-shadow(0 0 6px rgba(201, 168, 76, 0.4));
+}
+
+.nav-item.active::before {
+  top: 0;
+  width: 25px;
+  height: 2px;
+}
+
+/* Desktop sidebar refinement */
+
+@media (min-width: 900px) {
+  .app-bar {
+    padding-left: 25px;
+    padding-right: 25px;
+  }
+
+  .bottom-nav {
+    gap: 7px;
+    padding: 28px 14px;
+    background: rgba(13, 13, 13, 0.98);
+    border-right: 1px solid rgba(201, 168, 76, 0.16);
+  }
+
+  .nav-item {
+    width: 100%;
+    max-width: none;
+    min-height: 50px;
+    flex: 0 0 auto;
+    justify-content: flex-start;
+    padding: 12px 15px;
+    gap: 13px;
+    border-radius: 12px;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+  }
+
+  .nav-item svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .nav-item.active {
+    background: linear-gradient(
+      90deg,
+      rgba(201, 168, 76, 0.13),
+      rgba(201, 168, 76, 0.025)
+    );
+  }
+
+  .nav-item.active::before {
+    left: 0;
+    width: 3px;
+    height: 25px;
+    border-radius: 0 4px 4px 0;
+  }
+}
+
+/* Narrow-screen protection */
+
+@media (max-width: 520px) {
+  .app-bar {
+    padding-left: max(8px, var(--safe-left));
+    padding-right: max(8px, var(--safe-right));
+  }
+
+  .app-bar-home {
+    min-width: 0;
+    gap: 7px;
+    padding: 0 4px;
+  }
+
+  .app-bar-home img {
+    width: 29px;
+    height: 29px;
+    flex-basis: 29px;
+  }
+
+  .app-bar-brand strong {
+    font-size: 17px;
+  }
+
+  .app-bar-brand small {
+    font-size: 6px;
+  }
+
+  .app-bar-right {
+    gap: 3px;
+  }
+
+  .app-bar-stats-capsule {
+    gap: 7px;
+    padding: 5px 8px;
+  }
+
+  .app-bar-stat-value {
+    font-size: 11px;
+  }
+
+  .notif-bell-btn,
+  .admin-icon-btn {
+    width: 36px;
+    min-width: 36px;
+    height: 38px;
+    min-height: 38px;
+    flex-basis: 36px;
+    padding: 5px;
+  }
+
+  .avatar-button {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+@media (max-width: 360px) {
+  .app-bar-brand small {
+    display: none;
+  }
+
+  .app-bar-stats-capsule {
+    gap: 5px;
+    padding: 4px 6px;
+  }
+
+  .app-bar-stat-label {
+    font-size: 7px;
+  }
+
+  .bottom-nav {
+    padding-left: 3px;
+    padding-right: 3px;
+  }
+
+  .nav-item {
+    font-size: 9px;
+    letter-spacing: 0.03em;
+  }
+	  }
 	</script>
 </body>
 </html>
