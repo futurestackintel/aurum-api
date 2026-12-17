@@ -1365,38 +1365,60 @@
 
     <!-- Bottom Nav -->
     <nav class="bottom-nav" aria-label="Primary navigation">
-  <button class="nav-item active" data-view="ledger" aria-current="page">
+
+  <button
+    class="sidebar-toggle"
+    id="sidebar-toggle"
+    type="button"
+    aria-label="Collapse sidebar"
+    aria-expanded="true"
+    title="Collapse sidebar"
+  >
+    <svg class="sidebar-toggle-icon" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+      stroke-linejoin="round">
+      <path d="M15 18l-6-6 6-6"/>
+      <path d="M20 4v16"/>
+    </svg>
+    <span class="sidebar-toggle-label">Collapse menu</span>
+  </button>
+
+  <div class="sidebar-section-label">WORKSPACE</div>
+
+  <button class="nav-item active" data-view="ledger" aria-current="page"
+    title="Ledger">
     <svg viewBox="0 0 24 24"><path d="M9 12h6M9 16h6M9 8h6M5 4h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1z"/></svg>
-    Ledger
+    <span>Ledger</span>
   </button>
 
-  <button class="nav-item" data-view="leaderboard">
+  <button class="nav-item" data-view="leaderboard" title="Board">
     <svg viewBox="0 0 24 24"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
-    Board
+    <span>Board</span>
   </button>
 
-  <button class="nav-item" data-view="arena">
+  <button class="nav-item" data-view="arena" title="Arena">
     <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-    Arena
+    <span>Arena</span>
   </button>
 
-  <button class="nav-item" data-view="crew">
+  <button class="nav-item" data-view="crew" title="Crew">
     <svg viewBox="0 0 24 24">
       <path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/>
       <circle cx="9" cy="7" r="4"/>
       <path d="M22 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>
     </svg>
-    Crew
+    <span>Crew</span>
   </button>
 
-  <button class="nav-item" data-view="work">
+  <button class="nav-item" data-view="work" title="Work">
     <svg viewBox="0 0 24 24">
       <rect x="3" y="7" width="18" height="14" rx="2"/>
       <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2"/>
     </svg>
-    Work
+    <span>Work</span>
   </button>
-</nav>
+
+	</nav>
 	  
   </div>
 
@@ -4034,6 +4056,265 @@ if (url === '/crews') {
   box-shadow: 0 0 0 3px rgba(201, 168, 76, 0.06);
 }
 
+		/* =====================================================
+   AURUM — PREMIUM TOP BAR
+===================================================== */
+
+.app-bar {
+  background:
+    linear-gradient(110deg, rgba(19, 18, 15, 0.98), rgba(10, 10, 10, 0.97));
+  border-bottom: 1px solid rgba(201, 168, 76, 0.22);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.28);
+}
+
+.app-bar-home {
+  position: relative;
+  overflow: hidden;
+}
+
+.app-bar-home img {
+  filter: drop-shadow(0 0 9px rgba(201, 168, 76, 0.24));
+}
+
+.app-bar-brand strong {
+  text-shadow: 0 0 18px rgba(201, 168, 76, 0.18);
+}
+
+.app-bar-right {
+  gap: 11px;
+}
+
+.app-bar-stats-capsule {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+}
+
+.notif-bell-btn,
+.admin-icon-btn {
+  position: relative;
+  color: rgba(255, 255, 255, 0.76);
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.055),
+    rgba(255, 255, 255, 0.015)
+  );
+  border-color: rgba(255, 255, 255, 0.055);
+}
+
+.notif-bell-btn svg {
+  width: 19px;
+  height: 19px;
+}
+
+.notif-bell-btn:focus-visible,
+.admin-icon-btn:focus-visible,
+.avatar-button:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 3px;
+}
+
+.avatar-button {
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.avatar-button:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 0 0 4px rgba(201, 168, 76, 0.1),
+    0 5px 18px rgba(201, 168, 76, 0.15);
+}
+
+
+/* =====================================================
+   AURUM — EXPANDABLE DESKTOP SIDEBAR
+===================================================== */
+
+.sidebar-toggle,
+.sidebar-section-label {
+  display: none;
+}
+
+@media (min-width: 900px) {
+
+  .app-shell {
+    --aurum-sidebar-expanded: 248px;
+    --aurum-sidebar-collapsed: 82px;
+    grid-template-columns:
+      var(--aurum-sidebar-expanded) minmax(0, 1fr);
+    transition: grid-template-columns 260ms cubic-bezier(.2,.8,.2,1);
+  }
+
+  .app-shell.sidebar-collapsed {
+    grid-template-columns:
+      var(--aurum-sidebar-collapsed) minmax(0, 1fr);
+  }
+
+  .bottom-nav {
+    position: relative;
+    overflow-x: hidden;
+    overflow-y: auto;
+    gap: 8px;
+    padding: 22px 13px 28px;
+    background:
+      linear-gradient(180deg, #15140f 0%, #101010 45%, #0c0c0c 100%);
+    border-right: 1px solid rgba(201, 168, 76, 0.19);
+    box-shadow: 8px 0 30px rgba(0, 0, 0, 0.13);
+    scrollbar-width: thin;
+    scrollbar-color: rgba(201, 168, 76, 0.2) transparent;
+    transition: padding 260ms ease;
+  }
+
+  .sidebar-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    width: 100%;
+    min-height: 43px;
+    flex: 0 0 auto;
+    padding: 0 13px;
+    margin-bottom: 19px;
+    border: 1px solid rgba(201, 168, 76, 0.18);
+    border-radius: 12px;
+    background: rgba(201, 168, 76, 0.055);
+    color: var(--color-gold);
+    cursor: pointer;
+    transition: background 180ms ease, border-color 180ms ease;
+  }
+
+  .sidebar-toggle:hover {
+    background: rgba(201, 168, 76, 0.12);
+    border-color: rgba(201, 168, 76, 0.4);
+  }
+
+  .sidebar-toggle-icon {
+    width: 19px;
+    height: 19px;
+    flex: 0 0 19px;
+    transition: transform 260ms ease;
+  }
+
+  .sidebar-toggle-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+
+  .sidebar-section-label {
+    display: block;
+    flex: 0 0 auto;
+    padding: 0 13px;
+    margin: 0 0 9px;
+    color: rgba(255, 255, 255, 0.32);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.19em;
+  }
+
+  .bottom-nav .nav-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    min-height: 51px;
+    flex: 0 0 auto;
+    gap: 14px;
+    padding: 0 15px;
+    border: 1px solid transparent;
+    border-radius: 13px;
+    color: rgba(255, 255, 255, 0.58);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.035em;
+    text-align: left;
+    white-space: nowrap;
+    transition:
+      background 180ms ease,
+      color 180ms ease,
+      border-color 180ms ease,
+      transform 180ms ease;
+  }
+
+  .bottom-nav .nav-item:hover {
+    color: rgba(255, 255, 255, 0.94);
+    background: rgba(255, 255, 255, 0.045);
+    transform: translateX(2px);
+  }
+
+  .bottom-nav .nav-item svg {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 20px;
+    stroke: currentColor;
+    fill: none;
+  }
+
+  .bottom-nav .nav-item.active {
+    color: var(--color-gold);
+    background: linear-gradient(
+      100deg,
+      rgba(201, 168, 76, 0.16),
+      rgba(201, 168, 76, 0.045)
+    );
+    border-color: rgba(201, 168, 76, 0.17);
+    box-shadow: inset 3px 0 0 var(--color-gold);
+  }
+
+  .bottom-nav .nav-item.active::before {
+    display: none;
+  }
+
+  .bottom-nav .nav-item.active svg {
+    filter: drop-shadow(0 0 6px rgba(201, 168, 76, 0.28));
+  }
+
+  /* Collapsed icon-only rail */
+
+  .app-shell.sidebar-collapsed .bottom-nav {
+    align-items: center;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .app-shell.sidebar-collapsed .sidebar-toggle {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .app-shell.sidebar-collapsed .sidebar-toggle-icon {
+    transform: rotate(180deg);
+  }
+
+  .app-shell.sidebar-collapsed .sidebar-toggle-label,
+  .app-shell.sidebar-collapsed .sidebar-section-label,
+  .app-shell.sidebar-collapsed .nav-item span {
+    display: none;
+  }
+
+  .app-shell.sidebar-collapsed .bottom-nav .nav-item {
+    justify-content: center;
+    width: 54px;
+    min-width: 54px;
+    padding: 0;
+    gap: 0;
+    font-size: 0;
+  }
+
+  .app-shell.sidebar-collapsed .bottom-nav .nav-item:hover {
+    transform: none;
+  }
+
+  .app-shell.sidebar-collapsed .bottom-nav .nav-item.active {
+    box-shadow: inset 0 -3px 0 var(--color-gold);
+  }
+
+  .app-shell.sidebar-collapsed .bottom-nav .nav-item svg {
+    width: 22px;
+    height: 22px;
+  }
+	}
+		
 /* Mobile navigation refinement */
 
 .bottom-nav {
@@ -4210,6 +4491,66 @@ if (url === '/crews') {
     letter-spacing: 0.03em;
   }
 	  }
+	</script>
+	<script>
+/* =====================================================
+   AURUM — DESKTOP SIDEBAR STATE
+===================================================== */
+(() => {
+  const STORAGE_KEY = 'aurum_desktop_sidebar_collapsed';
+  const desktopQuery = window.matchMedia('(min-width: 900px)');
+
+  function initializeSidebar() {
+    const shell = document.getElementById('app-shell');
+    const toggle = document.getElementById('sidebar-toggle');
+
+    if (!shell || !toggle) return;
+
+    function setCollapsed(collapsed, save = true) {
+      shell.classList.toggle('sidebar-collapsed', collapsed);
+
+      toggle.setAttribute('aria-expanded', String(!collapsed));
+      toggle.setAttribute(
+        'aria-label',
+        collapsed ? 'Expand sidebar' : 'Collapse sidebar'
+      );
+
+      toggle.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+
+      const label = toggle.querySelector('.sidebar-toggle-label');
+      if (label) {
+        label.textContent = collapsed ? 'Expand menu' : 'Collapse menu';
+      }
+
+      if (save) {
+        localStorage.setItem(STORAGE_KEY, collapsed ? 'true' : 'false');
+      }
+    }
+
+    const savedState = localStorage.getItem(STORAGE_KEY);
+    setCollapsed(savedState === 'true', false);
+
+    toggle.addEventListener('click', () => {
+      if (!desktopQuery.matches) return;
+
+      setCollapsed(!shell.classList.contains('sidebar-collapsed'));
+    });
+
+    desktopQuery.addEventListener('change', () => {
+      if (!desktopQuery.matches) {
+        shell.classList.remove('sidebar-collapsed');
+      } else {
+        setCollapsed(localStorage.getItem(STORAGE_KEY) === 'true', false);
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initializeSidebar);
+  } else {
+    initializeSidebar();
+  }
+})();
 	</script>
 </body>
 </html>
