@@ -1295,6 +1295,14 @@ const CrewAPI = {
       'optional'
     ),
 
+	  getSharePreview: (crewId) =>
+    apiRequest(
+      'GET',
+      `/api/crews/${encodeURIComponent(crewId)}/share-preview`,
+      null,
+      false
+    ),
+
   updateProfessionalProfile: (crewId, data) =>
     apiRequest(
       'PUT',
