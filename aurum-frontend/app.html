@@ -2987,6 +2987,10 @@ document.getElementById('btn-wallet-save-preference').addEventListener('click', 
     await App.loadWalletTransactions();
 
     message.textContent = `Preferred currency updated to ${currency}.`;
+	      window.ArenaPage?.populateCurrencySelectors(true);
+    window.WorkPage?.populateCurrencySelector();
+    window.LedgerPage?.loadTipCurrencies();
+    window.ProfilePage?.loadWalletStat();
   } catch (err) {
     message.textContent = err.message || 'Could not save preference.';
   }
