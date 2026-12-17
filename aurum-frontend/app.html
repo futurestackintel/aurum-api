@@ -4423,28 +4423,154 @@ if (url === '/crews') {
   }
 }
 
-/* Narrow-screen protection */
+/* =====================================================
+   MOBILE APP BAR — TWO-ROW RESPONSIVE DESIGN
+===================================================== */
 
 @media (max-width: 520px) {
   .app-bar {
-    padding-left: max(8px, var(--safe-left));
-    padding-right: max(8px, var(--safe-right));
+    height: auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-items: center;
+    justify-content: stretch;
+    gap: 9px;
+    padding: 10px max(12px, var(--safe-right)) 11px
+             max(12px, var(--safe-left));
   }
 
+  /* Row one: AURUM branding */
   .app-bar-home {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+    display: flex;
+    align-items: center;
     min-width: 0;
-    gap: 7px;
-    padding: 0 4px;
+    gap: 9px;
+    padding: 0;
   }
 
   .app-bar-home img {
-    width: 29px;
-    height: 29px;
-    flex-basis: 29px;
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+  }
+
+  .app-bar-brand {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    line-height: 1.1;
   }
 
   .app-bar-brand strong {
-    font-size: 17px;
+    font-size: 19px;
+    letter-spacing: 0.12em;
+  }
+
+  .app-bar-brand small {
+    display: block;
+    margin-top: 3px;
+    font-size: 7px;
+    letter-spacing: 0.16em;
+  }
+
+  /* Row two: Wallet and navigation actions */
+  .app-bar-right {
+    grid-column: 1;
+    grid-row: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    gap: 7px;
+    overflow: visible;
+    scrollbar-width: none;
+  }
+
+  .app-bar-right::-webkit-scrollbar {
+    display: none;
+  }
+
+  .app-bar-stats-capsule {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 105px;
+    min-width: 105px;
+    max-width: 180px;
+    gap: 9px;
+    padding: 6px 9px;
+    border-radius: 11px;
+  }
+
+  .app-bar-stat {
+    min-width: 0;
+  }
+
+  .app-bar-stat-value {
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .app-bar-stat-label {
+    font-size: 8px;
+  }
+
+  .app-bar-stat-divider {
+    flex: 0 0 1px;
+  }
+
+  .notif-bell-btn,
+  .admin-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 36px;
+    width: 36px;
+    min-width: 36px;
+    height: 38px;
+    min-height: 38px;
+    padding: 6px;
+    border-radius: 10px;
+  }
+
+  .notif-bell-btn svg,
+  .admin-icon-btn svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .notif-bell-wrap {
+    flex: 0 0 36px;
+    width: 36px;
+  }
+
+  .avatar-button {
+    flex: 0 0 36px;
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    min-height: 36px;
+  }
+}
+
+/* Extra-small phones */
+@media (max-width: 360px) {
+  .app-bar {
+    gap: 8px;
+    padding-top: 9px;
+    padding-bottom: 10px;
+  }
+
+  .app-bar-brand strong {
+    font-size: 18px;
   }
 
   .app-bar-brand small {
@@ -4452,48 +4578,42 @@ if (url === '/crews') {
   }
 
   .app-bar-right {
-    gap: 3px;
+    gap: 5px;
   }
 
   .app-bar-stats-capsule {
-    gap: 7px;
-    padding: 5px 8px;
+    min-width: 100px;
+    gap: 6px;
+    padding: 5px 7px;
   }
 
   .app-bar-stat-value {
-    font-size: 11px;
+    font-size: 10px;
+  }
+
+  .notif-bell-btn,
+  .admin-icon-btn,
+  .notif-bell-wrap {
+    flex-basis: 34px;
+    width: 34px;
+    min-width: 34px;
   }
 
   .notif-bell-btn,
   .admin-icon-btn {
-    width: 36px;
-    min-width: 36px;
-    height: 38px;
-    min-height: 38px;
-    flex-basis: 36px;
-    padding: 5px;
+    height: 36px;
+    min-height: 36px;
   }
 
   .avatar-button {
-    width: 36px;
-    height: 36px;
-  }
-}
-
-@media (max-width: 360px) {
-  .app-bar-brand small {
-    display: none;
+    flex-basis: 34px;
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+    min-height: 34px;
   }
 
-  .app-bar-stats-capsule {
-    gap: 5px;
-    padding: 4px 6px;
-  }
-
-  .app-bar-stat-label {
-    font-size: 7px;
-  }
-
+  /* Mobile bottom navigation is intentionally unchanged. */
   .bottom-nav {
     padding-left: 3px;
     padding-right: 3px;
@@ -4503,9 +4623,9 @@ if (url === '/crews') {
     font-size: 9px;
     letter-spacing: 0.03em;
   }
-	  }
-	</script>
-	<script>
+}
+		</script>
+<script>
 /* =====================================================
    AURUM — DESKTOP SIDEBAR STATE
 ===================================================== */
