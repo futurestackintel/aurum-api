@@ -463,19 +463,26 @@ this.user.profile_photo_url =
 	}
   },
 
-  async loadWalletStat() {
+    async loadWalletStat() {
     try {
-      const data = await AURUM.WalletAPI.getBalance();
-      const el   = document.getElementById('stat-wallet');
-      if (el) el.textContent = AURUM.formatAurum(data.balance || 0);
-      /* Keep App-level balance in sync */
-      if (window.App) {
-        window.App.walletBalance = data.balance || 0;
-        window.App.updateWalletInBar?.();
-      }
-    } catch (err) { /* wallet unavailable */ }
-  },
+      const app = window.App;
+      const el = document.getElementById('stat-wallet');
 
+      if (!app || !el) return;
+
+      const currency = app.walletCurrency;
+      const balance = app.walletBalanceFor(currency);
+
+      el.textContent = app.walletMoney(
+        balance.available_minor,
+        balance.minor_unit_exponent,
+        currency
+      );
+    } catch (err) {
+      console.warn('Profile wallet display unavailable:', err.message);
+    }
+  },
+	
   populateProfile() {
     const u        = this.user || {};
     const username = u.username  || u.firstName || 'Member';
