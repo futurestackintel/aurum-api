@@ -2393,12 +2393,19 @@ window.CrewPage = {
 
       <div class="crew-profile-content">
 
-        <div class="crew-profile-actions">
+                <div class="crew-profile-actions">
 
           <button class="btn btn-ghost btn-sm"
             id="crew-public-profile-close">
             Close
           </button>
+
+          ${profile.is_public !== 0 ? `
+            <button class="btn btn-outline btn-sm"
+              id="crew-public-profile-share">
+              ↗ Share Crew
+            </button>
+          ` : ''}
 
           ${canManage ? `
             <button class="btn btn-outline btn-sm"
@@ -2502,6 +2509,38 @@ window.CrewPage = {
 
     modal.querySelector('#crew-public-profile-close')
       ?.addEventListener('click', () => modal.remove());
+
+	      modal.querySelector('#crew-public-profile-share')
+      ?.addEventListener('click', async event => {
+        const button = event.currentTarget;
+
+        const shareURL =
+          `${window.location.origin}/share/crew/${encodeURIComponent(profile.id)}`;
+
+        const shareData = {
+          title: `${profile.name} | AURUM Crew`,
+          text: `Discover ${profile.name}, a professional Crew on AURUM.`,
+          url: shareURL,
+        };
+
+        try {
+          if (navigator.share) {
+            await navigator.share(shareData);
+          } else if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(shareURL);
+            AURUM.showToast('Crew sharing link copied!', 'gold');
+          } else {
+            window.prompt('Copy this Crew sharing link:', shareURL);
+          }
+        } catch (error) {
+          if (error.name !== 'AbortError') {
+            AURUM.showToast(
+              'Unable to share this Crew right now.',
+              'error'
+            );
+          }
+        }
+      });
 
     modal.querySelector('#crew-profile-edit')
       ?.addEventListener('click', () =>
