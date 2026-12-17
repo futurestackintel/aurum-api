@@ -2372,6 +2372,7 @@ const requestedMessage = query.get('message');
 const requestedProfile = query.get('profile');
 const requestedPost = query.get('post');
 const requestedActivity = query.get('activity');
+const requestedCrew = query.get('crew');
 const returnView = query.get('returnView');
 
 if (returnView === 'dashboard') {
@@ -2404,6 +2405,14 @@ if (returnView === 'dashboard') {
   setTimeout(
     () => window.LedgerPage?.openActivityById(requestedActivity),
     250
+  );
+
+} else if (requestedCrew) {
+  this.navigate('crew');
+
+  setTimeout(
+    () => window.CrewPage?.openPublicCrewProfile(requestedCrew),
+    350
   );
 
 } else if (requestedProfile) {
