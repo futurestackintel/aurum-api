@@ -181,8 +181,7 @@ export async function handleCrewRoutes(path, method, request, env) {
 
           AND COALESCE(p.is_public, 1) = 1
 
-          AND creator.account_deleted = 0
-          AND creator.deleted_at IS NULL
+                    AND creator.deleted_at IS NULL
           AND creator.is_suspended = 0
 
         LIMIT 1
