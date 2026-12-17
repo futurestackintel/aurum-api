@@ -2180,6 +2180,39 @@ transition-duration: .01ms !important;
   color: var(--color-gold);
 }
 
+.ledger-activity-footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ledger-activity-share {
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-gold);
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  cursor: pointer;
+  transition: background .2s ease, border-color .2s ease;
+}
+
+.ledger-activity-share:hover {
+  background: rgba(212, 175, 55, .09);
+  border-color: var(--color-gold);
+}
+
+.ledger-activity-highlight {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 4px;
+  transition: outline-color .2s ease;
+}
+
 @media (max-width: 480px) {
   .ledger-activity-card {
     padding: 16px;
