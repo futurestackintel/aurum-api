@@ -286,6 +286,13 @@ const LedgerAPI = {
 
     return apiRequest('GET', path, null, 'optional');
   },
+	  getActivity: (activityId) =>
+    apiRequest(
+      'GET',
+      `/api/ledger/activities/${encodeURIComponent(activityId)}`,
+      null,
+      'optional'
+    ),
   getPost:    (postId) => apiRequest('GET', `/api/posts/${encodeURIComponent(postId)}`, null, 'optional'),
   createPost: (data)       => apiRequest('POST', '/api/posts', data),
   createSocialPost: (data) => apiRequest('POST', '/api/posts/social', data),
