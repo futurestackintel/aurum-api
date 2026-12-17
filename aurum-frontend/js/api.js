@@ -789,6 +789,43 @@ const AdminAPI = {
   checkStatus: () =>
     apiRequest('GET', '/api/admin/check'),
 
+	  /* Marketer administration */
+  getMarketerApplications: (status = 'pending') =>
+    apiRequest(
+      'GET',
+      `/api/admin/marketers/applications?status=${encodeURIComponent(status)}`
+    ),
+
+  reviewMarketerApplication: (id, decision, reviewNote = '') =>
+    apiRequest(
+      'POST',
+      `/api/admin/marketers/applications/${encodeURIComponent(id)}/${decision}`,
+      { review_note: reviewNote }
+    ),
+
+  getMarketerSettings: () =>
+    apiRequest('GET', '/api/admin/marketers/settings'),
+
+  updateMarketerSettings: (currencyCode, data) =>
+    apiRequest(
+      'PUT',
+      `/api/admin/marketers/settings/${encodeURIComponent(currencyCode)}`,
+      data
+    ),
+
+  getMarketerPayouts: (status = 'requested') =>
+    apiRequest(
+      'GET',
+      `/api/admin/marketers/payouts?status=${encodeURIComponent(status)}`
+    ),
+
+  updateMarketerPayout: (id, action, data = {}) =>
+    apiRequest(
+      'POST',
+      `/api/admin/marketers/payouts/${encodeURIComponent(id)}/${action}`,
+      data
+    ),
+
 	  getSkillEvidence: (status = 'pending', limit = 50, offset = 0) =>
     apiRequest(
       'GET',
