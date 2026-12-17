@@ -35,53 +35,66 @@ export async function handleMarketingRoutes(pathname, request, env) {
     if (!user) return json({ error: 'AURUM account not found.' }, 404);
 
     if (pathname === '/api/marketer/dashboard' && request.method === 'GET') {
-      const [application, marketer, commissions, payouts] = await Promise.all([
-        db.prepare(`
-          SELECT id, status, promotion_channels_json,
-                 audience_description, application_note,
-                 review_note, created_at, reviewed_at
-          FROM marketer_applications
-          WHERE user_id = ?
-          ORDER BY created_at DESC
-          LIMIT 1
-        `).bind(user.id).first(),
+            const [application, marketer, commissions, payouts, payoutSettings] =
+        await Promise.all([
+          db.prepare(`
+            SELECT id, status, promotion_channels_json,
+                   audience_description, application_note,
+                   review_note, created_at, reviewed_at
+            FROM marketer_applications
+            WHERE user_id = ?
+            ORDER BY created_at DESC
+            LIMIT 1
+          `).bind(user.id).first(),
 
-        db.prepare(`
-          SELECT status, approved_at
-          FROM marketers
-          WHERE user_id = ?
-        `).bind(user.id).first(),
+          db.prepare(`
+            SELECT status, approved_at
+            FROM marketers
+            WHERE user_id = ?
+          `).bind(user.id).first(),
 
-        db.prepare(`
-          SELECT
-            rc.id,
-            rc.currency_code,
-            fc.minor_unit_exponent,
-            rc.deposit_amount_minor,
-            rc.commission_rate_bps,
-            rc.commission_amount_minor,
-            rc.status,
-            rc.created_at
-          FROM referral_commissions rc
-          JOIN financial_currencies fc
-            ON fc.currency_code = rc.currency_code
-          WHERE rc.marketer_id = ?
-          ORDER BY rc.created_at DESC
-          LIMIT 100
-        `).bind(user.id).all(),
+          db.prepare(`
+            SELECT
+              rc.id,
+              rc.currency_code,
+              fc.minor_unit_exponent,
+              rc.deposit_amount_minor,
+              rc.commission_rate_bps,
+              rc.commission_amount_minor,
+              rc.status,
+              rc.created_at
+            FROM referral_commissions rc
+            JOIN financial_currencies fc
+              ON fc.currency_code = rc.currency_code
+            WHERE rc.marketer_id = ?
+            ORDER BY rc.created_at DESC
+            LIMIT 100
+          `).bind(user.id).all(),
 
-        db.prepare(`
-          SELECT
-            id, currency_code, amount_minor, status,
-            requested_at, payment_due_at, paid_at,
-            external_payment_reference, admin_note
-          FROM marketer_payout_requests
-          WHERE marketer_id = ?
-          ORDER BY requested_at DESC
-          LIMIT 50
-        `).bind(user.id).all(),
-      ]);
+          db.prepare(`
+            SELECT
+              id, currency_code, amount_minor, status,
+              requested_at, payment_due_at, paid_at,
+              external_payment_reference, admin_note
+            FROM marketer_payout_requests
+            WHERE marketer_id = ?
+            ORDER BY requested_at DESC
+            LIMIT 50
+          `).bind(user.id).all(),
 
+          db.prepare(`
+            SELECT
+              rcs.currency_code,
+              rcs.commission_rate_bps,
+              rcs.minimum_payout_minor,
+              fc.minor_unit_exponent
+            FROM referral_commission_settings rcs
+            JOIN financial_currencies fc
+              ON fc.currency_code = rcs.currency_code
+            WHERE rcs.is_enabled = 1
+            ORDER BY rcs.currency_code
+          `).bind().all(),
+        ]);
       const totals = await db.prepare(`
         SELECT
           currency_code,
@@ -114,9 +127,10 @@ export async function handleMarketingRoutes(pathname, request, env) {
           promotion_channels: channels,
         } : null,
         marketer: marketer || null,
-        currency_totals: totals.results || [],
+                currency_totals: totals.results || [],
         commissions: commissions.results || [],
         payouts: payouts.results || [],
+        payout_settings: payoutSettings.results || [],
       });
     }
 
