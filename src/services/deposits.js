@@ -344,7 +344,21 @@ return {
       throw new Error('Deposit does not belong to this user');
     }
 
-    if (operation.status === 'succeeded') {
+        if (operation.status === 'succeeded') {
+      // Retry commission recording safely for an already-settled deposit.
+      // The commission function is idempotent and cannot affect the wallet.
+      try {
+        await recordFirstDepositReferralCommission(
+          this.db,
+          operation.id
+        );
+      } catch (error) {
+        console.error(
+          'Referral commission recovery failed:',
+          error
+        );
+      }
+
       return {
         operationId: operation.id,
         status: 'succeeded',
@@ -352,7 +366,7 @@ return {
         ledgerTransactionId:
           operation.settlement_ledger_transaction_id,
       };
-    }
+		}
 
     if (operation.status !== 'pending') {
       throw new Error(
