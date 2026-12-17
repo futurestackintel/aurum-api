@@ -506,6 +506,7 @@ export async function handleAdminRoutes(path, method, request, env) {
           u.email,
           u.referral_code,
           p.currency_code,
+          fc.minor_unit_exponent,
           p.amount_minor,
           p.status,
           p.requested_at,
@@ -519,7 +520,10 @@ export async function handleAdminRoutes(path, method, request, env) {
           COUNT(pi.commission_id) AS commission_count
         FROM marketer_payout_requests p
         INNER JOIN users u ON u.id = p.marketer_id
-        LEFT JOIN marketer_payout_items pi ON pi.payout_request_id = p.id
+        INNER JOIN financial_currencies fc
+          ON fc.currency_code = p.currency_code
+        LEFT JOIN marketer_payout_items pi
+          ON pi.payout_request_id = p.id
         WHERE (? = 'all' OR p.status = ?)
         GROUP BY p.id
         ORDER BY
