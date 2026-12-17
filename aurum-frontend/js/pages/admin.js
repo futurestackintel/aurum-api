@@ -537,7 +537,11 @@ window.AdminPage = {
 
             <h3>
               ${this.escapeHTML(item.currency_code)}
-              ${this.formatAdminMoney(item.amount_minor, item.currency_code)}
+                            ${this.formatAdminMoney(
+                item.amount_minor,
+                item.currency_code,
+                item.minor_unit_exponent
+              )}
             </h3>
 
             <div class="admin-card-content">
@@ -762,19 +766,26 @@ window.AdminPage = {
   },
 
 
-  formatAdminMoney(minor, currency) {
-    const amount = Number(minor || 0);
+    formatAdminMoney(minor, currency, exponent = 2) {
+    const amountMinor = Number(minor || 0);
+    const rawExponent = Number(exponent);
+    const exp = Number.isInteger(rawExponent) && rawExponent >= 0 && rawExponent <= 6
+      ? rawExponent
+      : 2;
+
+    const amount = amountMinor / Math.pow(10, exp);
 
     try {
       return new Intl.NumberFormat(undefined, {
         style: 'currency',
         currency,
-      }).format(amount / 100);
+        minimumFractionDigits: exp,
+        maximumFractionDigits: exp,
+      }).format(amount);
     } catch {
-      return `${currency} ${amount / 100}`;
+      return `${currency} ${amount.toFixed(exp)}`;
     }
   },
-
 	  /* --------------------------------------------------
      ORGANIZATION VERIFICATION
   -------------------------------------------------- */
