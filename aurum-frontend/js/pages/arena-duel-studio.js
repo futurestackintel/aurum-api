@@ -353,6 +353,24 @@ window.ArenaDuelStudio = {
 
     const currency = get('duel-currency') || 'USD';
 
+const currencyMetadata = (
+  window.ArenaPage?.arenaCurrencies?.duel || []
+).find(item => item.currency_code === currency);
+
+const exponent = Number.isInteger(
+  Number(currencyMetadata?.minor_unit_exponent)
+)
+  ? Number(currencyMetadata.minor_unit_exponent)
+  : 2;
+
+const amount = Number(get('duel-stake') || 0);
+
+const formattedAmount =
+  `${amount.toLocaleString(undefined, {
+    minimumFractionDigits: exponent,
+    maximumFractionDigits: exponent
+  })} ${currency}`;
+
     const amount = Number(get('duel-stake') || 0);
 
     const formattedAmount =
