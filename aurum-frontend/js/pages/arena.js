@@ -54,14 +54,6 @@ window.ArenaPage = {
 },
 
 async populateCurrencySelectors(forcePreferred = false) {
-  const currencyNames = {
-    NGN: 'Nigerian Naira',
-    USD: 'US Dollar',
-    GHS: 'Ghanaian Cedi',
-    KES: 'Kenyan Shilling',
-    ZAR: 'South African Rand',
-  };
-
   const response =
     await AURUM.ArenaAPI.getSupportedCurrencies();
 
@@ -80,22 +72,19 @@ async populateCurrencySelectors(forcePreferred = false) {
 
     const previous = select.value;
 
-    const available = currencies.filter(item =>
-      Object.prototype.hasOwnProperty.call(
-        currencyNames,
-        item.currency_code
-      )
+    select.innerHTML = currencies.map(item => {
+      const code = item.currency_code;
+
+      return `
+        <option value="${code}">
+          ${code}
+        </option>
+      `;
+    }).join('');
+
+    const codes = currencies.map(
+      item => item.currency_code
     );
-
-    select.innerHTML = available.map(item => `
-      <option value="${item.currency_code}">
-        ${item.currency_code} — ${
-          currencyNames[item.currency_code]
-        }
-      </option>
-    `).join('');
-
-    const codes = available.map(item => item.currency_code);
 
     if (!forcePreferred && codes.includes(previous)) {
       select.value = previous;
@@ -126,7 +115,7 @@ async populateCurrencySelectors(forcePreferred = false) {
     );
   }
 },
-
+	
   render() {
     this.container.innerHTML = `
       <div class="arena-wrap">
