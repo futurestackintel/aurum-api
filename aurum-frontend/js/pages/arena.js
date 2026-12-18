@@ -28,22 +28,32 @@ window.ArenaPage = {
     { q: 'HTML stands for?', options: ['Hyper Trainer Marking Language', 'Hyper Text Markup Language', 'Hyper Text Marketing Language', 'Hyperlink Text Markup Language'], correct: 1 },
   ],
 
-  init(containerId) {
-    this.container = document.getElementById(containerId);
-    if (!this.container) return;
-        if (!this.initialized) {
+  async init(containerId) {
+  this.container = document.getElementById(containerId);
+  if (!this.container) return;
+
+  if (this.initialized) return;
+
   this.render();
-  this.populateCurrencySelectors();
-  this.loadChallenges('active');
-  this.loadDuels();
-  this.initialized = true;
-}
-  },
 
-	populateCurrencySelectors(forcePreferred = false) {
-  const supported = (window.App?.supportedWalletCurrencies || [])
-    .map(item => item.currency_code);
+  try {
+    await this.populateCurrencySelectors();
 
+    this.loadChallenges('active');
+    this.loadDuels();
+
+    this.initialized = true;
+  } catch (error) {
+    console.error('Arena currency loading failed:', error);
+
+    AURUM.showToast(
+      'Unable to load Arena currencies. Please try again.',
+      'error'
+    );
+  }
+},
+
+async populateCurrencySelectors(forcePreferred = false) {
   const currencyNames = {
     NGN: 'Nigerian Naira',
     USD: 'US Dollar',
@@ -51,6 +61,71 @@ window.ArenaPage = {
     KES: 'Kenyan Shilling',
     ZAR: 'South African Rand',
   };
+
+  const response =
+    await AURUM.ArenaAPI.getSupportedCurrencies();
+
+  const challengeCurrencies =
+    response.challenge_currencies || [];
+
+  const duelCurrencies =
+    response.duel_currencies || [];
+
+  const preferred =
+    window.App?.walletPreferredCurrency || 'NGN';
+
+  const populate = (id, currencies) => {
+    const select = document.getElementById(id);
+    if (!select) return;
+
+    const previous = select.value;
+
+    const available = currencies.filter(item =>
+      Object.prototype.hasOwnProperty.call(
+        currencyNames,
+        item.currency_code
+      )
+    );
+
+    select.innerHTML = available.map(item => `
+      <option value="${item.currency_code}">
+        ${item.currency_code} — ${
+          currencyNames[item.currency_code]
+        }
+      </option>
+    `).join('');
+
+    const codes = available.map(item => item.currency_code);
+
+    if (!forcePreferred && codes.includes(previous)) {
+      select.value = previous;
+    } else if (codes.includes(preferred)) {
+      select.value = preferred;
+    } else if (codes.length) {
+      select.value = codes[0];
+    }
+
+    select.disabled = codes.length === 0;
+  };
+
+  populate('ch-currency', challengeCurrencies);
+  populate('duel-currency', duelCurrencies);
+
+  this.arenaCurrencies = {
+    challenge: challengeCurrencies,
+    duel: duelCurrencies,
+  };
+
+  if (
+    challengeCurrencies.length === 0 ||
+    duelCurrencies.length === 0
+  ) {
+    AURUM.showToast(
+      'Some Arena currency options are currently unavailable.',
+      'error'
+    );
+  }
+},
 
   const preferred = window.App?.walletPreferredCurrency || 'NGN';
 
