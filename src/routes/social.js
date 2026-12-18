@@ -1,4 +1,7 @@
 import { requireAuth, optionalAuth } from '../middleware/auth.js';
+import {
+  publishNotification,
+} from '../services/notificationPublisher.js';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { 'Content-Type': 'application/json' },
@@ -71,9 +74,25 @@ export async function handleSocialRoutes(path, method, request, env) {
         SELECT ?, id FROM users WHERE id = ? AND account_deleted = 0 AND deleted_at IS NULL AND is_suspended = 0`)
         .bind(viewer.id, target.id).run();
       if (inserted.meta.changes) {
-        await db.prepare(`INSERT INTO notifications (id, user_id, type, title, body, action_url)
-          VALUES (?, ?, 'new_follower', 'New follower', ?, ?)`)
-          .bind(crypto.randomUUID(), target.id, `@${viewer.username} started following you.`, `/app.html?profile=${encodeURIComponent(viewer.username)}`).run();
+        try {
+  await publishNotification(db, {
+    recipientUserId: target.id,
+    type: 'new_follower',
+    title: 'New follower',
+    body: `@${viewer.username} started following you.`,
+    actionUrl: `/app.html?profile=${encodeURIComponent(viewer.username)}`,
+    actorType: 'member',
+    actorId: viewer.id,
+    resourceType: 'user',
+    resourceId: target.id,
+    requestId: `follow:${viewer.id}:${target.id}`,
+  });
+} catch (error) {
+  console.error(
+    'Follower notification failed:',
+    error?.name,
+  );
+}
       }
     }
     const row = await db.prepare(`SELECT EXISTS(SELECT 1 FROM user_follows WHERE follower_id = ? AND followed_id = ?) AS following,
