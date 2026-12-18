@@ -134,8 +134,6 @@ const NOTIFICATION_TYPE_CATEGORIES = {
   credential_rejected: 'credentials',
   credential_revoked: 'credentials',
 
-  achievement_awarded: 'achievements',
-
   challenge_cancelled: 'challenges',
   challenge_funding_expired: 'challenges',
   challenge_funding_deadline_changed: 'challenges',
