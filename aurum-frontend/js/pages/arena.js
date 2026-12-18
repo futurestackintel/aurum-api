@@ -105,6 +105,55 @@ async populateCurrencySelectors(forcePreferred = false) {
     duel: duelCurrencies,
   };
 
+	// Keep Challenge amount inputs aligned with
+// the selected currency's minor-unit precision.
+const updateChallengePrecision = () => {
+  const currencyCode =
+    document.getElementById('ch-currency')?.value;
+
+  const metadata = challengeCurrencies.find(
+    item => item.currency_code === currencyCode
+  );
+
+  const rawExponent = Number(
+    metadata?.minor_unit_exponent
+  );
+
+  const exponent =
+    Number.isInteger(rawExponent) &&
+    rawExponent >= 0 &&
+    rawExponent <= 4
+      ? rawExponent
+      : 2;
+
+  const step = exponent === 0
+    ? '1'
+    : `0.${'0'.repeat(exponent - 1)}1`;
+
+  ['ch-fee', 'ch-prize-target'].forEach(id => {
+    const input = document.getElementById(id);
+
+    if (input) input.step = step;
+  });
+};
+
+const challengeCurrencySelect =
+  document.getElementById('ch-currency');
+
+if (
+  challengeCurrencySelect &&
+  !challengeCurrencySelect.dataset.precisionBound
+) {
+  challengeCurrencySelect.addEventListener(
+    'change',
+    updateChallengePrecision
+  );
+
+  challengeCurrencySelect.dataset.precisionBound = '1';
+}
+
+updateChallengePrecision();
+
   if (
     challengeCurrencies.length === 0 ||
     duelCurrencies.length === 0
