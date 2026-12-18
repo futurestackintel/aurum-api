@@ -10594,15 +10594,27 @@ panel._liveEverConnected = false;
 
     const btn = document.getElementById('btn-submit-duel');
 
-    const minimumStakes = {
-      USD: 5,
-      NGN: 5000,
-      GHS: 50,
-      KES: 500,
-      ZAR: 100,
-    };
+    const duelCurrency = (
+  this.arenaCurrencies?.duel || []
+).find(item => item.currency_code === currencyCode);
 
-    const minimumStake = minimumStakes[currencyCode];
+if (!duelCurrency) {
+  window.ArenaDuelStudio?.showError(
+    'This currency is not available for Duels.'
+  );
+  return;
+}
+
+const exponent = Number(
+  duelCurrency.minor_unit_exponent
+);
+
+const minimumStakeMinor = Number(
+  duelCurrency.minimum_stake_minor
+);
+
+const minimumStake =
+  minimumStakeMinor / Math.pow(10, exponent);
 
     if (!title) {
       window.ArenaDuelStudio?.showError(
@@ -10629,18 +10641,28 @@ panel._liveEverConnected = false;
       return;
     }
 
-    const stakeAmountMinor = Math.round(stake * 100);
+    const multiplier = Math.pow(10, exponent);
 
-    if (
-      !Number.isSafeInteger(stakeAmountMinor) ||
-      Math.abs(stake - stakeAmountMinor / 100) > 0.0000001
-    ) {
-      window.ArenaDuelStudio?.showError(
-        'Enter a valid stake with no more than two decimal places.'
-      );
-      return;
-    }
+const stakeAmountMinor = Math.round(
+  stake * multiplier
+);
 
+if (
+  !Number.isSafeInteger(stakeAmountMinor) ||
+  Math.abs(stake - stakeAmountMinor / multiplier) > 0.0000001
+) {
+  window.ArenaDuelStudio?.showError(
+    `Enter a valid stake with no more than ${exponent} decimal places.`
+  );
+  return;
+}
+
+if (stakeAmountMinor < minimumStakeMinor) {
+  window.ArenaDuelStudio?.showError(
+    `The minimum stake is ${minimumStake} ${currencyCode}.`
+  );
+  return;
+}
     btn.textContent = 'Sending invitation...';
     btn.disabled = true;
 
@@ -12719,7 +12741,14 @@ if (Number(prizeTarget) > 0) {
         'ch-verification': 'proof_upload',
         'ch-starts-at': '',
         'ch-max-entries': '',
-        'ch-currency': window.App?.walletPreferredCurrency || 'NGN',
+        'ch-currency':
+  this.arenaCurrencies?.challenge?.some(
+    item => item.currency_code === window.App?.walletPreferredCurrency
+  )
+    ? window.App.walletPreferredCurrency
+    : (
+        this.arenaCurrencies?.challenge?.[0]?.currency_code || 'NGN'
+      ),
         'ch-prize-target': '0',
         'ch-funding-deadline': '',
         'ch-creator-reward': '0',
