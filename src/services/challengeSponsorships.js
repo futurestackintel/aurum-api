@@ -29,7 +29,14 @@ async function resolveUserId(clerkId, db) {
   return row?.id || null;
 }
 
-async function notify(db, recipientUserId, type, title, body, challengeId) {
+async function notify(
+  db,
+  recipientUserId,
+  type,
+  title,
+  body,
+  challengeId,
+) {
   if (!recipientUserId) return;
 
   try {
@@ -39,9 +46,16 @@ async function notify(db, recipientUserId, type, title, body, challengeId) {
       title,
       body,
       actionUrl: `/arena?challenge=${challengeId}`,
+      preference: 'challenge_updates',
+      resourceType: 'challenge',
+      resourceId: challengeId,
+      requestId: `challenge:${type}:${challengeId}:${recipientUserId}`,
     });
   } catch (error) {
-    console.error('Challenge sponsorship notification failed:', error);
+    console.error(
+      'Challenge sponsorship notification failed:',
+      error?.name,
+    );
   }
 }
 
