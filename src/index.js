@@ -44,6 +44,7 @@ import { addScoreEvent }                from './services/aurumScore.js';
 import { publishNotification } from './services/notificationPublisher.js';
 
 import './services/notificationEventConsumer.js';
+import './services/pushNotificationEventConsumer.js';
 import './services/generalLedgerActivity.js';
 
 import { processRegisteredEventDeliveries } from './services/eventConsumerRegistry.js';
@@ -1198,7 +1199,10 @@ export default {
 
     ctx.waitUntil(
       runCronTask('event-deliveries', async () => {
-        const summary = await processRegisteredEventDeliveries(env.DB);
+        const summary = await processRegisteredEventDeliveries(
+  env.DB,
+  { env },
+);
 
         if (summary.attempted > 0) {
           console.log('[event-dispatcher] Delivery summary:', {
@@ -1228,6 +1232,10 @@ export default {
       ctx.waitUntil(
         runCronTask('crew-battle', () => processCrewBattleCron(env.DB)),
       );
+      return;
+    }
+
+		    if (event.cron !== '0 0 * * *') {
       return;
     }
 
