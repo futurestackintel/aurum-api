@@ -668,92 +668,291 @@
     </div>
 
     <!-- ==========================================
-         SECTION 4 — NOTIFICATIONS
-    =========================================== -->
-    <div class="settings-section-header">
-      <p class="settings-section-title">Notifications</p>
-    </div>
+     SECTION 4 — IN-APP NOTIFICATIONS
+=========================================== -->
 
-    <div class="settings-row" style="border-radius:var(--radius-lg)
-      var(--radius-lg) 0 0;">
-      <div class="settings-row-left">
-        <span class="settings-row-label">Tips Received</span>
-        <span class="settings-row-sub">When a completed tip is credited to your account</span>
-      </div>
-      <label class="toggle-wrap">
-        <input type="checkbox" class="toggle-input"
-          id="notif-tips" checked />
-        <span class="toggle-slider"></span>
-      </label>
-    </div>
+<div class="settings-section-header">
+  <p class="settings-section-title">In-App Notifications</p>
+</div>
 
-    <div class="settings-row">
-      <div class="settings-row-left">
-        <span class="settings-row-label">Challenge Updates</span>
-        <span class="settings-row-sub">
-          Duel announcements and challenge progress updates
-        </span>
-      </div>
-      <label class="toggle-wrap">
-        <input type="checkbox" class="toggle-input"
-          id="notif-challenges" checked />
-        <span class="toggle-slider"></span>
-      </label>
-    </div>
+<div class="settings-row">
+  <div class="settings-row-left">
+    <span class="settings-row-label">Tips Received</span>
+    <span class="settings-row-sub">
+      When another member sends you a tip.
+    </span>
+  </div>
+  <label class="toggle-wrap">
+    <input type="checkbox" class="toggle-input" id="notif-tips" checked />
+    <span class="toggle-slider"></span>
+  </label>
+</div>
 
-    <div class="settings-row">
-      <div class="settings-row-left">
-        <span class="settings-row-label">Messages</span>
-        <span class="settings-row-sub">New direct messages and reactions to your DM messages</span>
-      </div>
-      <label class="toggle-wrap">
-        <input type="checkbox" class="toggle-input"
-          id="notif-messages" checked />
-        <span class="toggle-slider"></span>
-      </label>
-    </div>
+<div class="settings-row">
+  <div class="settings-row-left">
+    <span class="settings-row-label">Challenge Updates</span>
+    <span class="settings-row-sub">
+      Challenge participation, submissions and results.
+    </span>
+  </div>
+  <label class="toggle-wrap">
+    <input type="checkbox" class="toggle-input" id="notif-challenges" checked />
+    <span class="toggle-slider"></span>
+  </label>
+</div>
 
-    <div class="settings-row">
-      <div class="settings-row-left">
-        <span class="settings-row-label">Crew Updates</span>
-        <span class="settings-row-sub">Invites, join requests, role changes, removals, and crew chat reactions</span>
-      </div>
-      <label class="toggle-wrap">
-        <input type="checkbox" class="toggle-input"
-          id="notif-crew-updates" checked />
-        <span class="toggle-slider"></span>
-      </label>
-    </div>
+<div class="settings-row">
+  <div class="settings-row-left">
+    <span class="settings-row-label">Duel Updates</span>
+    <span class="settings-row-sub">
+      Duel invitations, announcements and results.
+    </span>
+  </div>
+  <label class="toggle-wrap">
+    <input type="checkbox" class="toggle-input" id="notif-duels" checked />
+    <span class="toggle-slider"></span>
+  </label>
+</div>
 
-    <div class="settings-row">
-      <div class="settings-row-left">
-        <span class="settings-row-label">Badge Awards</span>
-        <span class="settings-row-sub">
-          When a badge is awarded or a badge request is reviewed
-        </span>
-      </div>
-      <label class="toggle-wrap">
-        <input type="checkbox" class="toggle-input"
-          id="notif-badges" checked />
-        <span class="toggle-slider"></span>
-      </label>
-    </div>
+<div class="settings-row">
+  <div class="settings-row-left">
+    <span class="settings-row-label">League Promotions</span>
+    <span class="settings-row-sub">
+      League advancement and demotion updates.
+    </span>
+  </div>
+  <label class="toggle-wrap">
+    <input type="checkbox" class="toggle-input" id="notif-leagues" checked />
+    <span class="toggle-slider"></span>
+  </label>
+</div>
 
-    <div class="settings-row" style="border-radius:0 0 var(--radius-lg)
-      var(--radius-lg);">
-      <div class="settings-row-left">
-        <span class="settings-row-label">Weekly Summary</span>
-        <span class="settings-row-sub">
-          AURUM does not currently generate weekly summary notifications
-        </span>
-      </div>
-      <label class="toggle-wrap">
-        <input type="checkbox" class="toggle-input"
-          id="notif-weekly" checked />
-        <span class="toggle-slider"></span>
-      </label>
-    </div>
+<div class="settings-row">
+  <div class="settings-row-left">
+    <span class="settings-row-label">Messages</span>
+    <span class="settings-row-sub">
+      Direct messages and message reactions.
+    </span>
+  </div>
+  <label class="toggle-wrap">
+    <input type="checkbox" class="toggle-input" id="notif-messages" checked />
+    <span class="toggle-slider"></span>
+  </label>
+</div>
 
+<div class="settings-row">
+  <div class="settings-row-left">
+    <span class="settings-row-label">Crew Updates</span>
+    <span class="settings-row-sub">
+      Invitations, requests, role changes and crew activity.
+    </span>
+  </div>
+  <label class="toggle-wrap">
+    <input type="checkbox" class="toggle-input" id="notif-crew-updates" checked />
+    <span class="toggle-slider"></span>
+  </label>
+</div>
+
+<div class="settings-row">
+  <div class="settings-row-left">
+    <span class="settings-row-label">Badge Awards</span>
+    <span class="settings-row-sub">
+      Badge awards and badge review updates.
+    </span>
+  </div>
+  <label class="toggle-wrap">
+    <input type="checkbox" class="toggle-input" id="notif-badges" checked />
+    <span class="toggle-slider"></span>
+  </label>
+</div>
+
+<div class="settings-row">
+  <div class="settings-row-left">
+    <span class="settings-row-label">Credential Updates</span>
+    <span class="settings-row-sub">
+      Professional credential verification and review.
+    </span>
+  </div>
+  <label class="toggle-wrap">
+    <input type="checkbox" class="toggle-input" id="notif-credentials" checked />
+    <span class="toggle-slider"></span>
+  </label>
+</div>
+
+<div class="settings-row">
+  <div class="settings-row-left">
+    <span class="settings-row-label">Achievement Awards</span>
+    <span class="settings-row-sub">
+      Recognition for verified achievements.
+    </span>
+  </div>
+  <label class="toggle-wrap">
+    <input type="checkbox" class="toggle-input" id="notif-achievements" checked />
+    <span class="toggle-slider"></span>
+  </label>
+</div>
+
+<button class="btn btn-outline btn-full" id="btn-save-notifications">
+  Save In-App Preferences
+</button>
+
+
+<!-- ==========================================
+     SECTION 5 — PUSH NOTIFICATIONS
+=========================================== -->
+
+<div class="settings-section-header">
+  <p class="settings-section-title">Phone &amp; Browser Notifications</p>
+</div>
+
+<div class="settings-edit-row" style="border-radius:var(--radius-lg);">
+
+  <div class="settings-row-left">
+    <span class="settings-row-label">
+      Notifications Outside AURUM
+    </span>
+
+    <span class="settings-row-sub" id="push-status">
+      Checking device notification support...
+    </span>
+
+    <span class="settings-row-sub" id="push-device-count">
+      Registered devices: 0
+    </span>
+  </div>
+
+  <button class="btn btn-primary btn-full" id="btn-enable-push">
+    Enable Notifications on This Device
+  </button>
+
+  <button class="btn btn-ghost btn-full" id="btn-remove-push-device">
+    Remove This Device
+  </button>
+
+</div>
+
+
+<div class="settings-section-header">
+  <p class="settings-section-title">Push Notification Preferences</p>
+</div>
+
+<div class="settings-row">
+  <div class="settings-row-left">
+    <span class="settings-row-label">Enable Push Notifications</span>
+    <span class="settings-row-sub">
+      Allow AURUM to notify your registered devices.
+    </span>
+  </div>
+  <label class="toggle-wrap">
+    <input type="checkbox" class="toggle-input" id="notif-push-enabled" />
+    <span class="toggle-slider"></span>
+  </label>
+</div>
+
+<div class="settings-row">
+  <div class="settings-row-left">
+    <span class="settings-row-label">Social Activity</span>
+  </div>
+  <label class="toggle-wrap">
+    <input type="checkbox" class="toggle-input" id="push-social" checked />
+    <span class="toggle-slider"></span>
+  </label>
+</div>
+
+<div class="settings-row">
+  <div class="settings-row-left">
+    <span class="settings-row-label">Challenges</span>
+  </div>
+  <label class="toggle-wrap">
+    <input type="checkbox" class="toggle-input" id="push-challenges" checked />
+    <span class="toggle-slider"></span>
+  </label>
+</div>
+
+<div class="settings-row">
+  <div class="settings-row-left">
+    <span class="settings-row-label">Duels</span>
+  </div>
+  <label class="toggle-wrap">
+    <input type="checkbox" class="toggle-input" id="push-duels" checked />
+    <span class="toggle-slider"></span>
+  </label>
+</div>
+
+<div class="settings-row">
+  <div class="settings-row-left">
+    <span class="settings-row-label">Badges, Credentials &amp; Achievements</span>
+  </div>
+  <label class="toggle-wrap">
+    <input type="checkbox" class="toggle-input" id="push-recognition" checked />
+    <span class="toggle-slider"></span>
+  </label>
+</div>
+
+<div class="settings-row">
+  <div class="settings-row-left">
+    <span class="settings-row-label">League Updates</span>
+  </div>
+  <label class="toggle-wrap">
+    <input type="checkbox" class="toggle-input" id="push-leagues" checked />
+    <span class="toggle-slider"></span>
+  </label>
+</div>
+
+<div class="settings-row">
+  <div class="settings-row-left">
+    <span class="settings-row-label">Messages</span>
+  </div>
+  <label class="toggle-wrap">
+    <input type="checkbox" class="toggle-input" id="push-messages" checked />
+    <span class="toggle-slider"></span>
+  </label>
+</div>
+
+<div class="settings-row">
+  <div class="settings-row-left">
+    <span class="settings-row-label">Crew Activity</span>
+  </div>
+  <label class="toggle-wrap">
+    <input type="checkbox" class="toggle-input" id="push-crews" checked />
+    <span class="toggle-slider"></span>
+  </label>
+</div>
+
+<div class="settings-row">
+  <div class="settings-row-left">
+    <span class="settings-row-label">Wallet Updates</span>
+  </div>
+  <label class="toggle-wrap">
+    <input type="checkbox" class="toggle-input" id="push-wallet" checked />
+    <span class="toggle-slider"></span>
+  </label>
+</div>
+
+<div class="settings-row">
+  <div class="settings-row-left">
+    <span class="settings-row-label">Tips</span>
+  </div>
+  <label class="toggle-wrap">
+    <input type="checkbox" class="toggle-input" id="push-tips" checked />
+    <span class="toggle-slider"></span>
+  </label>
+</div>
+
+<div class="settings-row">
+  <div class="settings-row-left">
+    <span class="settings-row-label">Security &amp; System</span>
+  </div>
+  <label class="toggle-wrap">
+    <input type="checkbox" class="toggle-input" id="push-system" checked />
+    <span class="toggle-slider"></span>
+  </label>
+</div>
+
+<button class="btn btn-outline btn-full" id="btn-save-push-preferences">
+  Save Push Preferences
+</button>
+	  
     <!-- Save notifications button -->
     <button class="btn btn-outline btn-full" id="btn-save-notifications">
       Save Notification Preferences
@@ -1043,13 +1242,17 @@ setToggle(
     /* Notification preferences come from the existing persisted
        notification_preferences contract included by /api/auth/me. */
     const notifs = user.notifications || {};
-    setToggle('notif-tips',       notifs.tips_received !== false);
-    setToggle('notif-challenges', notifs.challenge_updates !== false);
-    setToggle('notif-messages',   notifs.messages !== false);
-    setToggle('notif-crew-updates', notifs.crew_updates !== false);
-    setToggle('notif-badges',     notifs.badge_awards !== false);
-    setToggle('notif-weekly',     notifs.weekly_summary !== false);
 
+setToggle('notif-tips', notifs.tips_received !== false);
+setToggle('notif-challenges', notifs.challenge_updates !== false);
+setToggle('notif-duels', notifs.duel_challenges !== false);
+setToggle('notif-leagues', notifs.league_promotions !== false);
+setToggle('notif-messages', notifs.messages !== false);
+setToggle('notif-crew-updates', notifs.crew_updates !== false);
+setToggle('notif-badges', notifs.badge_awards !== false);
+setToggle('notif-credentials', notifs.credential_updates !== false);
+setToggle('notif-achievements', notifs.achievement_awards !== false);
+	  
     /* Membership tier */
     populateTierSection(tier, user);
 
@@ -1059,6 +1262,281 @@ setToggle(
       if (row) row.style.display = 'block';
     }
   }
+
+	 async function loadPushSettings() {
+  const status = document.getElementById('push-status');
+  const countEl = document.getElementById('push-device-count');
+  const enableBtn = document.getElementById('btn-enable-push');
+
+  if (
+    !('serviceWorker' in navigator) ||
+    !('PushManager' in window) ||
+    !('Notification' in window)
+  ) {
+    if (status) {
+      status.textContent =
+        'This browser does not support push notifications.';
+    }
+
+    if (enableBtn) enableBtn.disabled = true;
+    return;
+  }
+
+  try {
+    const data = await AURUM.NotificationsAPI.getPushSettings();
+
+    const preferences = data.preferences || {};
+
+    setToggle('notif-push-enabled', !!preferences.enabled);
+
+    [
+      'social',
+      'challenges',
+      'duels',
+      'recognition',
+      'leagues',
+      'messages',
+      'crews',
+      'wallet',
+      'tips',
+      'system',
+    ].forEach(category => {
+      setToggle(
+        `push-${category}`,
+        preferences[category] !== false &&
+        preferences[category] !== 0
+      );
+    });
+
+    if (countEl) {
+      countEl.textContent =
+        `Registered devices: ${data.subscriptionCount || 0}`;
+    }
+
+    if (!data.configured) {
+      if (status) {
+        status.textContent =
+          'Push notifications are not yet configured on the AURUM server.';
+      }
+
+      if (enableBtn) enableBtn.disabled = true;
+      return;
+    }
+
+    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+    const standalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.navigator.standalone === true;
+
+    if (isIOS && !standalone) {
+      if (status) {
+        status.textContent =
+          'On iPhone or iPad, add AURUM to your Home Screen before enabling push notifications.';
+      }
+
+      if (enableBtn) enableBtn.disabled = true;
+      return;
+    }
+
+    if (Notification.permission === 'denied') {
+      if (status) {
+        status.textContent =
+          'Notifications are blocked by your browser or device settings. Allow them in system settings to continue.';
+      }
+
+      return;
+    }
+
+    const registration = await navigator.serviceWorker.getRegistration('/');
+
+    const subscription =
+      await registration?.pushManager.getSubscription();
+
+    if (subscription) {
+      if (status) {
+        status.textContent =
+          'This device is registered for AURUM push notifications.';
+      }
+    } else if (status) {
+      status.textContent =
+        'This device has not been registered for push notifications yet.';
+    }
+  } catch (error) {
+    console.error('Push settings loading failed:', error);
+
+    if (status) {
+      status.textContent =
+        'Unable to load push notification settings.';
+    }
+  }
+}
+
+
+function urlBase64ToUint8Array(value) {
+  const padding = '='.repeat((4 - value.length % 4) % 4);
+
+  const base64 = (value + padding)
+    .replace(/-/g, '+')
+    .replace(/_/g, '/');
+
+  const raw = window.atob(base64);
+
+  return Uint8Array.from(
+    [...raw].map(character => character.charCodeAt(0))
+  );
+}
+
+
+async function enablePushNotifications() {
+  const button = document.getElementById('btn-enable-push');
+
+  try {
+    button.disabled = true;
+    button.textContent = 'Enabling...';
+
+    const data = await AURUM.NotificationsAPI.getPushSettings();
+
+    if (!data.configured || !data.publicKey) {
+      throw new Error(
+        'AURUM push notifications are not configured yet.'
+      );
+    }
+
+    const permission = await Notification.requestPermission();
+
+    if (permission !== 'granted') {
+      throw new Error(
+        'Notification permission was not granted.'
+      );
+    }
+
+    const registration = await navigator.serviceWorker.register(
+      '/sw.js',
+      { scope: '/' }
+    );
+
+    let subscription =
+      await registration.pushManager.getSubscription();
+
+    if (!subscription) {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(
+          data.publicKey
+        ),
+      });
+    }
+
+    await AURUM.NotificationsAPI.savePushSubscription(
+      subscription.toJSON()
+    );
+
+    await AURUM.NotificationsAPI.updatePushPreferences({
+      enabled: true,
+    });
+
+    setToggle('notif-push-enabled', true);
+
+    AURUM.showToast(
+      'Push notifications enabled on this device.',
+      'gold'
+    );
+
+    await loadPushSettings();
+  } catch (error) {
+    AURUM.showToast(
+      error.message || 'Could not enable push notifications.',
+      'error'
+    );
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Enable Notifications on This Device';
+  }
+}
+
+
+async function savePushPreferences() {
+  const button = document.getElementById(
+    'btn-save-push-preferences'
+  );
+
+  button.disabled = true;
+  button.textContent = 'Saving...';
+
+  try {
+    const preferences = {
+      enabled: getToggle('notif-push-enabled'),
+
+      social: getToggle('push-social'),
+      challenges: getToggle('push-challenges'),
+      duels: getToggle('push-duels'),
+      recognition: getToggle('push-recognition'),
+      leagues: getToggle('push-leagues'),
+      messages: getToggle('push-messages'),
+      crews: getToggle('push-crews'),
+      wallet: getToggle('push-wallet'),
+      tips: getToggle('push-tips'),
+      system: getToggle('push-system'),
+    };
+
+    await AURUM.NotificationsAPI.updatePushPreferences(
+      preferences
+    );
+
+    AURUM.showToast(
+      'Push notification preferences saved.',
+      'gold'
+    );
+
+    await loadPushSettings();
+  } catch (error) {
+    AURUM.showToast(
+      error.message || 'Could not save push preferences.',
+      'error'
+    );
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Save Push Preferences';
+  }
+}
+
+
+async function removePushDevice() {
+  try {
+    const registration =
+      await navigator.serviceWorker.getRegistration('/');
+
+    const subscription =
+      await registration?.pushManager.getSubscription();
+
+    if (!subscription) {
+      AURUM.showToast(
+        'This device is not registered.',
+        'default'
+      );
+      return;
+    }
+
+    await AURUM.NotificationsAPI.removePushSubscription({
+      endpoint: subscription.endpoint,
+    });
+
+    await subscription.unsubscribe();
+
+    AURUM.showToast(
+      'This device has been removed from push notifications.',
+      'gold'
+    );
+
+    await loadPushSettings();
+  } catch (error) {
+    AURUM.showToast(
+      error.message || 'Could not remove this device.',
+      'error'
+    );
+  }
+} 
 
   function populateTierSection(tier, user) {
     const tierNames = {
@@ -1321,39 +1799,47 @@ const savePrivacy = debounce(async () => {
      NOTIFICATIONS — save
   -------------------------------------------------- */
   document.getElementById('btn-save-notifications')
-    ?.addEventListener('click', async () => {
-      const btn = document.getElementById('btn-save-notifications');
-      btn.textContent = 'Saving...';
-      btn.disabled    = true;
+  ?.addEventListener('click', async () => {
+    const btn = document.getElementById('btn-save-notifications');
 
-      try {
-        const saved = await AURUM.SettingsAPI.updateNotifications({
-          tips_received:    getToggle('notif-tips'),
-          challenge_updates:getToggle('notif-challenges'),
-          messages:         getToggle('notif-messages'),
-          crew_updates:     getToggle('notif-crew-updates'),
-          badge_awards:     getToggle('notif-badges'),
-          weekly_summary:   getToggle('notif-weekly'),
-        });
-        if (App.user && saved.preferences) {
-          App.user.notifications = {
-            tips_received: !!saved.preferences.tips_received,
-            challenge_updates: !!saved.preferences.challenge_updates,
-            messages: !!saved.preferences.messages,
-            crew_updates: !!saved.preferences.crew_updates,
-            badge_awards: !!saved.preferences.badge_awards,
-            weekly_summary: !!saved.preferences.weekly_summary,
-          };
-        }
-        AURUM.showToast('Notification preferences saved.', 'gold');
-      } catch (err) {
-        AURUM.showToast('Could not save notifications.', 'error');
-      } finally {
-        btn.textContent = 'Save Notification Preferences';
-        btn.disabled    = false;
+    btn.textContent = 'Saving...';
+    btn.disabled = true;
+
+    try {
+      const saved = await AURUM.SettingsAPI.updateNotifications({
+        tips_received: getToggle('notif-tips'),
+        challenge_updates: getToggle('notif-challenges'),
+        duel_challenges: getToggle('notif-duels'),
+        league_promotions: getToggle('notif-leagues'),
+        messages: getToggle('notif-messages'),
+        crew_updates: getToggle('notif-crew-updates'),
+        badge_awards: getToggle('notif-badges'),
+        credential_updates: getToggle('notif-credentials'),
+        achievement_awards: getToggle('notif-achievements'),
+      });
+
+      if (App.user && saved.preferences) {
+        App.user.notifications = Object.fromEntries(
+          Object.entries(saved.preferences).map(
+            ([key, value]) => [key, !!value]
+          )
+        );
       }
-    });
 
+      AURUM.showToast(
+        'In-app notification preferences saved.',
+        'gold'
+      );
+    } catch (error) {
+      AURUM.showToast(
+        error.message || 'Could not save notification preferences.',
+        'error'
+      );
+    } finally {
+      btn.textContent = 'Save In-App Preferences';
+      btn.disabled = false;
+    }
+  });
   /* --------------------------------------------------
      DELETE ACCOUNT MODAL
   -------------------------------------------------- */
