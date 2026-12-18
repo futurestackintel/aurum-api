@@ -75,14 +75,6 @@ window.ProfilePage = {
         <!-- Stats grid -->
         <div class="profile-stats">
           <div class="profile-stat card card-sm">
-            <span class="stat-value" id="stat-earned">—</span>
-            <span class="stat-label">Tips Received</span>
-          </div>
-          <div class="profile-stat card card-sm">
-            <span class="stat-value" id="stat-given">—</span>
-            <span class="stat-label">Tips Given</span>
-          </div>
-          <div class="profile-stat card card-sm">
             <span class="stat-value" id="stat-wins">—</span>
             <span class="stat-label">Challenge Wins</span>
           </div>
@@ -553,11 +545,8 @@ if (passportLink && u.username) {
     }
 
     /* Stats */
-    const earnedEl = document.getElementById('stat-earned');
-    const givenEl  = document.getElementById('stat-given');
+    
     const winsEl   = document.getElementById('stat-wins');
-    if (earnedEl) earnedEl.textContent = AURUM.formatAmount((u.total_tips_received_cents || 0) / 100);
-    if (givenEl)  givenEl.textContent  = AURUM.formatAmount((u.total_tips_sent_cents || 0) / 100);
     if (winsEl)   winsEl.textContent   = u.total_challenges_won ?? 0;
 
     /* Badges */
