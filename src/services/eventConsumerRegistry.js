@@ -40,7 +40,10 @@ export function getRegisteredEventConsumers() {
 
 export async function processRegisteredEventDeliveries(
   db,
-  { maxPerConsumer = 10 } = {},
+  {
+    maxPerConsumer = 10,
+    env = null,
+  } = {},
 ) {
   if (!db || typeof db.prepare !== 'function') {
     throw new Error('A valid D1 database binding is required');
@@ -65,10 +68,11 @@ export async function processRegisteredEventDeliveries(
   for (const [consumerKey, handler] of consumers) {
     for (let index = 0; index < maxPerConsumer; index++) {
       const result = await dispatchNextEvent(
-        db,
-        consumerKey,
-        handler,
-      );
+  db,
+  consumerKey,
+  handler,
+  { env },
+);
 
       if (result.reason === 'no_pending_delivery') {
         break;
