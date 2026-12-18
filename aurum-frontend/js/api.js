@@ -1006,6 +1006,30 @@ const NotificationsAPI = {
 
   markAllRead: () =>
     apiRequest('PATCH', '/api/notifications/read-all'),
+
+	  getPushSettings: () =>
+    apiRequest('GET', '/api/notifications/push'),
+
+  updatePushPreferences: (data) =>
+    apiRequest(
+      'PATCH',
+      '/api/notifications/push/preferences',
+      data
+    ),
+
+  savePushSubscription: (data) =>
+    apiRequest(
+      'POST',
+      '/api/notifications/push/subscriptions',
+      data
+    ),
+
+  removePushSubscription: (data) =>
+    apiRequest(
+      'DELETE',
+      '/api/notifications/push/subscriptions',
+      data
+    ),
 };
 
 /* --- Subscriptions --- */
