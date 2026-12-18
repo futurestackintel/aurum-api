@@ -10627,10 +10627,23 @@ if (stakeAmountMinor < minimumStakeMinor) {
       document.getElementById('duel-opponent').value = '';
       document.getElementById('duel-description').value = '';
       document.getElementById('duel-stake').value = '10';
-      document.getElementById('duel-currency').value =
-  window.App?.walletPreferredCurrency || 'NGN';
 
-      window.ArenaDuelStudio?.updateStakeMinimum();
+const duelCurrencies =
+  this.arenaCurrencies?.duel || [];
+
+const preferredDuelCurrency =
+  window.App?.walletPreferredCurrency;
+
+document.getElementById('duel-currency').value =
+  duelCurrencies.some(
+    item => item.currency_code === preferredDuelCurrency
+  )
+    ? preferredDuelCurrency
+    : (
+        duelCurrencies[0]?.currency_code || ''
+      );
+
+window.ArenaDuelStudio?.updateStakeMinimum();
 
       AURUM.showToast(
         'Your Duel invitation has been sent!',
