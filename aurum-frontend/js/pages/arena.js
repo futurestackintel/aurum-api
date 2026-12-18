@@ -127,52 +127,6 @@ async populateCurrencySelectors(forcePreferred = false) {
   }
 },
 
-  const preferred = window.App?.walletPreferredCurrency || 'NGN';
-
-  ['ch-currency', 'duel-currency'].forEach(id => {
-    const select = document.getElementById(id);
-    if (!select) return;
-
-        const previous = select.value;
-
-    const available = supported.filter(code =>
-      Object.prototype.hasOwnProperty.call(currencyNames, code)
-    );
-
-    select.innerHTML = available.map(code => `
-      <option value="${code}">
-        ${code} — ${currencyNames[code]}
-      </option>
-    `).join('');
-
-    if (!forcePreferred && available.includes(previous)) {
-      select.value = previous;
-    } else if (available.includes(preferred)) {
-      select.value = preferred;
-    } else if (available.length) {
-      select.value = available[0];
-    }
-
-    select.disabled = available.length === 0;
-    if (available.includes(previous)) {
-      select.value = previous;
-    } else if (available.includes(preferred)) {
-      select.value = preferred;
-    } else if (available.length) {
-      select.value = available[0];
-    }
-
-    select.disabled = available.length === 0;
-  });
-
-  if (!supported.length) {
-    AURUM.showToast(
-      'Unable to load supported currencies. Please reload.',
-      'error'
-    );
-  }
-},
-
   render() {
     this.container.innerHTML = `
       <div class="arena-wrap">
