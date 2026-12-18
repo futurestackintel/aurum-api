@@ -163,7 +163,12 @@ async function failDelivery(db, delivery, error) {
   };
 }
 
-export async function dispatchNextEvent(db, consumerKey, handler) {
+export async function dispatchNextEvent(
+  db,
+  consumerKey,
+  handler,
+  runtime = {},
+) {
   if (!db || typeof db.prepare !== 'function') {
     throw new Error('A valid D1 database binding is required');
   }
@@ -227,11 +232,12 @@ export async function dispatchNextEvent(db, consumerKey, handler) {
     };
 
         await handler(event, {
-      db,
-      deliveryId: delivery.id,
-      attempt: delivery.attempts,
-      consumerKey,
-    });
+  db,
+  env: runtime.env || null,
+  deliveryId: delivery.id,
+  attempt: delivery.attempts,
+  consumerKey,
+});
     const completed = await completeDelivery(db, delivery);
 
     return {
