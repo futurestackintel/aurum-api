@@ -1,8 +1,10 @@
 import { requireAuth } from "../middleware/auth.js";
 import { FinancialService } from "../services/financialService.js";
 import { addScoreEvent } from "../services/aurumScore.js";
-import { notificationEnabled } from "../services/notifications.js";
 import { fromMinorUnits } from "../services/money.js";
+import {
+  publishNotification,
+} from '../services/notificationPublisher.js';
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -95,56 +97,46 @@ async function applyTipEffects(operation, db, requestId = null) {
   if (!notificationsAllowed) return;
 
   const currency = await db
-    .prepare(`
-      SELECT minor_unit_exponent
-      FROM financial_currencies
-      WHERE currency_code = ?
-        AND is_enabled = 1
-    `)
-    .bind(operation.currency_code)
-    .first();
+  .prepare(`
+    SELECT minor_unit_exponent
+    FROM financial_currencies
+    WHERE currency_code = ?
+      AND is_enabled = 1
+  `)
+  .bind(operation.currency_code)
+  .first();
 
-  if (!currency) {
-    throw new Error("Tip currency configuration could not be loaded");
-  }
-
-  const amount = fromMinorUnits(
-    operation.amount_minor,
-    currency.minor_unit_exponent
+if (!currency) {
+  throw new Error(
+    "Tip currency configuration could not be loaded"
   );
+}
 
-  await db
-    .prepare(`
-      INSERT OR IGNORE INTO notifications (
-        id,
-        user_id,
-        type,
-        title,
-        body,
-        action_url,
-        metadata,
-        source_event_id,
-        created_at
-      )
-      VALUES (?, ?, 'tip_received', ?, ?, ?, ?, ?, ?)
-    `)
-    .bind(
-      crypto.randomUUID(),
-      operation.receiver_id,
-      "You received a tip",
-      `${amount} ${operation.currency_code} was sent to your post.`,
-      `/ledger`,
-      JSON.stringify({
-        tip_id: operation.id,
-        post_id: operation.post_id,
-        sender_id: operation.sender_id,
-        currency_code: operation.currency_code,
-        amount_minor: operation.amount_minor,
-      }),
-      eventId,
-      now
-    )
-    .run();
+const amount = fromMinorUnits(
+  operation.amount_minor,
+  currency.minor_unit_exponent
+);
+
+await publishNotification(db, {
+  recipientUserId: operation.receiver_id,
+  type: 'tip_received',
+  title: 'You received a tip',
+  body: `${amount} ${operation.currency_code} was sent to your post.`,
+  actionUrl: '/ledger',
+  preference: 'tips_received',
+  actorType: 'member',
+  actorId: operation.sender_id,
+  resourceType: 'tip',
+  resourceId: operation.id,
+  requestId: eventId,
+  metadata: {
+    tip_id: operation.id,
+    post_id: operation.post_id,
+    sender_id: operation.sender_id,
+    currency_code: operation.currency_code,
+    amount_minor: operation.amount_minor,
+  },
+});
 }
 
 export async function handleTipsRoutes(pathname, request, env) {
