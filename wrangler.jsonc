@@ -19,9 +19,10 @@
 	],
 	"triggers": {
 		"crons": [
-			"0 0 * * *",
-			"*/15 * * * *"
-		]
+    "0 0 * * *",
+    "*/15 * * * *",
+    "* * * * *"
+]
 	},
 "vars": {
     "ADMIN_USER_IDS": "user_3FUFv9rFInguLcGzl21admhCTHL",
