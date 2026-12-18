@@ -19,13 +19,6 @@ window.ArenaDuelStudio = {
     'Review'
   ],
 
-  minimumStakes: {
-    USD: 5,
-    NGN: 5000,
-    GHS: 50,
-    KES: 500,
-    ZAR: 100
-  },
 
   open() {
     const modal = document.getElementById('create-duel-modal');
@@ -159,74 +152,93 @@ window.ArenaDuelStudio = {
   },
 
   validateStep(step) {
-    const get = id => document.getElementById(id);
+  const get = id => document.getElementById(id);
 
-    if (step === 0) {
-      const opponent = get('duel-opponent')?.value.trim();
+  if (step === 0) {
+    const opponent = get('duel-opponent')?.value.trim();
 
-      if (!opponent) {
-        return this.showError(
-          'Enter the username of the person you want to challenge.'
-        );
-      }
-
-      if (/\s/.test(opponent)) {
-        return this.showError(
-          'A username cannot contain spaces.'
-        );
-      }
+    if (!opponent) {
+      return this.showError(
+        'Enter the username of the person you want to challenge.'
+      );
     }
 
-    if (step === 1) {
-      const title = get('duel-title')?.value.trim();
+    if (/\s/.test(opponent)) {
+      return this.showError(
+        'A username cannot contain spaces.'
+      );
+    }
+  }
 
-      if (!title) {
-        return this.showError(
-          'Give your Duel a title before continuing.'
-        );
-      }
+  if (step === 1) {
+    const title = get('duel-title')?.value.trim();
 
-      if (title.length < 5) {
-        return this.showError(
-          'Your Duel title must contain at least 5 characters.'
-        );
-      }
+    if (!title) {
+      return this.showError(
+        'Give your Duel a title before continuing.'
+      );
     }
 
-    if (step === 2) {
-      const currency = get('duel-currency')?.value;
+    if (title.length < 5) {
+      return this.showError(
+        'Your Duel title must contain at least 5 characters.'
+      );
+    }
+  }
 
-      const amount = Number(get('duel-stake')?.value);
+  if (step === 2) {
+    const currencyCode = get('duel-currency')?.value;
 
-      const minimum = this.minimumStakes[currency];
+    const amount = Number(get('duel-stake')?.value);
 
-      if (
-        !minimum ||
-        !Number.isFinite(amount) ||
-        amount < minimum
-      ) {
-        return this.showError(
-          `The minimum stake is ${minimum || 0} ${currency}.`
-        );
-      }
+    const currency = (
+      window.ArenaPage?.arenaCurrencies?.duel || []
+    ).find(item => item.currency_code === currencyCode);
 
-      const minor = Math.round(amount * 100);
-
-      if (
-        !Number.isSafeInteger(minor) ||
-        Math.abs(amount - minor / 100) > 0.0000001
-      ) {
-        return this.showError(
-          'Enter a valid amount with no more than two decimal places.'
-        );
-      }
+    if (!currency) {
+      return this.showError(
+        'This currency is not available for Duels.'
+      );
     }
 
-    this.hideError();
+    const exponent = Number(currency.minor_unit_exponent);
 
-    return true;
-  },
+    const minimumMinor = Number(currency.minimum_stake_minor);
 
+    const multiplier = Math.pow(10, exponent);
+
+    const minimum = minimumMinor / multiplier;
+
+    const amountMinor = Math.round(amount * multiplier);
+
+    if (
+      !Number.isInteger(exponent) ||
+      exponent < 0 ||
+      !Number.isSafeInteger(minimumMinor) ||
+      minimumMinor <= 0 ||
+      !Number.isFinite(amount) ||
+      amount < minimum
+    ) {
+      return this.showError(
+        `The minimum stake is ${minimum} ${currencyCode}.`
+      );
+    }
+
+    if (
+      !Number.isSafeInteger(amountMinor) ||
+      Math.abs(amount - amountMinor / multiplier) > 0.0000001
+    ) {
+      return this.showError(
+        `Enter a valid amount with no more than ${exponent} decimal places.`
+      );
+    }
+  }
+
+  this.hideError();
+
+  return true;
+},
+	
   showError(message) {
     const error = document.getElementById('duel-studio-error');
 
@@ -253,30 +265,70 @@ window.ArenaDuelStudio = {
   },
 
   updateStakeMinimum() {
-    const currency = document.getElementById('duel-currency')?.value;
+  const currencyCode =
+    document.getElementById('duel-currency')?.value;
 
-    const input = document.getElementById('duel-stake');
+  const input = document.getElementById('duel-stake');
 
-    const hint = document.getElementById('duel-stake-minimum');
+  const hint = document.getElementById('duel-stake-minimum');
 
-    const minimum = this.minimumStakes[currency];
+  if (!input) return;
 
-    if (!input || !minimum) return;
+  const currency = (
+    window.ArenaPage?.arenaCurrencies?.duel || []
+  ).find(item => item.currency_code === currencyCode);
 
-    input.min = String(minimum);
-
-    if (!Number.isFinite(Number(input.value)) ||
-        Number(input.value) < minimum) {
-      input.value = String(minimum);
-    }
+  if (!currency) {
+    input.disabled = true;
 
     if (hint) {
-      hint.textContent =
-        `Minimum stake: ${minimum.toLocaleString()} ${currency}`;
+      hint.textContent = 'Currency unavailable';
     }
 
-    this.updateReview();
-  },
+    return;
+  }
+
+  const exponent = Number(currency.minor_unit_exponent);
+
+  const minimumMinor = Number(currency.minimum_stake_minor);
+
+  if (
+    !Number.isInteger(exponent) ||
+    exponent < 0 ||
+    !Number.isSafeInteger(minimumMinor) ||
+    minimumMinor <= 0
+  ) {
+    input.disabled = true;
+
+    if (hint) {
+      hint.textContent = 'Minimum stake unavailable';
+    }
+
+    return;
+  }
+
+  const multiplier = Math.pow(10, exponent);
+
+  const minimum = minimumMinor / multiplier;
+
+  input.disabled = false;
+  input.min = String(minimum);
+  input.step = String(1 / multiplier);
+
+  if (
+    !Number.isFinite(Number(input.value)) ||
+    Number(input.value) < minimum
+  ) {
+    input.value = String(minimum);
+  }
+
+  if (hint) {
+    hint.textContent =
+      `Minimum stake: ${minimum.toLocaleString()} ${currencyCode}`;
+  }
+
+  this.updateReview();
+},
 
   updateReview() {
     const get = id => document.getElementById(id)?.value || '';
