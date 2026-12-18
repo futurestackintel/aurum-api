@@ -74,6 +74,18 @@ export const NOTIFICATION_CATEGORIES = [
     description: 'Security, account and platform notices',
     preference: null,
   },
+	{
+  id: 'credentials',
+  label: 'Credentials',
+  description: 'Credential verification and review updates',
+  preference: 'credential_updates',
+},
+{
+  id: 'achievements',
+  label: 'Achievements',
+  description: 'Achievement recognition and awards',
+  preference: 'achievement_awards',
+},
 ];
 
 const NOTIFICATION_TYPE_CATEGORIES = {
@@ -110,7 +122,7 @@ const NOTIFICATION_TYPE_CATEGORIES = {
   tip_received: 'tips',
 
   badge_awarded: 'badges',
-  achievement_awarded: 'badges',
+  achievement_awarded: 'achievements',
   league_promoted: 'leagues',
   league_demoted: 'leagues',
 
@@ -118,6 +130,21 @@ const NOTIFICATION_TYPE_CATEGORIES = {
   stake_disputed: 'system',
   stake_forfeited: 'system',
   system_alert: 'system',
+    credential_verified: 'credentials',
+  credential_rejected: 'credentials',
+  credential_revoked: 'credentials',
+
+  achievement_awarded: 'achievements',
+
+  challenge_cancelled: 'challenges',
+  challenge_funding_expired: 'challenges',
+  challenge_funding_deadline_changed: 'challenges',
+  challenge_opened: 'challenges',
+  challenge_sponsorship_proposed: 'challenges',
+  challenge_sponsorship_accepted: 'challenges',
+  challenge_sponsorship_funded: 'challenges',
+  challenge_second_place: 'challenges',
+  challenge_third_place: 'challenges',
 };
 
 export async function getNotificationCategories(userId, env) {
