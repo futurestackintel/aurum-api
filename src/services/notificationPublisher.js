@@ -41,6 +41,7 @@ export async function publishNotification(
     body,
     actionUrl = null,
     preference = null,
+		metadata = null,
     actorType = 'system',
     actorId = null,
     resourceType,
@@ -85,8 +86,17 @@ export async function publishNotification(
       body,
       actionUrl,
       preference,
+			metadata,
+			
     },
   });
 
-  return publishDomainEvent(db, event, ['notifications']);
+  return publishDomainEvent(
+  db,
+  event,
+  [
+    'notifications',
+    'push_notifications',
+  ],
+);
 }
