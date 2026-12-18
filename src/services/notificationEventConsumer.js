@@ -47,6 +47,7 @@ const ALLOWED_NOTIFICATION_TYPES = new Set([
   'connection_accepted',
 	'deposit_completed',
   'withdrawal_completed',
+	  'subscription_renewal',
 	  'challenge_cancelled',
   'challenge_funding_expired',
   'challenge_funding_deadline_changed',
