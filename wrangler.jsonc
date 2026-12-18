@@ -27,6 +27,8 @@
 "vars": {
     "ADMIN_USER_IDS": "user_3FUFv9rFInguLcGzl21admhCTHL",
     "RESEND_FROM_EMAIL": "AURUM <judges@mail.tryaurum.store>"
+	"VAPID_PUBLIC_KEY": "BJE4_D8qOO-Rzw5eSehUwIwP8mX6w-deIA6-GjHLEWzgAMe0pVAZHJZf4NHw7gDOthQwOrbO--nghjvNSVVzSh4",
+"VAPID_SUBJECT": "https://tryaurum.store"
 },
 	"kv_namespaces": [
                 {
