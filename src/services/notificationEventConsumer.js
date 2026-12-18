@@ -47,6 +47,15 @@ const ALLOWED_NOTIFICATION_TYPES = new Set([
   'connection_accepted',
 	'deposit_completed',
   'withdrawal_completed',
+	  'challenge_cancelled',
+  'challenge_funding_expired',
+  'challenge_funding_deadline_changed',
+  'challenge_opened',
+  'challenge_sponsorship_proposed',
+  'challenge_sponsorship_accepted',
+  'challenge_sponsorship_funded',
+  'challenge_second_place',
+  'challenge_third_place',
 ]);
 
 const ALLOWED_PREFERENCES = new Set([
@@ -76,6 +85,7 @@ async function handleNotificationEvent(event, context) {
     body,
     actionUrl = null,
     preference = null,
+	  metadata = null,
   } = payload;
 
   if (
@@ -138,28 +148,30 @@ async function handleNotificationEvent(event, context) {
   }
 
   const result = await db.prepare(`
-    INSERT OR IGNORE INTO notifications (
-      id,
-      user_id,
-      type,
-      title,
-      body,
-      action_url,
-      source_event_id,
-      created_at
-    )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).bind(
-    crypto.randomUUID(),
-    recipientUserId,
+  INSERT OR IGNORE INTO notifications (
+    id,
+    user_id,
     type,
     title,
     body,
-    actionUrl,
-    event.eventId,
-    event.occurredAt,
-  ).run();
-
+    action_url,
+    metadata,
+    source_event_id,
+    created_at
+  )
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+`).bind(
+  crypto.randomUUID(),
+  recipientUserId,
+  type,
+  title,
+  body,
+  actionUrl,
+  metadata === null ? null : JSON.stringify(metadata),
+  event.eventId,
+  event.occurredAt,
+).run();
+	
   return {
     created: result.meta.changes === 1,
     reason: result.meta.changes === 1
