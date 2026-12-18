@@ -915,7 +915,6 @@ this.activitySeen = new Set();
 
     const placeholder = '<option value="">Select currency</option>';
 
-    if (socialSelect) {
         const preferred = window.App?.walletPreferredCurrency;
 
     const defaultCurrency = currencies.some(
