@@ -586,7 +586,21 @@ export async function handleAuthRoutes(pathname, request, env) {
       }
 
       const preferences = await env.DB
-        .prepare(`SELECT tips_received, challenge_updates, duel_challenges, league_promotions, badge_awards, weekly_summary, messages, crew_updates FROM notification_preferences WHERE user_id = ?`)
+  .prepare(`
+    SELECT
+      tips_received,
+      challenge_updates,
+      duel_challenges,
+      league_promotions,
+      badge_awards,
+      credential_updates,
+      achievement_awards,
+      weekly_summary,
+      messages,
+      crew_updates
+    FROM notification_preferences
+    WHERE user_id = ?
+  `)
         .bind(user.id)
         .first();
       user.notifications = {
@@ -598,6 +612,13 @@ export async function handleAuthRoutes(pathname, request, env) {
         weekly_summary: preferences ? !!preferences.weekly_summary : true,
         messages: preferences ? !!preferences.messages : true,
         crew_updates: preferences ? !!preferences.crew_updates : true,
+		  credential_updates: preferences
+  ? !!preferences.credential_updates
+  : true,
+
+achievement_awards: preferences
+  ? !!preferences.achievement_awards
+  : true,
       };
       return jsonResponse({ user });
     } catch (err) {
