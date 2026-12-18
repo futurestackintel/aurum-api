@@ -332,6 +332,9 @@ const ArenaAPI = {
   getChallenge:    (id) =>
     apiRequest('GET', `/api/challenges/${id}`, null, false),
 
+	getSupportedCurrencies: () =>
+  apiRequest('GET', '/api/arena/currencies', null, false),
+
   getMyRecognition: () =>
     apiRequest('GET', '/api/arena/recognition/me'),
 	
