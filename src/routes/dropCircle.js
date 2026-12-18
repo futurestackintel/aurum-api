@@ -116,6 +116,62 @@ export async function handleChallengeRoutes(path, method, request, env) {
     }
   }
 
+	  // Arena settlement currencies
+  if (
+    path === '/api/arena/currencies' &&
+    method === 'GET'
+  ) {
+    try {
+      const [challengeCurrencies, duelCurrencies] =
+        await Promise.all([
+          db.prepare(`
+            SELECT
+              c.currency_code,
+              c.minor_unit_exponent,
+              r.minimum_entry_minor
+            FROM financial_currencies c
+            LEFT JOIN challenge_currency_rules r
+              ON r.currency_code = c.currency_code
+              AND r.is_enabled = 1
+            WHERE c.is_enabled = 1
+            ORDER BY c.currency_code ASC
+          `).all(),
+
+          db.prepare(`
+            SELECT
+              c.currency_code,
+              c.minor_unit_exponent,
+              r.minimum_stake_minor
+            FROM financial_currencies c
+            JOIN duel_currency_rules r
+              ON r.currency_code = c.currency_code
+            WHERE c.is_enabled = 1
+              AND r.is_enabled = 1
+            ORDER BY c.currency_code ASC
+          `).all(),
+        ]);
+
+      return jsonResponse({
+        challenge_currencies:
+          challengeCurrencies.results || [],
+
+        duel_currencies:
+          duelCurrencies.results || [],
+      });
+
+    } catch (error) {
+      console.error(
+        'Arena currency retrieval error:',
+        error
+      );
+
+      return jsonResponse(
+        { error: 'Unable to retrieve Arena currencies' },
+        500
+      );
+    }
+  }
+
   if (
     path === '/api/arena/skills/rankings' &&
     method === 'GET'
