@@ -3,7 +3,7 @@
    Handles caching for PWA offline support.
 ============================================ */
 
-const CACHE_NAME = 'aurum-v1';
+const CACHE_NAME = 'aurum-v2';
 
 const STATIC_ASSETS = [
   '/',
@@ -45,6 +45,80 @@ self.addEventListener('activate', event => {
     )
   );
   self.clients.claim();
+});
+
+/* ============================================================
+   WEB PUSH — Receive notifications while AURUM is closed
+============================================================ */
+
+self.addEventListener('push', event => {
+  event.waitUntil((async () => {
+    let data = {};
+
+    try {
+      data = event.data ? event.data.json() : {};
+    } catch {
+      data = {};
+    }
+
+    const title = data.title || 'AURUM';
+
+    const options = {
+      body: data.body || 'You have a new notification.',
+      icon: '/favicon-192x192.png',
+      badge: '/favicon-32x32.png',
+      data: {
+        url: data.url || '/app.html',
+      },
+      tag: 'aurum-' + Date.now(),
+      renotify: false,
+    };
+
+    await self.registration.showNotification(
+      title,
+      options,
+    );
+  })());
+});
+
+
+/* ============================================================
+   WEB PUSH — Open the relevant AURUM page when tapped
+============================================================ */
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+
+  event.waitUntil((async () => {
+    let targetUrl;
+
+    try {
+      targetUrl = new URL(
+        event.notification.data?.url || '/app.html',
+        self.location.origin,
+      );
+
+      if (targetUrl.origin !== self.location.origin) {
+        targetUrl = new URL('/app.html', self.location.origin);
+      }
+    } catch {
+      targetUrl = new URL('/app.html', self.location.origin);
+    }
+
+    const clientsList = await self.clients.matchAll({
+      type: 'window',
+      includeUncontrolled: true,
+    });
+
+    for (const client of clientsList) {
+      if ('navigate' in client) {
+        await client.navigate(targetUrl.href);
+        return client.focus();
+      }
+    }
+
+    return self.clients.openWindow(targetUrl.href);
+  })());
 });
 
 /* --- Fetch: network first, cache fallback --- */
