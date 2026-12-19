@@ -1937,11 +1937,10 @@ privacy_accepted: true,
 
     avatar.replaceChildren();
 
-    // Only use the genuine profile photograph when it is visible.
+    // Load protected profile photographs with Clerk authentication.
     if (this.profilePhotoURL) {
       const image = document.createElement('img');
 
-      image.src = this.profilePhotoURL;
       image.alt = '';
       image.width = 40;
       image.height = 40;
@@ -1952,9 +1951,36 @@ privacy_accepted: true,
       image.style.borderRadius = 'inherit';
 
       avatar.appendChild(image);
+
+      const photoUrl = this.profilePhotoURL;
+
+      AURUM.ProfileAPI.loadMediaURL(photoUrl)
+        .then(objectUrl => {
+          if (
+            !image.isConnected ||
+            this.profilePhotoURL !== photoUrl
+          ) {
+            URL.revokeObjectURL(objectUrl);
+            return;
+          }
+
+          image.src = objectUrl;
+          image.dataset.profileObjectUrl = objectUrl;
+        })
+        .catch(error => {
+          console.warn(
+            '[AURUM] Top-bar profile image failed:',
+            error.message
+          );
+
+          if (image.isConnected) {
+            avatar.textContent = initials || 'A';
+          }
+        });
+
     } else {
       avatar.textContent = initials || 'A';
-    }
+	}
 
     avatar.setAttribute('aria-label', `Open profile: ${name}`);
     avatar.title = name;
