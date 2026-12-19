@@ -3954,11 +3954,13 @@ if (url === '/crews') {
 
   const observer = new MutationObserver(initializeTour);
 
-  observer.observe(document.body, {
+    observer.observe(document.body, {
     attributes: true,
     subtree: true,
     attributeFilter: ['style']
   });
-		</script>
+
+})();
+</script>
 </body>
 </html>
