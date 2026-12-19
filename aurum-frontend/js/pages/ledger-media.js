@@ -612,10 +612,10 @@ try {
     this.loadProtectedElement(node);
   });
 
-    console.warn(
+      console.warn(
     '[AURUM Ledger] Protected media failed:',
     error.message
   );
-}
-
+  }
+  }
 });
