@@ -135,7 +135,23 @@ export async function getPublicCrewProfile(
 
   if (!crew) return { error: 'Crew not found' };
 
-  if (crew.is_public === 0) {
+let viewerRole = null;
+
+if (clerkId) {
+  const viewerAccess = await resolveMember(crewId, clerkId, db);
+
+  if (!viewerAccess.error) {
+    viewerRole = viewerAccess.member.role;
+  }
+}
+
+if (crew.is_public === 0) {
+  if (
+    !['captain', 'vice_captain'].includes(viewerRole)
+  ) {
+    return { error: 'This Crew profile is not public' };
+  }
+}
     if (!clerkId) {
       return { error: 'This Crew profile is not public' };
     }
@@ -222,6 +238,7 @@ export async function getPublicCrewProfile(
         average_rating: reputation?.average_rating == null
           ? null
           : Number(reputation.average_rating),
+		  viewer_role: viewerRole,
       },
     },
   };
