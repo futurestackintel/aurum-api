@@ -1283,7 +1283,6 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
 
         if (!postId) return;
 
-        const shareUrl =
           const shareUrl =
   `https://tryaurum.store/share/posts/${encodeURIComponent(postId)}`;
 
