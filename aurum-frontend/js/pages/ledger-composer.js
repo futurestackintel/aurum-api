@@ -304,11 +304,26 @@ window.LedgerComposer = {
     });
   },
 
-  open() {
+    open() {
     if (!this.root) this.init();
 
-    if (!this.root) return;
+    if (!this.root) {
+      console.error(
+        '[Ledger Composer] Could not initialize the composer.',
+        {
+          mediaStudio: !!window.LedgerMediaStudio,
+          root: this.root
+        }
+      );
 
+      AURUM.showToast(
+        'The post composer could not initialize. Please refresh and try again.',
+        'error'
+      );
+
+      return;
+	}
+		
     this.previousScroll = window.scrollY;
 
     this.media.create(() => this.renderMedia());
