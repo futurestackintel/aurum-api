@@ -6,6 +6,40 @@
   let photoMediaId = null;
   let coverMediaId = null;
   let projectSaveInProgress = false;
+	  const profileImageObjectURLs = new Map();
+
+  async function displayProtectedImage(selector, mediaUrl, fallback) {
+    const image = $(selector);
+
+    const previousURL = profileImageObjectURLs.get(image);
+
+    if (previousURL) {
+      URL.revokeObjectURL(previousURL);
+      profileImageObjectURLs.delete(image);
+    }
+
+    if (!mediaUrl) {
+      image.src = emptyImage(fallback);
+      return;
+    }
+
+    try {
+      const objectURL = await AURUM.ProfileAPI.loadMediaURL(mediaUrl);
+
+      profileImageObjectURLs.set(image, objectURL);
+      image.src = objectURL;
+
+    } catch (error) {
+      console.error('[AURUM Profile Studio] Image loading failed:', error);
+      image.src = emptyImage(fallback);
+
+      setStatus(
+        '#media-status',
+        error.message || 'Unable to display this image.',
+        true
+      );
+    }
+  }
 
   const setStatus = (selector, message, error = false) => {
     const element = $(selector);
@@ -109,11 +143,17 @@
       profile.profile_photo_visible !== false
     );
 
-    $('#photo-preview').src =
-      profile.profile_photo_url || emptyImage('PROFILE PHOTO');
+    await displayProtectedImage(
+      '#photo-preview',
+      profile.profile_photo_url,
+      'PROFILE PHOTO'
+    );
 
-    $('#cover-preview').src =
-      profile.cover_image_url || emptyImage('PROFILE COVER');
+    await displayProtectedImage(
+      '#cover-preview',
+      profile.cover_image_url,
+      'PROFILE COVER'
+    );
 
     photoMediaId = profile.profile_photo_media_id || null;
     coverMediaId = profile.cover_media_id || null;
@@ -186,8 +226,12 @@
       );
 
       photoMediaId = asset.id;
-      $('#photo-preview').src = asset.media_url;
-
+            await displayProtectedImage(
+        '#photo-preview',
+        asset.media_url,
+        'PROFILE PHOTO'
+      );
+		
       setStatus(
         '#media-status',
         'Photograph uploaded. Save image settings to apply it.'
@@ -220,7 +264,11 @@
       );
 
       coverMediaId = asset.id;
-      $('#cover-preview').src = asset.media_url;
+            await displayProtectedImage(
+        '#cover-preview',
+        asset.media_url,
+        'PROFILE COVER'
+      );
 
       setStatus(
         '#media-status',
