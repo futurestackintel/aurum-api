@@ -2,6 +2,12 @@
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "aurum-api",
 	"main": "src/index.js",
+	"routes": [
+  {
+    "pattern": "tryaurum.store/share/posts/*",
+    "zone_name": "tryaurum.store"
+  }
+],
 	"compatibility_date": "2026-06-08",
 	"observability": {
 		"enabled": true
