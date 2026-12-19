@@ -5,7 +5,7 @@
 	"workers_dev": true,
 	"routes": [
   {
-    "pattern": "tryaurum.store/share/posts/*",
+    "pattern": "tryaurum.store/share/*",
     "zone_name": "tryaurum.store"
   }
 ],
