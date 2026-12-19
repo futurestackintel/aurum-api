@@ -1181,29 +1181,85 @@ export default {
             "'": '&#39;',
           })[char]);
 
-        const author = escapeHTML(post.username);
-        const content = String(post.content || '')
-          .replace(/\s+/g, ' ')
-          .trim()
-          .slice(0, 240);
+        
+const author = escapeHTML(post.username);
 
-        const description = escapeHTML(
-          content || 'View this post on AURUM.'
-        );
+// Keep the public preview short and end at a clean word boundary.
+const rawContent = String(post.content || '')
+  .replace(/\s+/g, ' ')
+  .trim();
 
-                const sharePageUrl =
-          `https://tryaurum.store/share/posts/${encodeURIComponent(post.id)}`;
+let content = rawContent.slice(0, 240);
 
-        const openUrl =
-          `https://tryaurum.store/app.html?post=${encodeURIComponent(post.id)}`;
+if (rawContent.length > 240) {
+  const wordBoundary = content.lastIndexOf(' ');
 
-        const title = escapeHTML(
-          post.title || `${post.username} on AURUM`
-        );
+  if (wordBoundary > 160) {
+    content = content.slice(0, wordBoundary);
+  }
 
-        const excerpt = escapeHTML(
-          content || 'Discover this post on AURUM.'
-        );
+  content = content.trimEnd() + '…';
+}
+
+const description = escapeHTML(
+  content || 'View this post on AURUM.'
+);
+
+// Resolve the first available post attachment for social previews.
+const safeImageURL = (value) => {
+  try {
+    const parsed = new URL(
+      String(value || ''),
+      'https://tryaurum.store'
+    );
+
+    return parsed.protocol === 'https:'
+      ? parsed.href
+      : '';
+  } catch {
+    return '';
+  }
+};
+
+let mediaItems = [];
+
+try {
+  mediaItems = Array.isArray(post.media_urls)
+    ? post.media_urls
+    : JSON.parse(post.media_urls || '[]');
+} catch {
+  mediaItems = [];
+}
+
+if (!Array.isArray(mediaItems)) {
+  mediaItems = [];
+}
+
+const firstMedia = mediaItems[0];
+
+const mediaCandidate =
+  typeof firstMedia === 'string'
+    ? firstMedia
+    : firstMedia?.url ||
+      firstMedia?.src ||
+      firstMedia?.public_url ||
+      '';
+
+const previewImage = safeImageURL(mediaCandidate);
+
+const sharePageUrl =
+  `https://tryaurum.store/share/posts/${encodeURIComponent(post.id)}`;
+
+const openUrl =
+  `https://tryaurum.store/app.html?post=${encodeURIComponent(post.id)}`;
+
+const title = escapeHTML(
+  post.title || `${post.username} on AURUM`
+);
+
+const excerpt = escapeHTML(
+  content || 'Discover this post on AURUM.'
+);
 
         const html = `<!DOCTYPE html>
 <html lang="en">
@@ -1220,9 +1276,16 @@ export default {
 <meta property="og:description" content="${description}">
 <meta property="og:url" content="${sharePageUrl}">
 
-<meta name="twitter:card" content="summary">
+
+<meta property="og:image" content="${previewImage || 'https://tryaurum.store/og-image.png'}">
+<meta property="og:image:alt" content="${title}">
+
+<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${title}">
 <meta name="twitter:description" content="${description}">
+<meta name="twitter:image" content="${previewImage || 'https://tryaurum.store/og-image.png'}">
+<meta name="twitter:image:alt" content="${title}">
+
 
 <link rel="canonical" href="${sharePageUrl}">
 
