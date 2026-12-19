@@ -135,37 +135,23 @@ export async function getPublicCrewProfile(
 
   if (!crew) return { error: 'Crew not found' };
 
-let viewerRole = null;
+  let viewerRole = null;
 
-if (clerkId) {
-  const viewerAccess = await resolveMember(crewId, clerkId, db);
+  if (clerkId) {
+    const viewerAccess = await resolveMember(crewId, clerkId, db);
 
-  if (!viewerAccess.error) {
-    viewerRole = viewerAccess.member.role;
+    if (!viewerAccess.error) {
+      viewerRole = viewerAccess.member.role;
+    }
   }
-}
 
-if (crew.is_public === 0) {
   if (
+    crew.is_public === 0 &&
     !['captain', 'vice_captain'].includes(viewerRole)
   ) {
     return { error: 'This Crew profile is not public' };
   }
-}
-    if (!clerkId) {
-      return { error: 'This Crew profile is not public' };
-    }
-
-    const access = await resolveMember(crewId, clerkId, db);
-
-    if (
-      access.error ||
-      !['captain', 'vice_captain'].includes(access.member.role)
-    ) {
-      return { error: 'This Crew profile is not public' };
-    }
-	}
-
+	
   const [projectsResult, membersResult, reputation, completed] =
     await Promise.all([
       db.prepare(`
@@ -232,13 +218,14 @@ if (crew.is_public === 0) {
         technologies: parseJSON(project.technologies_json),
       })),
       members: membersResult.results || [],
+            viewer_role: viewerRole,
+
       reputation: {
         completed_projects: Number(completed?.completed_projects || 0),
         review_count: Number(reputation?.review_count || 0),
         average_rating: reputation?.average_rating == null
           ? null
           : Number(reputation.average_rating),
-		  viewer_role: viewerRole,
       },
     },
   };
