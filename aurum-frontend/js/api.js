@@ -21,30 +21,71 @@ const Auth = {
   isLoggedIn: () => !!localStorage.getItem('aurum_token'),
 };
 
-/* --- Live token refresh — call before every authenticated request --- */
 async function getFreshToken() {
-  try {
-    if (!window.Clerk?.session) {
-      return null;
-    }
+try {
+if (window.Clerk?.session) {
+const token = await window.Clerk.session.getToken();
 
-    const token = await window.Clerk.session.getToken();
-
-    if (!token) {
-      return null;
-    }
-
+  if (token) {
     Auth.setToken(token);
     return token;
-
-  } catch (error) {
-    console.warn(
-      '[AURUM Auth] Unable to refresh session token:',
-      error?.message || 'Session unavailable'
-    );
-
-    return null;
   }
+}
+
+} catch (error) {
+console.warn(
+'[AURUM Auth] Clerk token refresh unavailable:',
+error?.message || 'Session unavailable'
+);
+}
+
+// Use the stored token only if it is still unexpired.
+const cachedToken = Auth.getToken();
+
+if (!cachedToken) {
+return null;
+}
+
+try {
+const parts = cachedToken.split('.');
+
+if (parts.length !== 3) {
+  throw new Error('Invalid token format.');
+}
+
+const payload = parts[1]
+  .replace(/-/g, '+')
+  .replace(/_/g, '/');
+
+const decoded = JSON.parse(
+  atob(payload.padEnd(
+    payload.length + (4 - payload.length % 4) % 4,
+    '='
+  ))
+);
+
+const expiresAt = Number(decoded.exp);
+
+if (
+  !Number.isFinite(expiresAt) ||
+  expiresAt * 1000 <= Date.now() + 30000
+) {
+  throw new Error('Stored token has expired.');
+}
+
+return cachedToken;
+
+} catch (error) {
+Auth.clearToken();
+
+console.warn(
+  '[AURUM Auth] Stored token rejected:',
+  error.message
+);
+
+return null;
+
+}
 }
 /* --- Core fetch wrapper --- */
 async function apiRequest(method, path, body = null, requiresAuth = true, extraHeaders = {}) {
