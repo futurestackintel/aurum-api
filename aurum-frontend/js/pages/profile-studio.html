@@ -703,7 +703,77 @@
     </div>
   </main>
 
-<script src="../api.js"></script>
-<script src="profile-studio.js"></script>
+<!-- Clerk authentication for standalone Profile Studio --><script
+  crossorigin="anonymous"
+  data-clerk-publishable-key="pk_live_Y2xlcmsudHJ5YXVydW0uc3RvcmUk"
+  src="https://cdn.jsdelivr.net/npm/@clerk/clerk-js@latest/dist/clerk.browser.js"
+  type="text/javascript"
+  async
+></script><script>
+(async function initialiseProfileStudio() {
+  const showError = message => {
+    const content = document.querySelector('.studio-content');
+    if (content) {
+      content.innerHTML = `
+        <section class="studio-panel">
+          <h2>Profile Studio unavailable</h2>
+          <p>${message}</p>
+          <a class="btn btn-primary" href="/app.html">
+            Return to AURUM
+          </a>
+        </section>
+      `;
+    }
+  };
+
+  try {
+    // Wait for Clerk to load.
+    let attempts = 0;
+
+    while (!window.Clerk && attempts < 120) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      attempts++;
+    }
+
+    if (!window.Clerk) {
+      throw new Error('Authentication service could not be loaded. Please refresh.');
+    }
+
+    // Initialise Clerk and restore the existing session.
+    await window.Clerk.load();
+
+    if (!window.Clerk.session) {
+      throw new Error('Your session is unavailable. Please sign in again.');
+    }
+
+    const token = await window.Clerk.session.getToken();
+
+    if (!token) {
+      throw new Error('Unable to verify your session. Please sign in again.');
+    }
+
+    // Make the fresh session token available to AURUM API.
+    localStorage.setItem('aurum_token', token);
+
+    // Load API first, then Profile Studio.
+    const loadScript = src => new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = src;
+      script.onload = resolve;
+      script.onerror = () => reject(
+        new Error('Unable to load ' + src)
+      );
+      document.body.appendChild(script);
+    });
+
+    await loadScript('../api.js');
+    await loadScript('profile-studio.js');
+
+  } catch (error) {
+    console.error('[AURUM Profile Studio Auth]', error);
+    showError(error.message || 'Unable to initialise authentication.');
+  }
+})();
+</script>
 </body>
     </html>
