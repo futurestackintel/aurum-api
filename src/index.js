@@ -1209,9 +1209,9 @@ const description = escapeHTML(
 const safeImageURL = (value) => {
   try {
     const parsed = new URL(
-      String(value || ''),
-      'https://tryaurum.store'
-    );
+  String(value || ''),
+  'https://aurum-api.futurestack001.workers.dev'
+);
 
     return parsed.protocol === 'https:'
       ? parsed.href
