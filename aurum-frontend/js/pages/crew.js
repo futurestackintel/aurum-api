@@ -2169,16 +2169,38 @@ window.CrewPage = {
           </button>
         `;
       }
+		      } else if (crew.user_pending_request) {
+        action = `
+          <button class="btn btn-outline btn-sm" disabled>
+            ${mode === 'application'
+              ? 'Application Submitted'
+              : 'Request Sent'}
+          </button>
+        `;
 
       return `
         <article class="crew-professional-card">
 
-          <div class="crew-professional-card-cover"></div>
+                    <div class="crew-professional-card-cover">
+            ${crew.banner_url
+              ? `<img
+                  src="${this.escape(crew.banner_url)}"
+                  alt=""
+                  loading="lazy"
+                  style="width:100%;height:100%;object-fit:cover;display:block;">`
+              : ''}
+          </div>
 
           <div class="crew-professional-card-body">
 
-            <div class="crew-professional-card-logo">
-              ${this.escape((crew.name || 'A').charAt(0).toUpperCase())}
+                        <div class="crew-professional-card-logo">
+              ${crew.logo_url
+                ? `<img
+                    src="${this.escape(crew.logo_url)}"
+                    alt="${this.escape(crew.name || 'Crew logo')}"
+                    loading="lazy"
+                    style="width:100%;height:100%;object-fit:cover;border-radius:inherit;">`
+                : this.escape((crew.name || 'A').charAt(0).toUpperCase())}
             </div>
 
             <div class="crew-card-top">
@@ -2583,20 +2605,33 @@ window.CrewPage = {
               value="${this.escape(profile.tagline || '')}">
           </div>
 
-          <div class="input-group">
-            <label class="input-label">Logo image URL</label>
+                    <div class="input-group">
+            <label class="input-label">Crew logo</label>
+
             <input class="input" name="logo_url" type="url"
               value="${this.escape(profile.logo_url || '')}"
-              placeholder="https://...">
+              placeholder="Existing image URL (optional)">
+
+            <input class="input" name="logo_file"
+              type="file"
+              accept="image/jpeg,image/png,image/webp">
+
+            <small>Upload a JPEG, PNG or WebP image. Maximum 8 MB.</small>
           </div>
 
-          <div class="input-group">
-            <label class="input-label">Banner image URL</label>
+                    <div class="input-group">
+            <label class="input-label">Crew cover image</label>
+
             <input class="input" name="banner_url" type="url"
               value="${this.escape(profile.banner_url || '')}"
-              placeholder="https://...">
-          </div>
+              placeholder="Existing image URL (optional)">
 
+            <input class="input" name="banner_file"
+              type="file"
+              accept="image/jpeg,image/png,image/webp">
+
+            <small>Upload a JPEG, PNG or WebP image. Maximum 8 MB.</small>
+          </div>
           <div class="input-group">
             <label class="input-label">Website</label>
             <input class="input" name="website_url" type="url"
@@ -2665,30 +2700,65 @@ window.CrewPage = {
         button.disabled = true;
         button.textContent = 'Saving...';
 
-        try {
+                try {
+          let logoUrl = String(data.get('logo_url') || '').trim();
+          let bannerUrl = String(data.get('banner_url') || '').trim();
+
+          const logoFile = form.elements.logo_file.files[0];
+          const bannerFile = form.elements.banner_file.files[0];
+
+          if (logoFile) {
+            const uploaded = await AURUM.CrewAPI.uploadBranding(
+              profile.id,
+              logoFile,
+              'logo'
+            );
+
+            logoUrl = uploaded.asset.media_url;
+          }
+
+          if (bannerFile) {
+            const uploaded = await AURUM.CrewAPI.uploadBranding(
+              profile.id,
+              bannerFile,
+              'banner'
+            );
+
+            bannerUrl = uploaded.asset.media_url;
+          }
+
           await AURUM.CrewAPI.updateProfessionalProfile(profile.id, {
             tagline: data.get('tagline'),
-            logo_url: data.get('logo_url'),
-            banner_url: data.get('banner_url'),
+            logo_url: logoUrl,
+            banner_url: bannerUrl,
             website_url: data.get('website_url'),
             location: data.get('location'),
+
             expertise: String(data.get('expertise') || '')
               .split(',')
               .map(item => item.trim())
               .filter(Boolean),
+
             services: String(data.get('services') || '')
               .split(',')
               .map(item => item.trim())
               .filter(Boolean),
+
             is_public: form.elements.is_public.checked
           });
 
           AURUM.showToast('Professional profile updated.', 'gold');
+
           editor.remove();
+
           await this.openPublicCrewProfile(profile.id);
 
         } catch (error) {
-          AURUM.showToast(error.message || 'Could not update profile.', 'error');
+          AURUM.showToast(
+            error.message || 'Could not update profile.',
+            'error'
+          );
+
           button.disabled = false;
           button.textContent = 'Save Profile';
         }
@@ -5809,16 +5879,41 @@ if (contributionForm) {
     }
   },
 
-  async requestToJoin(crewId, button) {
+    async requestToJoin(crewId, button) {
     button.disabled = true;
     button.textContent = 'Sending...';
 
     try {
       await AURUM.CrewAPI.requestToJoin(crewId, {});
-      AURUM.showToast('Your join request has been sent.', 'gold');
+
+      const crew = this.crews.find(
+        item => String(item.id) === String(crewId)
+      );
+
+      if (crew) {
+        crew.user_pending_request = true;
+      }
+
       button.textContent = 'Request Sent';
+      button.disabled = true;
+
+      AURUM.showToast(
+        'Your join request has been sent.',
+        'gold'
+      );
+
     } catch (error) {
-      AURUM.showToast(error.message || 'Could not send your request.', 'error');
+      AURUM.showToast(
+        error.message || 'Could not send your request.',
+        'error'
+      );
+
+      // Refresh server state if the request already exists.
+      if (/already have a pending|already requested/i.test(error.message || '')) {
+        await this.loadCrews();
+        return;
+      }
+
       button.disabled = false;
       button.textContent = 'Request to Join';
     }
@@ -5863,6 +5958,8 @@ if (contributionForm) {
 
     try {
       await AURUM.CrewAPI.requestToJoin(crew.id, application);
+		      crew.user_pending_request = true;
+      this.renderCrews();
       this.closeModal('crew-page-application-modal');
       AURUM.showToast('Your application has been submitted.', 'gold');
     } catch (error) {
