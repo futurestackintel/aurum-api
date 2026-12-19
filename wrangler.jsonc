@@ -2,7 +2,7 @@
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "aurum-api",
 	"main": "src/index.js",
-	""workers_dev": true,
+	"workers_dev": true,
 "images": {
   "url_transformations": {
     "enabled": true,
