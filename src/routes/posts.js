@@ -686,22 +686,16 @@ LEFT JOIN user_profile_details upd
       if (typeof body.content !== 'string' || !body.content.trim()) return jsonResponse({ error: 'Post content is required' }, 400);
       if (body.content.trim().length > 5000) return jsonResponse({ error: 'Post must be 5000 characters or fewer' }, 400);
       if (body.visibility !== undefined && !['public', 'members_only'].includes(body.visibility)) return jsonResponse({ error: 'Invalid visibility' }, 400);
-		      // Ordinary social publishing does not require users to
-      // choose a tipping currency.
-      //
-      // Migration 0077 requires a valid currency at database
-      // level, so USD is used as the default when none is supplied.
-      // This does not perform FX conversion or move money.
+		            // Every new social post must explicitly declare
+      // its tipping currency.
 
-      const requestedTipCurrency = typeof body.tip_currency_code === 'string'
+      const tipCurrencyCode = typeof body.tip_currency_code === 'string'
         ? body.tip_currency_code.trim().toUpperCase()
         : '';
 
-      const tipCurrencyCode = requestedTipCurrency || 'USD';
-
       if (!/^[A-Z]{3}$/.test(tipCurrencyCode)) {
         return jsonResponse({
-          error: 'Invalid tipping currency.'
+          error: 'Please select a valid tipping currency.'
         }, 400);
       }
 
@@ -714,9 +708,7 @@ LEFT JOIN user_profile_details upd
 
       if (!enabledCurrency) {
         return jsonResponse({
-          error: requestedTipCurrency
-            ? 'This tipping currency is not currently supported.'
-            : 'The default tipping currency is currently unavailable.'
+          error: 'This tipping currency is not currently supported.'
         }, 400);
 	  }
             const author = await db.prepare(`
