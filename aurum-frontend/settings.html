@@ -953,46 +953,8 @@
   Save Push Preferences
 </button>
 	  
-    <!-- Save notifications button -->
-    <button class="btn btn-outline btn-full" id="btn-save-notifications">
-      Save Notification Preferences
-    </button>
 
-    <!-- ==========================================
-         SECTION 5 — MEMBERSHIP
-    =========================================== -->
-    <div class="settings-section-header">
-      <p class="settings-section-title">Membership</p>
-    </div>
-
-    <!-- Current tier -->
-    <div class="tier-card-settings" id="tier-display-card">
-      <div class="tier-info">
-        <span class="settings-row-sub">Current Tier</span>
-        <span class="tier-name-display" id="settings-tier-name">Explorer</span>
-        <span class="tier-sub-display" id="settings-tier-sub">Free</span>
-      </div>
-      <div style="display:flex;flex-direction:column;gap:var(--space-2);
-        align-items:flex-end;" id="tier-action-buttons">
-        <!-- Populated by JS based on tier -->
-      </div>
-    </div>
-
-    <!-- Founding member status -->
-    <div id="founding-member-row" style="display:none;">
-      <div class="settings-row" style="border-radius:var(--radius-lg);">
-        <div class="settings-row-left">
-          <span class="settings-row-label" style="color:var(--color-gold);">
-            ✦ Founding Member
-          </span>
-          <span class="settings-row-sub">
-            You're one of AURUM's first 100 members
-          </span>
-        </div>
-        <span class="badge badge-gold">Active</span>
-      </div>
-    </div>
-
+    
     <!-- ==========================================
          DANGER ZONE
     =========================================== -->
@@ -1175,8 +1137,9 @@
           </option>
         `).join('');
 
-        const preferred = account.currency_preference;
-
+        const preferred =
+  account.account?.currency_preference || 'NGN';
+		  
         if (currencies.some(c => c.currency_code === preferred)) {
           currencySelect.value = preferred;
         } else if (currencies.length) {
@@ -1196,6 +1159,8 @@
         currencySelect.disabled = true;
       }
 		  }
+	      // Load device registration and push preferences.
+    await loadPushSettings();
   }
 
   function populateSettings(user) {
@@ -1818,7 +1783,7 @@ const savePrivacy = debounce(async () => {
         achievement_awards: getToggle('notif-achievements'),
       });
 
-      if (App.user && saved.preferences) {
+      if (window.App?.user && saved.preferences) {
         App.user.notifications = Object.fromEntries(
           Object.entries(saved.preferences).map(
             ([key, value]) => [key, !!value]
@@ -1902,6 +1867,19 @@ const savePrivacy = debounce(async () => {
       AURUM.showToast('Wallet page coming soon.', 'default');
     });
 
+	  /* --------------------------------------------------
+   PUSH NOTIFICATIONS — BUTTON EVENTS
+-------------------------------------------------- */
+
+document.getElementById('btn-enable-push')
+  ?.addEventListener('click', enablePushNotifications);
+
+document.getElementById('btn-save-push-preferences')
+  ?.addEventListener('click', savePushPreferences);
+
+document.getElementById('btn-remove-push-device')
+  ?.addEventListener('click', removePushDevice);
+	  
   /* --------------------------------------------------
      BOOT
   -------------------------------------------------- */
