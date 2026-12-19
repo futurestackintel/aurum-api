@@ -559,24 +559,39 @@ window.CrewPage = {
         These details are optional and can be updated later.
       </p>
 
-      <div class="input-group">
+            <div class="input-group">
         <label class="input-label" for="crew-page-logo">
-          Logo image URL
+          Crew logo
         </label>
-        <input class="input" id="crew-page-logo"
-          type="url" maxlength="1000"
-          placeholder="https://..." />
+
+        <input
+          class="input"
+          id="crew-page-logo"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+        >
+
+        <small class="crew-field-hint">
+          Upload a JPEG, PNG or WebP logo. Maximum 8 MB.
+        </small>
       </div>
 
       <div class="input-group">
         <label class="input-label" for="crew-page-banner">
-          Banner image URL
+          Crew cover image
         </label>
-        <input class="input" id="crew-page-banner"
-          type="url" maxlength="1000"
-          placeholder="https://..." />
-      </div>
 
+        <input
+          class="input"
+          id="crew-page-banner"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+        >
+
+        <small class="crew-field-hint">
+          Upload a JPEG, PNG or WebP cover. Maximum 8 MB.
+        </small>
+      </div>
       <div class="input-group">
         <label class="input-label" for="crew-page-website">
           Website or portfolio URL
@@ -776,8 +791,29 @@ window.CrewPage = {
       .crew-discovery-card p{font-size:var(--text-sm);color:var(--color-text-muted);line-height:1.6;margin:0;overflow-wrap:anywhere}
       .crew-card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
       .crew-card-meta{display:flex;gap:8px;flex-wrap:wrap}
-      .crew-card-actions{display:flex;gap:8px;margin-top:auto}
-      .crew-card-actions button{flex:1}
+      .crew-card-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: auto;
+  width: 100%;
+}
+
+.crew-card-actions button {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+
+@media (max-width: 420px) {
+  .crew-card-actions {
+    grid-template-columns: 1fr;
+  }
+}
       .crew-recruitment-label{font-size:11px;border:1px solid var(--color-border);border-radius:20px;padding:4px 9px;color:var(--color-text-muted);white-space:nowrap}
       .crew-page-modal{max-height:88vh;overflow-y:auto}
       .crew-modal-description,.crew-field-hint{font-size:var(--text-sm);color:var(--color-text-muted);line-height:1.6}
@@ -2147,29 +2183,53 @@ window.CrewPage = {
 
             let action = '';
 
-      if (crew.user_member) {
+            if (crew.user_member) {
         action = `
-          DIL0
+          <button class="btn btn-outline btn-sm"
+            type="button"
+            data-crew-open="${this.escape(crew.id)}">
+            Open Crew
+          </button>
         `;
       } else if (crew.user_pending_request) {
         action = `
-          DIL1
+          <button class="btn btn-outline btn-sm"
+            type="button"
+            disabled>
+            Request Sent
+          </button>
         `;
       } else if (crew.is_locked) {
         action = `
-          DIL2
+          <button class="btn btn-outline btn-sm"
+            type="button"
+            disabled>
+            Currently Closed
+          </button>
         `;
       } else if (mode === 'open') {
         action = `
-          DIL3
+          <button class="btn btn-primary btn-sm"
+            type="button"
+            data-crew-join="${this.escape(crew.id)}">
+            Join Crew
+          </button>
         `;
       } else if (mode === 'application') {
         action = `
-          DIL4
+          <button class="btn btn-primary btn-sm"
+            type="button"
+            data-crew-apply="${this.escape(crew.id)}">
+            Apply to Join
+          </button>
         `;
       } else {
         action = `
-          DIL5
+          <button class="btn btn-primary btn-sm"
+            type="button"
+            data-crew-request="${this.escape(crew.id)}">
+            Request to Join
+          </button>
         `;
       }
 		
@@ -6074,8 +6134,8 @@ if (contributionForm) {
 
       professional_profile: {
         tagline: get('crew-page-tagline'),
-        logo_url: get('crew-page-logo'),
-        banner_url: get('crew-page-banner'),
+        logo_url: '',
+        banner_url: '',
         website_url: get('crew-page-website'),
         location: get('crew-page-location'),
         expertise: splitList(get('crew-page-expertise')),
@@ -6086,23 +6146,76 @@ if (contributionForm) {
     button.disabled = true;
     button.textContent = 'Creating your Crew...';
 
+        let crewCreated = false;
+
     try {
-      await AURUM.CrewAPI.createCrew(payload);
+      const created = await AURUM.CrewAPI.createCrew(payload);
+      crewCreated = true;
+
+      const crewId = created?.crew?.id;
+
+      if (!crewId) {
+        throw new Error(
+          'Crew created, but its ID was not returned. Check My Crews before trying again.'
+        );
+      }
+
+      let logoUrl = '';
+      let bannerUrl = '';
+
+      if (logoFile) {
+        const uploaded = await AURUM.CrewAPI.uploadBranding(
+          crewId,
+          logoFile,
+          'logo'
+        );
+
+        logoUrl = uploaded.asset.media_url;
+      }
+
+      if (bannerFile) {
+        const uploaded = await AURUM.CrewAPI.uploadBranding(
+          crewId,
+          bannerFile,
+          'banner'
+        );
+
+        bannerUrl = uploaded.asset.media_url;
+      }
+
+      if (logoFile || bannerFile) {
+        await AURUM.CrewAPI.updateProfessionalProfile(crewId, {
+          ...payload.professional_profile,
+          logo_url: logoUrl,
+          banner_url: bannerUrl,
+          is_public: true
+        });
+      }
 
       this.closeModal('crew-page-create-modal');
+
+      await this.loadCrews();
 
       AURUM.showToast(
         'Your Crew has been created successfully.',
         'gold'
       );
 
-      await this.loadCrews();
-
     } catch (error) {
-      AURUM.showToast(
-        error.message || 'Could not create your Crew.',
-        'error'
-      );
+      if (crewCreated) {
+        this.closeModal('crew-page-create-modal');
+        await this.loadCrews();
+
+        AURUM.showToast(
+          'Your Crew was created, but image upload could not finish. You can add the images from Edit Professional Profile.',
+          'error'
+        );
+      } else {
+        AURUM.showToast(
+          error.message || 'Could not create your Crew.',
+          'error'
+        );
+      }
     } finally {
       button.disabled = false;
       button.textContent = 'Create Crew';
