@@ -2801,10 +2801,20 @@ let bannerUrl = profile.banner_url || '';
           </div>
 
           <div class="input-group">
-            <label class="input-label">Cover image URL</label>
-            <input class="input" name="cover_image_url"
-              type="url" placeholder="https://...">
-          </div>
+  <label class="input-label">Project cover image</label>
+
+  <input
+    class="input"
+    name="cover_file"
+    type="file"
+    accept="image/jpeg,image/png,image/webp"
+  >
+
+  <small>
+    Upload a project cover image. JPEG, PNG or WebP.
+    Maximum 8 MB. Optional.
+  </small>
+</div>
 
           <div class="input-group">
             <label class="input-label">Project URL</label>
@@ -2860,27 +2870,45 @@ let bannerUrl = profile.banner_url || '';
         button.textContent = 'Publishing...';
 
         try {
-          await AURUM.CrewAPI.addPortfolioProject(profile.id, {
-            title: data.get('title'),
-            description: data.get('description'),
-            cover_image_url: data.get('cover_image_url'),
-            project_url: data.get('project_url'),
-            technologies: String(data.get('technologies') || '')
-              .split(',')
-              .map(item => item.trim())
-              .filter(Boolean),
-            outcome: data.get('outcome')
-          });
+  let coverImageUrl = '';
 
-          AURUM.showToast('Portfolio project published.', 'gold');
-          editor.remove();
-          await this.openPublicCrewProfile(profile.id);
+  const coverFile = form.elements.cover_file.files[0];
 
-        } catch (error) {
-          AURUM.showToast(error.message || 'Could not publish project.', 'error');
-          button.disabled = false;
-          button.textContent = 'Publish Project';
-        }
+  if (coverFile) {
+    const uploaded = await AURUM.CrewAPI.uploadBranding(
+      profile.id,
+      coverFile,
+      'project-cover'
+    );
+
+    coverImageUrl = uploaded.asset.media_url;
+  }
+
+  await AURUM.CrewAPI.addPortfolioProject(profile.id, {
+    title: data.get('title'),
+    description: data.get('description'),
+    cover_image_url: coverImageUrl,
+    project_url: data.get('project_url'),
+    technologies: String(data.get('technologies') || '')
+      .split(',')
+      .map(item => item.trim())
+      .filter(Boolean),
+    outcome: data.get('outcome')
+  });
+
+  AURUM.showToast('Portfolio project published.', 'gold');
+  editor.remove();
+  await this.openPublicCrewProfile(profile.id);
+
+} catch (error) {
+  AURUM.showToast(
+    error.message || 'Could not publish project.',
+    'error'
+  );
+
+  button.disabled = false;
+  button.textContent = 'Publish Project';
+}
       });
   },
 
@@ -5974,8 +6002,34 @@ if (contributionForm) {
       this.closeModal('crew-page-application-modal');
       AURUM.showToast('Your application has been submitted.', 'gold');
     } catch (error) {
-      AURUM.showToast(error.message || 'Could not submit your application.', 'error');
-    } finally {
+  const alreadyRequested =
+    /already have a pending|already requested|pending request/i
+      .test(error.message || '');
+
+  if (alreadyRequested) {
+    await this.loadCrews();
+
+    const refreshedCrew = this.crews.find(
+      item => String(item.id) === String(crew.id)
+    );
+
+    if (refreshedCrew?.user_pending_request) {
+      this.closeModal('crew-page-application-modal');
+
+      AURUM.showToast(
+        'Your application is already pending. You do not need to submit it again.',
+        'gold'
+      );
+
+      return;
+    }
+  }
+
+  AURUM.showToast(
+    error.message || 'Could not submit your application.',
+    'error'
+  );
+} finally {
       button.disabled = false;
       button.textContent = 'Submit Application';
     }
