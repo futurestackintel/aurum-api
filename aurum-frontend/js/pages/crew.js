@@ -192,12 +192,25 @@ window.CrewPage = {
       }
 
       .crew-profile-actions {
-        display:flex;
-        justify-content:flex-end;
-        gap:9px;
-        flex-wrap:wrap;
-        margin-bottom:20px;
-      }
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, 145px), 1fr)
+  );
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 20px;
+  align-items: stretch;
+}
+
+.crew-profile-actions button {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
 
       .crew-profile-stats {
         display:grid;
@@ -2315,13 +2328,10 @@ window.CrewPage = {
     const services = profile.services || [];
     const reputation = profile.reputation || {};
 
-    const canManage = members.some(member =>
-      member.username &&
-      String(member.username) === String(
-        AURUM.ProfileCache.get()?.username || ''
-      ) &&
-      ['captain', 'vice_captain'].includes(member.role)
-    );
+    const canManage = [
+  'captain',
+  'vice_captain'
+].includes(profile.viewer_role);
 
     const logo = profile.logo_url
       ? `<img src="${this.escape(profile.logo_url)}" alt="">`
@@ -2588,32 +2598,52 @@ window.CrewPage = {
           </div>
 
                     <div class="input-group">
-            <label class="input-label">Crew logo</label>
+  <label class="input-label">Crew logo</label>
 
-            <input class="input" name="logo_url" type="url"
-              value="${this.escape(profile.logo_url || '')}"
-              placeholder="Existing image URL (optional)">
+  ${profile.logo_url ? `
+    <img
+      src="${this.escape(profile.logo_url)}"
+      alt="Current Crew logo"
+      style="width:76px;height:76px;object-fit:cover;border-radius:14px;margin-bottom:10px"
+    >
+  ` : ''}
 
-            <input class="input" name="logo_file"
-              type="file"
-              accept="image/jpeg,image/png,image/webp">
+  <input
+    class="input"
+    name="logo_file"
+    type="file"
+    accept="image/jpeg,image/png,image/webp"
+  >
 
-            <small>Upload a JPEG, PNG or WebP image. Maximum 8 MB.</small>
-          </div>
+  <small>
+    Choose a logo image. JPEG, PNG or WebP. Maximum 8 MB.
+    Leave empty to keep the current logo.
+  </small>
+</div>
 
-                    <div class="input-group">
-            <label class="input-label">Crew cover image</label>
+<div class="input-group">
+  <label class="input-label">Crew cover image</label>
 
-            <input class="input" name="banner_url" type="url"
-              value="${this.escape(profile.banner_url || '')}"
-              placeholder="Existing image URL (optional)">
+  ${profile.banner_url ? `
+    <img
+      src="${this.escape(profile.banner_url)}"
+      alt="Current Crew cover"
+      style="width:100%;max-height:130px;object-fit:cover;border-radius:12px;margin-bottom:10px"
+    >
+  ` : ''}
 
-            <input class="input" name="banner_file"
-              type="file"
-              accept="image/jpeg,image/png,image/webp">
+  <input
+    class="input"
+    name="banner_file"
+    type="file"
+    accept="image/jpeg,image/png,image/webp"
+  >
 
-            <small>Upload a JPEG, PNG or WebP image. Maximum 8 MB.</small>
-          </div>
+  <small>
+    Choose a cover image. JPEG, PNG or WebP. Maximum 8 MB.
+    Leave empty to keep the current cover.
+  </small>
+</div>
           <div class="input-group">
             <label class="input-label">Website</label>
             <input class="input" name="website_url" type="url"
@@ -2683,9 +2713,8 @@ window.CrewPage = {
         button.textContent = 'Saving...';
 
                 try {
-          let logoUrl = String(data.get('logo_url') || '').trim();
-          let bannerUrl = String(data.get('banner_url') || '').trim();
-
+          let logoUrl = profile.logo_url || '';
+let bannerUrl = profile.banner_url || '';
           const logoFile = form.elements.logo_file.files[0];
           const bannerFile = form.elements.banner_file.files[0];
 
