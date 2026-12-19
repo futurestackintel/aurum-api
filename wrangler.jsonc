@@ -2,6 +2,7 @@
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "aurum-api",
 	"main": "src/index.js",
+	"workers_dev": true,
 	"routes": [
   {
     "pattern": "tryaurum.store/share/posts/*",
