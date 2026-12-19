@@ -6105,6 +6105,11 @@ if (contributionForm) {
 
     const get = id =>
       document.getElementById(id)?.value.trim() || '';
+		    const logoFile =
+      document.getElementById('crew-page-logo')?.files?.[0] || null;
+
+    const bannerFile =
+      document.getElementById('crew-page-banner')?.files?.[0] || null;
 
     const splitList = value =>
       value
