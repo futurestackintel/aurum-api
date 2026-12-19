@@ -63,6 +63,7 @@ window.LedgerPage = {
     if (!this.initialized) {
       this.render();
       this.loadPosts(false);
+      this.loadTipCurrencies();
       this.initialized = true;
 
       /* FIX: browser back button used to exit the app entirely
@@ -926,9 +927,9 @@ this.activitySeen = new Set();
     const account = await AURUM.WalletAPI.getAccount();
     const currencies = account.supported_wallet_currencies || [];
 
-    this.tipCurrencyMap = new Map(
+        this.tipCurrencyMap = new Map(
       currencies.map(currency => [
-        currency.currency_code,
+        String(currency.currency_code || '').trim().toUpperCase(),
         Number(currency.minor_unit_exponent),
       ])
     );
@@ -1126,21 +1127,37 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
   if (btn.dataset.bound) return;
   btn.dataset.bound = '1';
 
-  btn.addEventListener('click', async () => {
+    btn.addEventListener('click', async () => {
     const postId = btn.dataset.postId;
     const receiverId = btn.dataset.receiverId;
-    const currencyCode = btn.dataset.currency;
-    const exponent = this.tipCurrencyMap?.get(currencyCode);
+    const currencyCode = String(btn.dataset.currency || '')
+      .trim()
+      .toUpperCase();
 
     if (!receiverId) {
       AURUM.showToast('Could not identify post author for tip.', 'error');
       return;
     }
 
-    if (!Number.isInteger(exponent) || exponent < 0 || exponent > 3) {
-      AURUM.showToast('Tip currency information is unavailable. Reload and try again.', 'error');
+    if (!currencyCode) {
+      AURUM.showToast('This post has no valid tip currency configured.', 'error');
       return;
     }
+
+    let exponent = this.tipCurrencyMap?.get(currencyCode);
+
+    if (!Number.isInteger(exponent) || exponent < 0 || exponent > 3) {
+      await this.loadTipCurrencies();
+      exponent = this.tipCurrencyMap?.get(currencyCode);
+    }
+
+    if (!Number.isInteger(exponent) || exponent < 0 || exponent > 3) {
+      AURUM.showToast(
+        'Tip currency information is unavailable. Please try again later.',
+        'error'
+      );
+      return;
+	}
 
     const amountInput = prompt(`Enter tip amount in ${currencyCode}:`);
 
@@ -2166,7 +2183,13 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
     slashed: 'Claim ruled fake',
   }[stakeStatus] || stakeStatus;
 
-  const tipsEnabled = stakeStatus !== 'slashed';
+    const tipCurrencyCode = String(post.tip_currency_code || '')
+    .trim()
+    .toUpperCase();
+
+  const tipsEnabled =
+    stakeStatus !== 'slashed' &&
+    /^[A-Z]{3}$/.test(tipCurrencyCode);
   const cheers = Number(post.cheers || 0);
   const commentCount = Number(post.comment_count ?? post.comments ?? 0);
 
@@ -2468,7 +2491,7 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
           class="btn-tip post-action-btn"
           data-post-id="${escape(post.id)}"
           data-receiver-id="${escape(post.user_id || '')}"
-          data-currency="${escape(post.tip_currency_code || 'USD')}"
+          data-currency="${escape(tipCurrencyCode)}"
           ${tipsEnabled ? '' : 'disabled'}
           title="${
             tipsEnabled
