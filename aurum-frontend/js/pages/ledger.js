@@ -499,16 +499,42 @@ window.LedgerPage = {
   },
 
   bindEvents() {
-    /* Create Post action belongs to Ledger. */
-    document.getElementById('ledger-create-post')
-  ?.addEventListener('click', () => {
-    window.LedgerComposer?.open();
-  });
+        /* Ledger Composer — resilient delegated click handling. */
+    if (!this.composerClickHandler) {
+      this.composerClickHandler = (event) => {
+        if (!(event.target instanceof Element)) return;
 
-document.getElementById('ledger-open-composer')
-  ?.addEventListener('click', () => {
-    window.LedgerComposer?.open();
-  });
+        const button = event.target.closest(
+          '#ledger-create-post, #ledger-open-composer'
+        );
+
+        if (!button || !this.container?.contains(button)) return;
+
+        event.preventDefault();
+        event.stopPropagation();
+
+        const composer = window.LedgerComposer;
+
+        if (!composer) {
+          console.error('[AURUM Ledger] Composer script unavailable.');
+
+          AURUM.showToast(
+            'The post composer is temporarily unavailable.',
+            'error'
+          );
+
+          return;
+        }
+
+        composer.open();
+      };
+
+      document.addEventListener(
+        'click',
+        this.composerClickHandler,
+        true
+      );
+	}
 	  /* Load more */
     document.getElementById('btn-load-more')
       ?.addEventListener('click', () => {
