@@ -97,6 +97,259 @@ export async function handleCrewRoutes(path, method, request, env) {
   const db = env.DB;
 
 	  // ==========================================================
+  // CREW BRANDING — LOGO AND COVER IMAGE UPLOAD
+  // Captain / Vice Captain only.
+  // Images are stored separately from post attachments.
+  // ==========================================================
+
+  const crewBrandingUploadMatch = path.match(
+    /^\/api\/crews\/([A-Za-z0-9_-]+)\/branding$/
+  );
+
+  if (crewBrandingUploadMatch && method === 'POST') {
+    const crewId = crewBrandingUploadMatch[1];
+    const bucket = env.AURUM_MEDIA;
+
+    if (!bucket) {
+      return jsonResponse({
+        error: 'Crew image storage is unavailable.'
+      }, 503);
+    }
+
+    const session = await requireAuth(request, env);
+
+    if (session.error) {
+      return jsonResponse({ error: session.error }, 401);
+    }
+
+    const manager = await db.prepare(`
+      SELECT cm.role
+      FROM users u
+      JOIN crew_members cm
+        ON cm.user_id = u.id
+      WHERE u.clerk_id = ?
+        AND cm.crew_id = ?
+        AND cm.role IN ('captain', 'vice_captain')
+        AND u.account_deleted = 0
+        AND u.deleted_at IS NULL
+        AND u.is_suspended = 0
+      LIMIT 1
+    `).bind(session.id, crewId).first();
+
+    if (!manager) {
+      return jsonResponse({
+        error: 'Only the Captain or Vice Captain can upload Crew images.'
+      }, 403);
+    }
+
+    let form;
+
+    try {
+      form = await request.formData();
+    } catch {
+      return jsonResponse({
+        error: 'Unable to read the uploaded image.'
+      }, 400);
+    }
+
+    const file = form.get('file');
+    const purpose = String(form.get('purpose') || '');
+
+    if (!file || typeof file.arrayBuffer !== 'function') {
+      return jsonResponse({
+        error: 'Select an image to upload.'
+      }, 400);
+    }
+
+    if (!['logo', 'banner'].includes(purpose)) {
+      return jsonResponse({
+        error: 'Choose either a Crew logo or cover image.'
+      }, 400);
+    }
+
+    const mimeType = String(file.type || '').toLowerCase();
+
+    const extensions = {
+      'image/jpeg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp'
+    };
+
+    const extension = extensions[mimeType];
+
+    if (!extension) {
+      return jsonResponse({
+        error: 'Use JPEG, PNG or WebP images.'
+      }, 415);
+    }
+
+    if (!file.size || file.size > 8 * 1024 * 1024) {
+      return jsonResponse({
+        error: 'Crew images must not exceed 8 MB.'
+      }, 413);
+    }
+
+    const bytes = new Uint8Array(
+      await file.slice(0, 12).arrayBuffer()
+    );
+
+    const validImage =
+      mimeType === 'image/jpeg'
+        ? bytes[0] === 0xff &&
+          bytes[1] === 0xd8 &&
+          bytes[2] === 0xff
+        : mimeType === 'image/png'
+          ? bytes[0] === 0x89 &&
+            bytes[1] === 0x50 &&
+            bytes[2] === 0x4e &&
+            bytes[3] === 0x47
+          : String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' &&
+            String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP';
+
+    if (!validImage) {
+      return jsonResponse({
+        error: 'The uploaded file does not match its image format.'
+      }, 415);
+    }
+
+    const assetId = crypto.randomUUID();
+    const objectKey =
+      `crew-branding/${crewId}/${assetId}.${extension}`;
+
+    try {
+      await bucket.put(objectKey, file.stream(), {
+        httpMetadata: {
+          contentType: mimeType,
+          contentDisposition: 'inline'
+        },
+        customMetadata: {
+          crewId,
+          purpose,
+          uploadedBy: session.id
+        }
+      });
+
+      const mediaUrl = new URL(
+        `/api/crews/${encodeURIComponent(crewId)}/branding/${assetId}.${extension}`,
+        request.url
+      ).toString();
+
+      return jsonResponse({
+        asset: {
+          id: assetId,
+          purpose,
+          media_url: mediaUrl
+        }
+      }, 201);
+
+    } catch (error) {
+      console.error('[crew-branding-upload]', error);
+
+      return jsonResponse({
+        error: 'Unable to upload this Crew image.'
+      }, 500);
+    }
+  }
+
+  // ==========================================================
+  // PUBLIC CREW BRANDING IMAGE DELIVERY
+  // Private profiles: Captain / Vice Captain only.
+  // ==========================================================
+
+  const crewBrandingImageMatch = path.match(
+    /^\/api\/crews\/([A-Za-z0-9_-]+)\/branding\/([a-f0-9-]{36})\.(jpg|png|webp)$/
+  );
+
+  if (
+    crewBrandingImageMatch &&
+    (method === 'GET' || method === 'HEAD')
+  ) {
+    const crewId = crewBrandingImageMatch[1];
+    const assetId = crewBrandingImageMatch[2];
+    const extension = crewBrandingImageMatch[3];
+    const bucket = env.AURUM_MEDIA;
+
+    if (!bucket) {
+      return jsonResponse({
+        error: 'Crew image storage is unavailable.'
+      }, 503);
+    }
+
+    const crew = await db.prepare(`
+      SELECT COALESCE(p.is_public, 1) AS is_public
+      FROM crews c
+      LEFT JOIN crew_professional_profiles p
+        ON p.crew_id = c.id
+      WHERE c.id = ?
+      LIMIT 1
+    `).bind(crewId).first();
+
+    if (!crew) {
+      return jsonResponse({ error: 'Image not found.' }, 404);
+    }
+
+    const isPublic = Number(crew.is_public) === 1;
+
+    if (!isPublic) {
+      const viewer = await optionalAuth(request, env);
+
+      const manager = viewer?.id
+        ? await db.prepare(`
+            SELECT cm.role
+            FROM users u
+            JOIN crew_members cm
+              ON cm.user_id = u.id
+            WHERE u.clerk_id = ?
+              AND cm.crew_id = ?
+              AND cm.role IN ('captain', 'vice_captain')
+            LIMIT 1
+          `).bind(viewer.id, crewId).first()
+        : null;
+
+      if (!manager) {
+        return jsonResponse({ error: 'Image not found.' }, 404);
+      }
+    }
+
+    const objectKey =
+      `crew-branding/${crewId}/${assetId}.${extension}`;
+
+    const object = method === 'HEAD'
+      ? await bucket.head(objectKey)
+      : await bucket.get(objectKey);
+
+    if (!object) {
+      return jsonResponse({ error: 'Image not found.' }, 404);
+    }
+
+    const headers = new Headers();
+
+    object.writeHttpMetadata(headers);
+
+    headers.set(
+      'Content-Type',
+      extension === 'jpg'
+        ? 'image/jpeg'
+        : `image/${extension}`
+    );
+
+    headers.set(
+      'Cache-Control',
+      isPublic
+        ? 'public, max-age=86400'
+        : 'private, no-store'
+    );
+
+    headers.set('X-Content-Type-Options', 'nosniff');
+    headers.set('Content-Disposition', 'inline');
+
+    return new Response(
+      method === 'HEAD' ? null : object.body,
+      { status: 200, headers }
+    );
+  }
+
+	  // ==========================================================
   // CREW PROFESSIONAL IDENTITY — BATCH 4.4
   // Public profile and portfolio management.
   // ==========================================================
