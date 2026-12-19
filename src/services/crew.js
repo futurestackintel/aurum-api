@@ -2854,7 +2854,20 @@ export async function getCrews(limit, offset, clerkId, db) {
         c.member_count,
         c.created_at,
         c.is_locked,
-		c.recruitment_mode,
+        c.recruitment_mode,
+
+        CASE
+          WHEN COALESCE(p.is_public, 1) = 1
+          THEN p.logo_url
+          ELSE NULL
+        END AS logo_url,
+
+        CASE
+          WHEN COALESCE(p.is_public, 1) = 1
+          THEN p.banner_url
+          ELSE NULL
+        END AS banner_url,
+
         CASE
           WHEN ? IS NOT NULL AND EXISTS (
             SELECT 1
@@ -2864,17 +2877,43 @@ export async function getCrews(limit, offset, clerkId, db) {
           )
           THEN 1
           ELSE 0
-        END AS user_member
+        END AS user_member,
+
+        CASE
+          WHEN ? IS NOT NULL AND EXISTS (
+            SELECT 1
+            FROM crew_join_requests jr
+            WHERE jr.crew_id = c.id
+              AND jr.user_id = ?
+              AND jr.status = 'pending'
+              AND jr.type IN ('request', 'application')
+          )
+          THEN 1
+          ELSE 0
+        END AS user_pending_request
+
       FROM crews c
+
+      LEFT JOIN crew_professional_profiles p
+        ON p.crew_id = c.id
+
       ORDER BY c.member_count DESC, c.created_at DESC
       LIMIT ? OFFSET ?
     `)
-    .bind(userId, userId, limit ?? 20, offset ?? 0)
+    .bind(
+      userId,
+      userId,
+      userId,
+      userId,
+      limit ?? 20,
+      offset ?? 0
+    )
     .all();
 
   return results.map(c => ({
     ...c,
     user_member: Boolean(c.user_member),
+    user_pending_request: Boolean(c.user_pending_request)
   }));
 }
 // ── GET ACTIVE CREW BATTLE (with live vote tally) ─────────────
