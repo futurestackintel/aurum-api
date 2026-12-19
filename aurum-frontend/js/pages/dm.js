@@ -884,10 +884,40 @@ const DmPage = {
       .dm-list-time { margin-left:auto; flex-shrink:0; font-size:10px; color:var(--color-text-muted); }
       /* Thread */
       .dm-thread {
-        display: flex;
-        flex-direction: column;
-        height: 100%;
-      }
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/* Mobile DM thread: keep the composer at the bottom */
+@media (max-width: 899px) {
+  .dm-thread {
+    height: calc(
+      100dvh
+      - var(--nav-height)
+      - var(--bottom-nav-h)
+      - var(--safe-top)
+      - var(--safe-bottom)
+      - 24px
+    );
+    min-height: 420px;
+  }
+
+  .dm-thread-messages {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .dm-input-bar {
+    flex: 0 0 auto;
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+  }
+}
       .dm-thread-header {
         padding: var(--space-3) var(--space-4);
         border-bottom: 1px solid var(--color-border);
