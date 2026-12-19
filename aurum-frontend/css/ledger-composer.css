@@ -443,3 +443,65 @@ body.lc-open {
     transition: none;
   }
   }
+
+/* POST TIPPING CURRENCY */
+
+.lc-tip-currency-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 240px);
+  align-items: center;
+  gap: 24px;
+  margin: 24px 0 30px;
+  padding: 22px;
+  border: 1px solid rgba(218,190,126,.17);
+  border-radius: 19px;
+  background: rgba(218,190,126,.035);
+}
+
+.lc-tip-currency-copy h3 {
+  margin: 7px 0 5px;
+  font-size: 17px;
+}
+
+.lc-tip-currency-copy p {
+  max-width: 460px;
+  margin: 0;
+  color: #92908a;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.lc-tip-currency-control {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #92908a;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+
+.lc-tip-currency-control select {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 13px;
+  border: 1px solid rgba(218,190,126,.3);
+  border-radius: 11px;
+  background: #171715;
+  color: #f5f1e8;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.lc-tip-currency-control select:disabled {
+  opacity: .55;
+}
+
+@media (max-width: 600px) {
+  .lc-tip-currency-section {
+    grid-template-columns: 1fr;
+    gap: 17px;
+    padding: 18px;
+  }
+}
