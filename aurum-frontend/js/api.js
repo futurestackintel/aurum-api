@@ -1259,6 +1259,51 @@ const ProfileAPI = {
     });
   },
 
+	  async loadMediaURL(mediaUrl) {
+    const token = await getFreshToken();
+
+    if (!token) {
+      throw new Error('NOT_AUTHENTICATED');
+    }
+
+    let endpoint;
+
+    try {
+      endpoint = new URL(mediaUrl, API_BASE);
+
+      if (
+        endpoint.origin !== new URL(API_BASE).origin ||
+        !/^\/api\/profile\/media\/[A-Za-z0-9-]+$/.test(
+          endpoint.pathname
+        )
+      ) {
+        throw new Error('Invalid image URL.');
+      }
+    } catch {
+      throw new Error('Invalid profile image URL.');
+    }
+
+    const response = await fetch(endpoint.href, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      throw new Error(
+        `Profile image could not be loaded (HTTP ${response.status}).`
+      );
+    }
+
+    const blob = await response.blob();
+
+    if (!blob.type.startsWith('image/')) {
+      throw new Error('The returned file is not an image.');
+    }
+
+    return URL.createObjectURL(blob);
+  },
+
   deleteMedia: (id) =>
     apiRequest(
       'DELETE',
