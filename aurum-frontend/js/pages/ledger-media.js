@@ -568,9 +568,54 @@ Object.assign(window.LedgerMediaStudio, {
 
       node.dataset.mediaLoading = 'false';
 
-    } catch (error) {
+        } catch (error) {
       if (!node.isConnected) return;
 
+      node.dataset.mediaLoading = 'false';
+      node.dataset.mediaObserved = 'false';
+      node.dataset.mediaLoaded = 'false';
+
+      node.classList.add('is-unavailable');
+
+      node.innerHTML = `
+        <div class="post-media-unavailable">
+          <span>✦</span>
+          <strong>Media unavailable</strong>
+          <small>
+            This attachment could not be loaded.
+          </small>
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            data-retry-protected-media
+          >
+            Try again
+          </button>
+        </div>
+      `;
+
+      node.querySelector(
+        '[data-retry-protected-media]'
+      )?.addEventListener('click', () => {
+        node.classList.remove('is-unavailable');
+        node.dataset.mediaObserved = 'false';
+        node.dataset.mediaLoaded = 'false';
+
+        node.innerHTML = `
+          <div class="post-media-loader">
+            <span></span>
+            <small>Loading media</small>
+          </div>
+        `;
+
+        this.loadProtectedElement(node);
+      });
+
+      console.warn(
+        '[AURUM Ledger] Protected media failed:',
+        error.message
+      );
+    }
       node.dataset.mediaLoading = 'false';
 
       node.classList.add('is-unavailable');
