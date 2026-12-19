@@ -371,13 +371,6 @@ const formattedAmount =
     maximumFractionDigits: exponent
   })} ${currency}`;
 
-    const amount = Number(get('duel-stake') || 0);
-
-    const formattedAmount =
-      `${amount.toLocaleString(undefined, {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2
-      })} ${currency}`;
 
     if (title) {
       title.textContent =
