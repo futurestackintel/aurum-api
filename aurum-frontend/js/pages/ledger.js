@@ -1284,7 +1284,8 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
         if (!postId) return;
 
         const shareUrl =
-          `https://aurum-api.futurestack001.workers.dev/share/posts/${encodeURIComponent(postId)}`;
+          const shareUrl =
+  `https://tryaurum.store/share/posts/${encodeURIComponent(postId)}`;
 
         const shareData = {
           title: 'AURUM',
