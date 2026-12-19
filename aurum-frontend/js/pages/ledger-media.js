@@ -480,161 +480,142 @@ Object.assign(window.LedgerMediaStudio, {
   },
 
   async loadProtectedElement(node) {
-    if (
-      !node ||
-      node.dataset.mediaLoading === 'true' ||
-      node.dataset.mediaLoaded === 'true'
-    ) {
-      return;
-    }
+if (
+!node ||
+node.dataset.mediaLoading === 'true' ||
+node.dataset.mediaLoaded === 'true'
+) {
+return;
+}
 
-    const mediaUrl = node.dataset.mediaUrl;
+const mediaUrl = node.dataset.mediaUrl;
 
-    if (!mediaUrl) return;
+if (!mediaUrl) return;
 
-    node.dataset.mediaLoading = 'true';
+node.dataset.mediaLoading = 'true';
 
-    const sequence = ++this.mediaLoadSequence;
+const sequence = ++this.mediaLoadSequence;
 
-    node.dataset.mediaSequence = String(sequence);
+node.dataset.mediaSequence = String(sequence);
 
-    try {
-      const result = await AURUM.LedgerMediaAPI.fetchMedia(
-        mediaUrl
-      );
+try {
+  const result = await AURUM.LedgerMediaAPI.fetchMedia(
+    mediaUrl
+  );
 
-      if (
-        !node.isConnected ||
-        node.dataset.mediaSequence !== String(sequence)
-      ) {
-        return;
-      }
+  if (
+    !node.isConnected ||
+    node.dataset.mediaSequence !== String(sequence)
+  ) {
+    return;
+  }
 
-      const contentType = String(
-        result.contentType || result.blob.type || ''
-      ).toLowerCase();
+  const contentType = String(
+    result.contentType || result.blob.type || ''
+  ).toLowerCase();
 
-      const isImage = [
-        'image/jpeg',
-        'image/png',
-        'image/webp'
-      ].includes(contentType);
+  const isImage = [
+    'image/jpeg',
+    'image/png',
+    'image/webp'
+  ].includes(contentType);
 
-      const isVideo = [
-        'video/mp4',
-        'video/webm'
-      ].includes(contentType);
+  const isVideo = [
+    'video/mp4',
+    'video/webm'
+  ].includes(contentType);
 
-      if (!isImage && !isVideo) {
-        throw new Error('Unsupported media format.');
-      }
+  if (!isImage && !isVideo) {
+    throw new Error('Unsupported media format.');
+  }
 
-      const objectUrl = URL.createObjectURL(result.blob);
+  const objectUrl = URL.createObjectURL(result.blob);
 
-      const element = isVideo
-        ? document.createElement('video')
-        : document.createElement('img');
+  const element = isVideo
+    ? document.createElement('video')
+    : document.createElement('img');
 
-      element.className = isVideo
-        ? 'post-media post-video'
-        : 'post-media post-image';
+  element.className = isVideo
+    ? 'post-media post-video'
+    : 'post-media post-image';
 
-      if (isVideo) {
-        element.controls = true;
-        element.playsInline = true;
-        element.preload = 'metadata';
-        element.setAttribute(
-          'aria-label',
-          'Published video'
-        );
-      } else {
-        element.alt = node.dataset.mediaAlt || 'Post attachment';
-        element.loading = 'lazy';
-        element.decoding = 'async';
-      }
+  if (isVideo) {
+    element.controls = true;
+    element.playsInline = true;
+    element.preload = 'metadata';
+    element.setAttribute(
+      'aria-label',
+      'Published video'
+    );
+  } else {
+    element.alt = node.dataset.mediaAlt || 'Post attachment';
+    element.loading = 'lazy';
+    element.decoding = 'async';
+  }
 
-      element.src = objectUrl;
+  element.src = objectUrl;
 
-      this.renderedUrls.set(element, {
-        url: objectUrl,
-        type: contentType,
-      });
+  this.renderedUrls.set(element, {
+    url: objectUrl,
+    type: contentType,
+  });
 
-      node.replaceChildren(element);
+  node.replaceChildren(element);
 
-      node.classList.add('is-loaded');
+  node.classList.remove('is-unavailable');
+  node.classList.add('is-loaded');
 
-      node.dataset.mediaLoaded = 'true';
+  node.dataset.mediaLoaded = 'true';
+  node.dataset.mediaLoading = 'false';
 
-      node.dataset.mediaLoading = 'false';
+} catch (error) {
+  if (!node.isConnected) return;
 
-        } catch (error) {
-      if (!node.isConnected) return;
+  node.dataset.mediaLoading = 'false';
+  node.dataset.mediaObserved = 'false';
+  node.dataset.mediaLoaded = 'false';
 
-      node.dataset.mediaLoading = 'false';
-      node.dataset.mediaObserved = 'false';
-      node.dataset.mediaLoaded = 'false';
+  node.classList.add('is-unavailable');
 
-      node.classList.add('is-unavailable');
+  node.innerHTML = `
+    <div class="post-media-unavailable">
+      <span>✦</span>
+      <strong>Media unavailable</strong>
+      <small>
+        This attachment could not be loaded.
+      </small>
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm"
+        data-retry-protected-media
+      >
+        Try again
+      </button>
+    </div>
+  `;
 
-      node.innerHTML = `
-        <div class="post-media-unavailable">
-          <span>✦</span>
-          <strong>Media unavailable</strong>
-          <small>
-            This attachment could not be loaded.
-          </small>
-          <button
-            type="button"
-            class="btn btn-ghost btn-sm"
-            data-retry-protected-media
-          >
-            Try again
-          </button>
-        </div>
-      `;
+  node.querySelector(
+    '[data-retry-protected-media]'
+  )?.addEventListener('click', () => {
+    node.classList.remove('is-unavailable');
 
-      node.querySelector(
-        '[data-retry-protected-media]'
-      )?.addEventListener('click', () => {
-        node.classList.remove('is-unavailable');
-        node.dataset.mediaObserved = 'false';
-        node.dataset.mediaLoaded = 'false';
+    node.dataset.mediaObserved = 'false';
+    node.dataset.mediaLoaded = 'false';
 
-        node.innerHTML = `
-          <div class="post-media-loader">
-            <span></span>
-            <small>Loading media</small>
-          </div>
-        `;
+    node.innerHTML = `
+      <div class="post-media-loader">
+        <span></span>
+        <small>Loading media</small>
+      </div>
+    `;
 
-        this.loadProtectedElement(node);
-      });
+    this.loadProtectedElement(node);
+  });
 
-      console.warn(
-        '[AURUM Ledger] Protected media failed:',
-        error.message
-      );
-    }
-      node.dataset.mediaLoading = 'false';
+  console.warn(
+    '[AURUM Ledger] Protected media failed:',
+    error.message
+  );
+}
 
-      node.classList.add('is-unavailable');
-
-      node.innerHTML = `
-        <div class="post-media-unavailable">
-          <span>✦</span>
-          <strong>Media unavailable</strong>
-          <small>
-            This attachment could not be loaded.
-          </small>
-        </div>
-      `;
-
-      console.warn(
-        '[AURUM Ledger] Protected media failed:',
-        error.message
-      );
-    }
-  },
-
-});
+},
