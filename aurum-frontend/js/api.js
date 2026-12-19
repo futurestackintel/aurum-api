@@ -1944,7 +1944,8 @@ function avatarInnerHTML(photoUrl, fallbackInitial) {
   ) {
     return `
       <img
-        src="${photoUrl}"
+        data-profile-media-url="${photoUrl}"
+        data-profile-fallback="${fallback}"
         alt="Profile photograph"
         class="avatar-photo"
         style="width:100%;height:100%;object-fit:cover;border-radius:inherit;"
@@ -1954,6 +1955,61 @@ function avatarInnerHTML(photoUrl, fallbackInitial) {
 
   return fallback;
 }
+
+function hydrateProtectedProfileImages(root = document) {
+  if (!root) return;
+
+  const images = [];
+
+  if (root.matches?.('[data-profile-media-url]')) {
+    images.push(root);
+  }
+
+  root.querySelectorAll?.('[data-profile-media-url]')
+    .forEach(image => images.push(image));
+
+  images.forEach(image => {
+    if (
+      image.dataset.profileMediaLoading === 'true' ||
+      image.dataset.profileMediaLoaded === 'true'
+    ) {
+      return;
+    }
+
+    const mediaUrl = image.dataset.profileMediaUrl;
+
+    if (!mediaUrl) return;
+
+    image.dataset.profileMediaLoading = 'true';
+
+    AURUM.ProfileAPI.loadMediaURL(mediaUrl)
+      .then(objectUrl => {
+        if (!image.isConnected) {
+          URL.revokeObjectURL(objectUrl);
+          return;
+        }
+
+        image.src = objectUrl;
+        image.dataset.profileMediaLoaded = 'true';
+        image.dataset.profileMediaLoading = 'false';
+      })
+      .catch(error => {
+        if (!image.isConnected) return;
+
+        console.warn(
+          '[AURUM] Profile image failed:',
+          error.message
+        );
+
+        image.replaceWith(
+          document.createTextNode(
+            image.dataset.profileFallback || 'A'
+          )
+        );
+      });
+  });
+}
+
 /* ============================================================
    UI HELPERS
 ============================================================ */
@@ -2273,3 +2329,22 @@ window.AURUM = {
   formatCountdown,
   LiveAPI,
 };
+
+// Automatically load protected profile images,
+// including images added by dynamically rendered pages.
+hydrateProtectedProfileImages();
+
+const profileImageObserver = new MutationObserver(mutations => {
+  mutations.forEach(mutation => {
+    mutation.addedNodes.forEach(node => {
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        hydrateProtectedProfileImages(node);
+      }
+    });
+  });
+});
+
+profileImageObserver.observe(document.documentElement, {
+  childList: true,
+  subtree: true,
+});
