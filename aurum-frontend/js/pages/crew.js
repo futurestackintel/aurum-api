@@ -2132,52 +2132,34 @@ window.CrewPage = {
         application: 'Application required'
       }[mode] || 'Request to join';
 
-      let action = '';
+            let action = '';
 
       if (crew.user_member) {
         action = `
-          <button class="btn btn-outline btn-sm"
-            data-crew-open="${this.escape(crew.id)}">
-            Crew Workspace
-          </button>
+          DIL0
+        `;
+      } else if (crew.user_pending_request) {
+        action = `
+          DIL1
         `;
       } else if (crew.is_locked) {
         action = `
-          <button class="btn btn-outline btn-sm" disabled>
-            Not accepting members
-          </button>
+          DIL2
         `;
       } else if (mode === 'open') {
         action = `
-          <button class="btn btn-primary btn-sm"
-            data-crew-join="${this.escape(crew.id)}">
-            Join Crew
-          </button>
+          DIL3
         `;
       } else if (mode === 'application') {
         action = `
-          <button class="btn btn-primary btn-sm"
-            data-crew-apply="${this.escape(crew.id)}">
-            Apply to Join
-          </button>
+          DIL4
         `;
       } else {
         action = `
-          <button class="btn btn-primary btn-sm"
-            data-crew-request="${this.escape(crew.id)}">
-            Request to Join
-          </button>
+          DIL5
         `;
       }
-		      } else if (crew.user_pending_request) {
-        action = `
-          <button class="btn btn-outline btn-sm" disabled>
-            ${mode === 'application'
-              ? 'Application Submitted'
-              : 'Request Sent'}
-          </button>
-        `;
-
+		
       return `
         <article class="crew-professional-card">
 
