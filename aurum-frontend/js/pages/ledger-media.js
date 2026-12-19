@@ -364,7 +364,7 @@ Object.assign(window.LedgerMediaStudio, {
     }
   },
 
-  parsePostMedia(post) {
+    parsePostMedia(post) {
     let source = post?.media_urls || post?.media_url || [];
 
     if (typeof source === 'string') {
@@ -403,10 +403,28 @@ Object.assign(window.LedgerMediaStudio, {
             return null;
           }
 
+          const isProtectedMedia =
+            url.pathname.startsWith('/api/media/');
+
+          if (isProtectedMedia) {
+            const allowedOrigins = [
+              window.location.origin,
+              'https://aurum-api.futurestack001.workers.dev',
+            ];
+
+            if (!allowedOrigins.includes(url.origin)) {
+              return null;
+            }
+
+            return {
+              url: `${url.pathname}${url.search}`,
+              protected: true,
+            };
+          }
+
           return {
             url: url.href,
-            protected:
-              url.pathname.startsWith('/api/media/'),
+            protected: false,
           };
 
         } catch (_) {
