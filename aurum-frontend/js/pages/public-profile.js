@@ -153,13 +153,18 @@ this.isOwner = !!profile.is_owner;
 
         <header class="aurum-profile-hero">
 
-          <div class="aurum-profile-cover"
-               style="${
-                 profile.cover_image_url
-                   ? `background-image:url('${this.escape(profile.cover_image_url)}')`
-                   : ''
-               }">
-          </div>
+          <div class="aurum-profile-cover">
+  ${
+    profile.cover_image_url
+      ? `<img
+           data-profile-media-url="${this.escape(profile.cover_image_url)}"
+           alt="${this.escape(name)}'s profile cover"
+           class="aurum-profile-cover-image"
+           loading="eager"
+         >`
+      : ''
+  }
+</div>
 
           <div class="aurum-profile-identity">
 
@@ -1104,14 +1109,22 @@ if (!userId) {
     }
 
     .aurum-profile-cover {
-      height: clamp(150px, 24vw, 270px);
-      background:
-        radial-gradient(circle at 75% 25%, #D4AF3725, transparent 38%),
-        linear-gradient(125deg, #211c14, #11100e 65%, #292113);
-      background-size: cover;
-      background-position: center;
-      border-bottom: 1px solid var(--color-border);
-    }
+  position: relative;
+  height: clamp(150px, 24vw, 270px);
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 75% 25%, #D4AF3725, transparent 38%),
+    linear-gradient(125deg, #211c14, #11100e 65%, #292113);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.aurum-profile-cover-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
 
     .aurum-profile-identity {
       display: flex;
