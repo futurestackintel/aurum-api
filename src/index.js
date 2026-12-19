@@ -1191,11 +1191,18 @@ export default {
           content || 'View this post on AURUM.'
         );
 
-        const canonicalUrl =
-          `https://tryaurum.store/?post=${encodeURIComponent(post.id)}`;
+                const sharePageUrl =
+          `https://tryaurum.store/share/posts/${encodeURIComponent(post.id)}`;
+
+        const openUrl =
+          `https://tryaurum.store/app.html?post=${encodeURIComponent(post.id)}`;
 
         const title = escapeHTML(
           post.title || `${post.username} on AURUM`
+        );
+
+        const excerpt = escapeHTML(
+          content || 'Discover this post on AURUM.'
         );
 
         const html = `<!DOCTYPE html>
@@ -1203,26 +1210,179 @@ export default {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="index, follow">
+
 <title>${title} | AURUM</title>
 <meta name="description" content="${description}">
+
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="AURUM">
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${description}">
-<meta property="og:url" content="${canonicalUrl}">
+<meta property="og:url" content="${sharePageUrl}">
+
 <meta name="twitter:card" content="summary">
-<link rel="canonical" href="${canonicalUrl}">
+<meta name="twitter:title" content="${title}">
+<meta name="twitter:description" content="${description}">
+
+<link rel="canonical" href="${sharePageUrl}">
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: #090909;
+  color: #f5f2e9;
+  font-family: Arial, sans-serif;
+  display: flex;
+  justify-content: center;
+  padding: 35px 16px;
+}
+
+.share-page {
+  width: 100%;
+  max-width: 620px;
+}
+
+.brand {
+  color: #d6b45c;
+  font-size: 27px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  margin-bottom: 35px;
+}
+
+.brand span {
+  color: #fff;
+}
+
+.preview-label {
+  color: #c9a84c;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-bottom: 15px;
+}
+
+.post-card {
+  background: #141414;
+  border: 1px solid rgba(201,168,76,.25);
+  border-radius: 18px;
+  padding: 25px;
+  box-shadow: 0 15px 45px rgba(0,0,0,.35);
+}
+
+.post-author {
+  color: #d6b45c;
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 18px;
+}
+
+.post-title {
+  font-size: 25px;
+  line-height: 1.3;
+  margin: 0 0 16px;
+  color: #fff;
+}
+
+.post-content {
+  font-size: 16px;
+  line-height: 1.8;
+  color: #c9c9c9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.post-footer {
+  border-top: 1px solid #292929;
+  margin-top: 24px;
+  padding-top: 17px;
+  color: #888;
+  font-size: 12px;
+}
+
+.open-button {
+  display: block;
+  width: 100%;
+  margin-top: 22px;
+  padding: 16px;
+  border-radius: 10px;
+  background: linear-gradient(135deg,#e0c16c,#b38a32);
+  color: #111;
+  font-size: 14px;
+  font-weight: 800;
+  text-align: center;
+  text-decoration: none;
+}
+
+.share-note {
+  margin-top: 22px;
+  text-align: center;
+  color: #777;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+@media (max-width: 480px) {
+  body {
+    padding: 25px 14px;
+  }
+
+  .post-card {
+    padding: 20px;
+  }
+
+  .post-title {
+    font-size: 21px;
+  }
+}
+</style>
 </head>
+
 <body>
-<p>Opening this post on AURUM...</p>
-<p><a href="${canonicalUrl}">View post by ${author}</a></p>
-<script>
-window.location.replace(${JSON.stringify(canonicalUrl)});
-</script>
+<main class="share-page">
+
+  <div class="brand">AURUM<span>.</span></div>
+
+  <div class="preview-label">
+    Shared from AURUM Ledger
+  </div>
+
+  <article class="post-card">
+
+    <div class="post-author">
+      ${author}
+    </div>
+
+    <h1 class="post-title">
+      ${title}
+    </h1>
+
+    <div class="post-content">${excerpt}</div>
+
+    <div class="post-footer">
+      Shared from AURUM · Where ambition meets opportunity.
+    </div>
+
+  </article>
+
+  <a class="open-button" href="${openUrl}">
+    Open full post on AURUM →
+  </a>
+
+  <div class="share-note">
+    Discover the conversation and interact with the original post
+    on AURUM.
+  </div>
+
+</main>
 </body>
 </html>`;
-
         return new Response(html, {
           status: 200,
           headers: {
