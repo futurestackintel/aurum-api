@@ -2167,6 +2167,12 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
   const initials = escape(username.charAt(0).toUpperCase() || '?');
   const league = post.league || null;
   const isSocial = post.post_type === 'social';
+	 // App is declared as a global lexical binding in app.html,
+// not as window.App.
+const currentUserId =
+  typeof App !== 'undefined'
+    ? App.user?.id
+    : null;
   const stakeStatus = post.stake_status || 'locked';
 
   const stakeColor = {
@@ -2531,20 +2537,36 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
         }
 
         ${
-          window.App?.user?.id &&
-          post.user_id !== window.App.user.id
-            ? `
-              <button
-                class="btn-flag-post post-action-btn"
-                data-post-id="${escape(post.id)}"
-                title="Report post"
-              >
-                <span class="post-action-label">Report</span>
-              </button>
-            `
-            : ''
-        }
+  currentUserId &&
+  post.user_id === currentUserId
+    ? `
+      <button
+        type="button"
+        class="btn-delete-post post-action-btn"
+        data-post-id="${escape(post.id)}"
+        title="Delete post"
+      >
+        <span class="post-action-label">Delete</span>
+      </button>
+    `
+    : ''
+}
 
+${
+  currentUserId &&
+  post.user_id !== currentUserId
+    ? `
+      <button
+        type="button"
+        class="btn-flag-post post-action-btn"
+        data-post-id="${escape(post.id)}"
+        title="Report post"
+      >
+        <span class="post-action-label">Report</span>
+      </button>
+    `
+    : ''
+}
       </footer>
 
       <div class="post-card-bottom-line"></div>
