@@ -2,10 +2,22 @@
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "aurum-api",
 	"main": "src/index.js",
-	"workers_dev": true,
-	"routes": [
+	""workers_dev": true,
+"images": {
+  "url_transformations": {
+    "enabled": true,
+    "allowed_origins": [
+      "aurum-api.futurestack001.workers.dev"
+    ]
+  }
+},
+"routes": [
   {
     "pattern": "tryaurum.store/share/*",
+    "zone_name": "tryaurum.store"
+  },
+  {
+    "pattern": "tryaurum.store/cdn-cgi/image/*",
     "zone_name": "tryaurum.store"
   }
 ],
