@@ -1245,7 +1245,11 @@ const mediaCandidate =
       firstMedia?.public_url ||
       '';
 
-const previewImage = safeImageURL(mediaCandidate);
+const originalPreviewImage = safeImageURL(mediaCandidate);
+
+const previewImage = originalPreviewImage
+  ? `https://tryaurum.store/cdn-cgi/image/width=1200,fit=scale-down,quality=70,format=jpeg/${originalPreviewImage}`
+  : '';
 
 const sharePageUrl =
   `https://tryaurum.store/share/posts/${encodeURIComponent(post.id)}`;
@@ -1277,13 +1281,14 @@ const excerpt = escapeHTML(
 <meta property="og:url" content="${sharePageUrl}">
 
 
-<meta property="og:image" content="${previewImage || 'https://tryaurum.store/og-image.png'}">
+<meta property="og:image" content="${escapeHTML(previewImage || 'https://tryaurum.store/og-image.png')}">
+${previewImage ? '<meta property="og:image:type" content="image/jpeg">' : ''}
 <meta property="og:image:alt" content="${title}">
 
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${title}">
 <meta name="twitter:description" content="${description}">
-<meta name="twitter:image" content="${previewImage || 'https://tryaurum.store/og-image.png'}">
+<meta name="twitter:image" content="${escapeHTML(previewImage || 'https://tryaurum.store/og-image.png')}">
 <meta name="twitter:image:alt" content="${title}">
 
 
