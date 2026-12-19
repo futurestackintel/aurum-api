@@ -252,13 +252,29 @@ const LedgerMediaAPI = {
     }
   );
 
-  if (!response.ok) {
+    if (!response.ok) {
+    const responseText = await response.text();
+
+    let detail = '';
+
+    try {
+      const responseData = JSON.parse(responseText);
+      detail =
+        responseData.error ||
+        responseData.message ||
+        responseData.detail ||
+        '';
+    } catch (_) {
+      detail = responseText;
+    }
+
+    detail = String(detail || '').trim().slice(0, 250);
+
     throw new Error(
-      response.status === 404
-        ? 'This media is unavailable or you do not have permission to view it.'
-        : 'Unable to load this media.'
+      `HTTP ${response.status}` +
+      (detail ? `: ${detail}` : '')
     );
-  }
+	}
 
   return {
     blob: await response.blob(),
