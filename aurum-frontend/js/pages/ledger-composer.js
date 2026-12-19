@@ -756,12 +756,8 @@ window.LedgerComposer = {
     button.innerHTML = '<span>Preparing your post…</span>';
 
     try {
-      const mediaIds = await this.media.uploadAll();
-
-      button.innerHTML = '<span>Publishing…</span>';
-
-            const currenciesReady = await this.loadTipCurrencies();
-
+  const currenciesReady = await this.loadTipCurrencies();
+		
       if (!currenciesReady) {
         throw new Error(
           'Unable to load supported tipping currencies. Please try again.'
