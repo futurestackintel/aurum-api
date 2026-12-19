@@ -80,23 +80,24 @@ window.WorkPage = {
 
     if (!this.initialized) {
   this.render();
-  this.populateCurrencySelector();
   this.bindEvents();
   this.initialized = true;
-	}
+}
+
+await this.populateCurrencySelector();
 
     await this.loadOpportunities();
   },
 
-	populateCurrencySelector() {
+	async populateCurrencySelector() {
   const select = this.container.querySelector(
     '#work-create-form select[name="currency"]'
   );
 
   if (!select) return;
 
-  const supported = (window.App?.supportedWalletCurrencies || [])
-    .map(item => item.currency_code);
+  select.disabled = true;
+  select.innerHTML = '<option value="">Loading currencies...</option>';
 
   const currencyNames = {
     NGN: 'Nigerian Naira',
@@ -106,25 +107,48 @@ window.WorkPage = {
     ZAR: 'South African Rand',
   };
 
-  const preferred = window.App?.walletPreferredCurrency || 'NGN';
+  try {
+    const response = await AURUM.WalletAPI.getAccount();
 
-  const available = supported.filter(code =>
-    Object.prototype.hasOwnProperty.call(currencyNames, code)
-  );
+    const supported = (
+      response.supported_wallet_currencies || []
+    )
+      .map(item => String(item.currency_code || '').toUpperCase())
+      .filter(code =>
+        Object.prototype.hasOwnProperty.call(currencyNames, code)
+      );
 
-  select.innerHTML = available.map(code => `
-    <option value="${code}">
-      ${code} — ${currencyNames[code]}
-    </option>
-  `).join('');
+    if (!supported.length) {
+      throw new Error('No supported settlement currencies are available.');
+    }
 
-  if (available.includes(preferred)) {
-    select.value = preferred;
-  } else if (available.length) {
-    select.value = available[0];
+    const preferred = String(
+      response.account?.currency_preference ||
+      window.App?.walletPreferredCurrency ||
+      'NGN'
+    ).toUpperCase();
+
+    select.innerHTML = supported.map(code => `
+      <option value="${code}">
+        ${code} — ${currencyNames[code]}
+      </option>
+    `).join('');
+
+    select.value = supported.includes(preferred)
+      ? preferred
+      : supported[0];
+
+    select.disabled = false;
+
+  } catch (error) {
+    console.error('[AURUM Work] Currency loading failed:', error);
+
+    select.innerHTML = `
+      <option value="">Unable to load currencies</option>
+    `;
+
+    select.disabled = true;
   }
-
-  select.disabled = available.length === 0;
 },
 
   
