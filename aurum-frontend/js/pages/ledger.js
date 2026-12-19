@@ -66,6 +66,17 @@ window.LedgerPage = {
       this.loadTipCurrencies();
       this.initialized = true;
 
+		      // Restore a social post opened from an external share link.
+      const sharedPostId = new URLSearchParams(
+        window.location.search
+      ).get('post');
+
+      if (sharedPostId) {
+        setTimeout(() => {
+          this.openPostById(sharedPostId);
+        }, 300);
+	  }
+
       /* FIX: browser back button used to exit the app entirely
          while viewing post detail, since opening it never pushed a
          history entry. Now popping our own history entry (pushed in
@@ -1261,6 +1272,47 @@ document.querySelectorAll('.btn-tip').forEach(btn => {
         this.openFlagReasonPicker(btn, btn.dataset.postId);
       });
     });
+
+	      /* ---- Share ordinary Ledger social post ---- */
+    document.querySelectorAll('.btn-share-post').forEach(btn => {
+      if (btn.dataset.bound) return;
+      btn.dataset.bound = '1';
+
+      btn.addEventListener('click', async () => {
+        const postId = btn.dataset.postId;
+
+        if (!postId) return;
+
+        const shareUrl =
+          `https://aurum-api.futurestack001.workers.dev/share/posts/${encodeURIComponent(postId)}`;
+
+        const shareData = {
+          title: 'AURUM',
+          text: 'View this post on AURUM.',
+          url: shareUrl,
+        };
+
+        try {
+          if (navigator.share) {
+            await navigator.share(shareData);
+          } else if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(shareUrl);
+            AURUM.showToast('Post link copied!', 'gold');
+          } else {
+            window.prompt('Copy this post link:', shareUrl);
+          }
+        } catch (error) {
+          if (error.name === 'AbortError') return;
+
+          try {
+            await navigator.clipboard.writeText(shareUrl);
+            AURUM.showToast('Post link copied!', 'gold');
+          } catch {
+            window.prompt('Copy this post link:', shareUrl);
+          }
+        }
+      });
+    });
 	  
     /* ---- Comment icon — opens full-screen detail view ---- */
     document.querySelectorAll('.btn-comment-toggle').forEach(btn => {
@@ -2327,6 +2379,35 @@ const currentUserId =
       </button>
     `;
 
+	   const shareButton = isSocial
+    ? `
+      <button
+        type="button"
+        class="post-action-btn btn-share-post"
+        data-post-id="${escape(post.id)}"
+        aria-label="Share this post"
+        title="Share this post"
+      >
+        <svg
+          width="17"
+          height="17"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <circle cx="18" cy="5" r="3"></circle>
+          <circle cx="6" cy="12" r="3"></circle>
+          <circle cx="18" cy="19" r="3"></circle>
+          <path d="M8.7 10.7l6.6-3.9M8.7 13.3l6.6 3.9"></path>
+        </svg>
+        <span class="post-action-label">Share</span>
+      </button>
+    `
+    : '';
+
   const titleHTML = post.title
     ? `<h3 class="post-card-title">${escape(post.title)}</h3>`
     : '';
@@ -2492,6 +2573,7 @@ const currentUserId =
         </button>
 
         ${commentButton}
+		        ${shareButton}
 
         <button
           class="btn-tip post-action-btn"
