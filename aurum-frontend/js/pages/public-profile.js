@@ -41,10 +41,16 @@ this.isOwner = !!profile.is_owner;
       ? organization?.logo_url
       : profile.profile_photo_url;
 
-    const photo = photoUrl
-      ? `<img src="${this.escape(photoUrl)}"
-              alt="${this.escape(name)}"
-              class="aurum-profile-photo ${isOrganization ? 'organization-logo' : ''}">`
+        const photo = photoUrl
+      ? `<img
+           ${/^\/api\/profile\/media\/[a-f0-9-]+$/i.test(photoUrl)
+             ? `data-profile-media-url="${this.escape(photoUrl)}"
+                data-profile-fallback="${this.escape(name.charAt(0).toUpperCase())}"`
+             : `src="${this.escape(photoUrl)}"`
+           }
+           alt="${this.escape(name)}"
+           class="aurum-profile-photo ${isOrganization ? 'organization-logo' : ''}"
+         >`
       : `<div class="aurum-profile-photo-placeholder ${isOrganization ? 'organization-logo' : ''}">
            ${this.escape(name.charAt(0).toUpperCase())}
          </div>`;
@@ -79,9 +85,14 @@ this.isOwner = !!profile.is_owner;
             ${
               project.cover_image_url
                 ? `<div class="aurum-project-cover">
-                    <img src="${this.escape(project.cover_image_url)}"
-                         alt="${this.escape(project.title)}"
-                         loading="lazy">
+                    <img
+     ${/^\/api\/profile\/media\/[a-f0-9-]+$/i.test(project.cover_image_url)
+       ? `data-profile-media-url="${this.escape(project.cover_image_url)}"
+          data-profile-fallback="PROJECT"`
+       : `src="${this.escape(project.cover_image_url)}"`
+     }
+     alt="${this.escape(project.title)}"
+     loading="lazy">
                   </div>`
                 : `<div class="aurum-project-cover project-placeholder">
                     <span>PROJECT</span>
