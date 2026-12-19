@@ -1127,6 +1127,112 @@ export default {
         return withCors(res, cors);
       }
 
+		      // ── Public Ledger social-post sharing ───────────────
+      const sharedPostMatch = pathname.match(
+        /^\/share\/posts\/([^/]+)$/
+      );
+
+      if (sharedPostMatch && request.method === 'GET') {
+        const postId = decodeURIComponent(sharedPostMatch[1]);
+
+        // Reuse the existing public post visibility checks.
+        const postResponse = await handlePostRoutes(
+          `/api/posts/${encodeURIComponent(postId)}`,
+          'GET',
+          request,
+          env
+        );
+
+        if (!postResponse || !postResponse.ok) {
+          return new Response('Post not available', {
+            status: 404,
+            headers: {
+              'Content-Type': 'text/plain; charset=utf-8',
+              'X-Robots-Tag': 'noindex, nofollow',
+            },
+          });
+        }
+
+        const result = await postResponse.json();
+        const post = result?.post;
+
+        // Do not expose posts with hidden author identities.
+        if (
+          !post ||
+          !post.user_id ||
+          !post.username ||
+          post.username === 'Anonymous'
+        ) {
+          return new Response('Post not available', {
+            status: 404,
+            headers: {
+              'Content-Type': 'text/plain; charset=utf-8',
+              'X-Robots-Tag': 'noindex, nofollow',
+            },
+          });
+        }
+
+        const escapeHTML = (value) =>
+          String(value ?? '').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;',
+          })[char]);
+
+        const author = escapeHTML(post.username);
+        const content = String(post.content || '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 240);
+
+        const description = escapeHTML(
+          content || 'View this post on AURUM.'
+        );
+
+        const canonicalUrl =
+          `https://tryaurum.store/?post=${encodeURIComponent(post.id)}`;
+
+        const title = escapeHTML(
+          post.title || `${post.username} on AURUM`
+        );
+
+        const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="index, follow">
+<title>${title} | AURUM</title>
+<meta name="description" content="${description}">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="AURUM">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${description}">
+<meta property="og:url" content="${canonicalUrl}">
+<meta name="twitter:card" content="summary">
+<link rel="canonical" href="${canonicalUrl}">
+</head>
+<body>
+<p>Opening this post on AURUM...</p>
+<p><a href="${canonicalUrl}">View post by ${author}</a></p>
+<script>
+window.location.replace(${JSON.stringify(canonicalUrl)});
+</script>
+</body>
+</html>`;
+
+        return new Response(html, {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'public, max-age=60',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        });
+	  }
+
       // ── Standard route dispatch ─────────────────────────
       let response =
         (await handleWebhookRoutes(pathname, request, env))                   ||
