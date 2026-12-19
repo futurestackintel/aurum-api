@@ -581,8 +581,15 @@ try {
     <div class="post-media-unavailable">
       <span>✦</span>
       <strong>Media unavailable</strong>
-      <small>
-        This attachment could not be loaded.
+            <small data-media-error-message>
+        ${String(error.message || 'Unknown error')
+          .replace(/[&<>"']/g, character => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;',
+          })[character])}
       </small>
       <button
         type="button"
