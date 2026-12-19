@@ -161,11 +161,11 @@ export async function handleCrewRoutes(path, method, request, env) {
       }, 400);
     }
 
-    if (!['logo', 'banner'].includes(purpose)) {
-      return jsonResponse({
-        error: 'Choose either a Crew logo or cover image.'
-      }, 400);
-    }
+    if (!['logo', 'banner', 'project-cover'].includes(purpose)) {
+  return jsonResponse({
+    error: 'Choose a Crew logo, cover image or project cover.'
+  }, 400);
+}
 
     const mimeType = String(file.type || '').toLowerCase();
 
