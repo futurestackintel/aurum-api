@@ -12,11 +12,17 @@ window.LedgerComposer = {
   opened: false,
   publishing: false,
   previousScroll: 0,
-  visibility: 'public',
+    visibility: 'public',
   draftKey: 'aurum_ledger_draft_v1',
 
-  media: null,
+  tipCurrencies: [],
+  tipCurrenciesLoaded: false,
+  tipCurrenciesLoading: null,
+  tipCurrencyCode: '',
+  draftTipCurrencyCode: '',
 
+  media: null,
+	
   init() {
     this.media = window.LedgerMediaStudio;
 
@@ -87,6 +93,27 @@ window.LedgerComposer = {
               <select id="lc-visibility">
                 <option value="public">Public</option>
                 <option value="members_only">Members only</option>
+              </select>
+            </label>
+
+          </section>
+
+		            <section class="lc-tip-currency-section">
+
+            <div class="lc-tip-currency-copy">
+              <span class="lc-section-kicker">POST SETTINGS</span>
+              <h3>Tipping currency</h3>
+              <p>
+                Choose the currency people will use when tipping this post.
+                This does not convert or change your wallet balance.
+              </p>
+            </div>
+
+            <label class="lc-tip-currency-control">
+              <span>Receive tips in</span>
+
+              <select id="lc-tip-currency" disabled>
+                <option value="">Loading currencies...</option>
               </select>
             </label>
 
@@ -304,6 +331,96 @@ window.LedgerComposer = {
     });
   },
 
+	  async loadTipCurrencies() {
+    if (this.tipCurrenciesLoaded) return true;
+
+    if (this.tipCurrenciesLoading) {
+      return this.tipCurrenciesLoading;
+    }
+
+    const select = this.root?.querySelector('#lc-tip-currency');
+
+    if (!select) return false;
+
+    select.disabled = true;
+    select.innerHTML = '<option value="">Loading currencies...</option>';
+
+    this.tipCurrenciesLoading = (async () => {
+      try {
+        const response = await AURUM.WalletAPI.getAccount();
+
+        const currencies = Array.isArray(
+          response.supported_wallet_currencies
+        )
+          ? response.supported_wallet_currencies
+              .filter(currency =>
+                /^[A-Z]{3}$/.test(
+                  String(currency.currency_code || '').toUpperCase()
+                )
+              )
+              .map(currency => ({
+                currency_code: String(currency.currency_code).toUpperCase(),
+                minor_unit_exponent: Number(currency.minor_unit_exponent),
+              }))
+          : [];
+
+        if (!currencies.length) {
+          throw new Error('No supported tipping currencies were returned.');
+        }
+
+        this.tipCurrencies = currencies;
+
+        const walletPreference = String(
+          response.account?.currency_preference || ''
+        ).toUpperCase();
+
+        const availableCodes = currencies.map(
+          currency => currency.currency_code
+        );
+
+        const preferredCode = availableCodes.includes(
+          this.draftTipCurrencyCode
+        )
+          ? this.draftTipCurrencyCode
+          : availableCodes.includes(walletPreference)
+            ? walletPreference
+            : availableCodes[0];
+
+        select.innerHTML = currencies.map(currency => `
+          <option value="${currency.currency_code}">
+            ${currency.currency_code}
+          </option>
+        `).join('');
+
+        this.tipCurrencyCode = preferredCode;
+        select.value = preferredCode;
+        select.disabled = false;
+
+        this.tipCurrenciesLoaded = true;
+
+        return true;
+
+      } catch (error) {
+        console.error(
+          '[Ledger Composer] Could not load tipping currencies:',
+          error
+        );
+
+        select.innerHTML =
+          '<option value="">Currencies unavailable</option>';
+
+        select.disabled = true;
+
+        return false;
+
+      } finally {
+        this.tipCurrenciesLoading = null;
+      }
+    })();
+
+    return this.tipCurrenciesLoading;
+  },
+
     open() {
     if (!this.root) this.init();
 
@@ -329,6 +446,7 @@ window.LedgerComposer = {
     this.media.create(() => this.renderMedia());
 
     this.loadDraft();
+	    this.loadTipCurrencies();
 
     this.root.classList.add('is-open');
 
@@ -561,6 +679,9 @@ window.LedgerComposer = {
       title: this.root.querySelector('#lc-title').value,
       content: this.getContent(),
       visibility: this.visibility,
+		tip_currency_code:
+        this.root.querySelector('#lc-tip-currency')?.value ||
+        this.tipCurrencyCode,
       saved_at: new Date().toISOString(),
     };
 
@@ -579,6 +700,9 @@ window.LedgerComposer = {
       if (!raw) return;
 
       const draft = JSON.parse(raw);
+		      this.draftTipCurrencyCode = String(
+        draft.tip_currency_code || ''
+      ).toUpperCase();
 
       this.root.querySelector('#lc-title').value =
         draft.title || '';
@@ -636,10 +760,33 @@ window.LedgerComposer = {
 
       button.innerHTML = '<span>Publishing…</span>';
 
+            const currenciesReady = await this.loadTipCurrencies();
+
+      if (!currenciesReady) {
+        throw new Error(
+          'Unable to load supported tipping currencies. Please try again.'
+        );
+      }
+
+      const selectedTipCurrency = String(
+        this.root.querySelector('#lc-tip-currency')?.value || ''
+      ).toUpperCase();
+
+      if (!this.tipCurrencies.some(
+        currency => currency.currency_code === selectedTipCurrency
+      )) {
+        throw new Error('Please select a valid tipping currency.');
+      }
+
+      const mediaIds = await this.media.uploadAll();
+
+      button.innerHTML = '<span>Publishing…</span>';
+
       await AURUM.LedgerAPI.createSocialPost({
         title: title || undefined,
         content,
         visibility: this.visibility,
+        tip_currency_code: selectedTipCurrency,
         media_ids: mediaIds,
       });
 
