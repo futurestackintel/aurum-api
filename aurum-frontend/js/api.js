@@ -1441,6 +1441,43 @@ const CrewAPI = {
       false
     ),
 
+	  async uploadBranding(crewId, file, purpose) {
+    const token = await getFreshToken();
+
+    if (!token) {
+      throw new Error('Please sign in again.');
+    }
+
+    const form = new FormData();
+    form.append('file', file, file.name);
+    form.append('purpose', purpose);
+
+    const response = await fetch(
+      `${API_BASE}/api/crews/${encodeURIComponent(crewId)}/branding`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`
+        },
+        body: form
+      }
+    );
+
+    let result = {};
+
+    try {
+      result = await response.json();
+    } catch {}
+
+    if (!response.ok) {
+      throw new Error(
+        result.error || 'Unable to upload Crew image.'
+      );
+    }
+
+    return result;
+  },
+
   updateProfessionalProfile: (crewId, data) =>
     apiRequest(
       'PUT',
