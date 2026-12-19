@@ -24,19 +24,28 @@ const Auth = {
 /* --- Live token refresh — call before every authenticated request --- */
 async function getFreshToken() {
   try {
-    if (window.Clerk?.session) {
-      const token = await window.Clerk.session.getToken();
-      if (token) {
-        Auth.setToken(token);
-        return token;
-      }
+    if (!window.Clerk?.session) {
+      return null;
     }
-  } catch (err) {
-    /* session expired or Clerk not ready — fall through */
-  }
-  return Auth.getToken();
-}
 
+    const token = await window.Clerk.session.getToken();
+
+    if (!token) {
+      return null;
+    }
+
+    Auth.setToken(token);
+    return token;
+
+  } catch (error) {
+    console.warn(
+      '[AURUM Auth] Unable to refresh session token:',
+      error?.message || 'Session unavailable'
+    );
+
+    return null;
+  }
+}
 /* --- Core fetch wrapper --- */
 async function apiRequest(method, path, body = null, requiresAuth = true, extraHeaders = {}) {
   const headers = {
