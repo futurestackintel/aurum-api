@@ -814,6 +814,40 @@ window.CrewPage = {
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 768px) {
+  .crew-professional-card {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .crew-professional-card-body {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .crew-professional-card .crew-card-actions {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    gap: 10px;
+  }
+
+  .crew-professional-card .crew-card-actions button {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    box-sizing: border-box;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+}
       .crew-recruitment-label{font-size:11px;border:1px solid var(--color-border);border-radius:20px;padding:4px 9px;color:var(--color-text-muted);white-space:nowrap}
       .crew-page-modal{max-height:88vh;overflow-y:auto}
       .crew-modal-description,.crew-field-hint{font-size:var(--text-sm);color:var(--color-text-muted);line-height:1.6}
