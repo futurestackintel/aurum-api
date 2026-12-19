@@ -1393,6 +1393,350 @@ body {
         });
 	  }
 
+		      // ── Public Crew sharing preview ─────────────────────
+      const sharedCrewMatch = pathname.match(
+        /^\/share\/crew\/([^/]+)$/
+      );
+
+      if (sharedCrewMatch && request.method === 'GET') {
+        const crewId = decodeURIComponent(sharedCrewMatch[1]);
+
+        // Reuse the existing public Crew preview API.
+        const previewResponse = await handleCrewRoutes(
+          `/api/crews/${encodeURIComponent(crewId)}/share-preview`,
+          'GET',
+          request,
+          env
+        );
+
+        if (!previewResponse || !previewResponse.ok) {
+          return new Response('Crew not available', {
+            status: 404,
+            headers: {
+              'Content-Type': 'text/plain; charset=utf-8',
+              'X-Robots-Tag': 'noindex, nofollow',
+            },
+          });
+        }
+
+        const result = await previewResponse.json();
+        const crew = result?.preview;
+
+        if (!crew || !crew.id || !crew.name) {
+          return new Response('Crew not available', {
+            status: 404,
+            headers: {
+              'Content-Type': 'text/plain; charset=utf-8',
+              'X-Robots-Tag': 'noindex, nofollow',
+            },
+          });
+        }
+
+        const escapeHTML = (value) =>
+          String(value ?? '').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;',
+          })[char]);
+
+        // Only allow secure image URLs in the public preview.
+        const safeImageURL = (value) => {
+          try {
+            const parsed = new URL(String(value || ''));
+            return parsed.protocol === 'https:'
+              ? parsed.href
+              : '';
+          } catch {
+            return '';
+          }
+        };
+
+        const name = escapeHTML(crew.name);
+        const tagline = escapeHTML(crew.tagline || '');
+        const excerpt = escapeHTML(
+          crew.excerpt || 'Discover this professional Crew on AURUM.'
+        );
+
+        const creator = escapeHTML(
+          crew.creator_name || 'AURUM Member'
+        );
+
+        const memberCount = Math.max(
+          0,
+          Number(crew.member_count) || 0
+        );
+
+        const shareURL =
+          `https://tryaurum.store/share/crew/${encodeURIComponent(crew.id)}`;
+
+        const openURL = 'https://tryaurum.store/app.html';
+
+        const bannerURL = safeImageURL(crew.banner_url);
+        const logoURL = safeImageURL(crew.logo_url);
+        const previewImage = bannerURL || logoURL;
+
+        const imageMarkup = bannerURL
+          ? `<div class="crew-banner">
+               <img src="${escapeHTML(bannerURL)}" alt="">
+             </div>`
+          : '';
+
+        const logoMarkup = logoURL
+          ? `<img class="crew-logo" src="${escapeHTML(logoURL)}" alt="">`
+          : `<div class="crew-logo crew-logo-fallback">A</div>`;
+
+        const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>${name} | AURUM Crew</title>
+<meta name="description" content="${excerpt}">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AURUM">
+<meta property="og:title" content="${name} | AURUM Crew">
+<meta property="og:description" content="${excerpt}">
+<meta property="og:url" content="${shareURL}">
+${previewImage ? `<meta property="og:image" content="${escapeHTML(previewImage)}">` : ''}
+
+<meta name="twitter:card" content="${previewImage ? 'summary_large_image' : 'summary'}">
+<meta name="twitter:title" content="${name} | AURUM Crew">
+<meta name="twitter:description" content="${excerpt}">
+${previewImage ? `<meta name="twitter:image" content="${escapeHTML(previewImage)}">` : ''}
+
+<link rel="canonical" href="${shareURL}">
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  padding: 36px 16px;
+  background: #090909;
+  color: #f5f2e9;
+  font-family: Arial, sans-serif;
+  display: flex;
+  justify-content: center;
+}
+
+.share-page {
+  width: 100%;
+  max-width: 650px;
+}
+
+.brand {
+  color: #d6b45c;
+  font-size: 27px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  margin-bottom: 32px;
+}
+
+.brand span {
+  color: #fff;
+}
+
+.preview-label {
+  color: #c9a84c;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-bottom: 15px;
+}
+
+.crew-card {
+  overflow: hidden;
+  background: #141414;
+  border: 1px solid rgba(201,168,76,.25);
+  border-radius: 18px;
+  box-shadow: 0 15px 45px rgba(0,0,0,.35);
+}
+
+.crew-banner {
+  height: 190px;
+  background: #202020;
+  overflow: hidden;
+}
+
+.crew-banner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.crew-details {
+  padding: 25px;
+}
+
+.crew-identity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.crew-logo {
+  width: 76px;
+  height: 76px;
+  flex-shrink: 0;
+  border-radius: 16px;
+  object-fit: cover;
+  background: #242424;
+  border: 1px solid rgba(201,168,76,.35);
+}
+
+.crew-logo-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #d6b45c;
+  font-size: 30px;
+  font-weight: 800;
+}
+
+.crew-name {
+  font-size: 27px;
+  line-height: 1.25;
+  margin: 0;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+
+.crew-tagline {
+  color: #d6b45c;
+  font-size: 14px;
+  margin: 8px 0 0;
+}
+
+.crew-description {
+  color: #c9c9c9;
+  font-size: 15px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+.crew-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 20px;
+  margin-top: 22px;
+  border-top: 1px solid #292929;
+  color: #aaa;
+  font-size: 13px;
+}
+
+.crew-meta strong {
+  color: #d6b45c;
+}
+
+.open-button {
+  display: block;
+  width: 100%;
+  margin-top: 22px;
+  padding: 16px;
+  border-radius: 10px;
+  background: linear-gradient(135deg,#e0c16c,#b38a32);
+  color: #111;
+  font-size: 14px;
+  font-weight: 800;
+  text-align: center;
+  text-decoration: none;
+}
+
+.share-note {
+  margin-top: 22px;
+  text-align: center;
+  color: #777;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+@media (max-width: 480px) {
+  body {
+    padding: 25px 14px;
+  }
+
+  .crew-details {
+    padding: 20px;
+  }
+
+  .crew-name {
+    font-size: 22px;
+  }
+
+  .crew-banner {
+    height: 145px;
+  }
+}
+</style>
+</head>
+
+<body>
+<main class="share-page">
+
+  <div class="brand">AURUM<span>.</span></div>
+
+  <div class="preview-label">
+    Shared from AURUM Crew
+  </div>
+
+  <article class="crew-card">
+
+    ${imageMarkup}
+
+    <div class="crew-details">
+
+      <div class="crew-identity">
+        ${logoMarkup}
+
+        <div>
+          <h1 class="crew-name">${name}</h1>
+          ${tagline ? `<p class="crew-tagline">${tagline}</p>` : ''}
+        </div>
+      </div>
+
+      <div class="crew-description">${excerpt}</div>
+
+      <div class="crew-meta">
+        <span><strong>${memberCount}</strong> members</span>
+        <span>Created by ${creator}</span>
+      </div>
+
+    </div>
+  </article>
+
+  <a class="open-button" href="${openURL}">
+    Discover AURUM →
+  </a>
+
+  <div class="share-note">
+    Discover the people, skills and opportunities
+    behind this Crew on AURUM.
+  </div>
+
+</main>
+</body>
+</html>`;
+
+        return new Response(html, {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'public, max-age=60',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        });
+      }
+
       // ── Standard route dispatch ─────────────────────────
       let response =
         (await handleWebhookRoutes(pathname, request, env))                   ||
